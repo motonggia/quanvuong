@@ -1,3 +1,13 @@
-CREATE TABLE IF NOT EXISTS accounts (username TEXT PRIMARY KEY,salt TEXT NOT NULL,password_hash TEXT NOT NULL,role TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY,username TEXT NOT NULL REFERENCES accounts(username),expires_at BIGINT NOT NULL);
-CREATE TABLE IF NOT EXISTS login_limits (username TEXT PRIMARY KEY,fails INTEGER NOT NULL DEFAULT 0,blocked_until BIGINT NOT NULL DEFAULT 0);
+BEGIN;
+CREATE SCHEMA IF NOT EXISTS qv_private;
+REVOKE ALL ON SCHEMA qv_private FROM PUBLIC, anon, authenticated;
+CREATE TABLE IF NOT EXISTS qv_private.accounts (username TEXT PRIMARY KEY,salt TEXT NOT NULL,password_hash TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('admin','customer')),active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS qv_private.sessions (token_hash TEXT PRIMARY KEY,username TEXT NOT NULL REFERENCES qv_private.accounts(username) ON DELETE CASCADE,expires_at BIGINT NOT NULL);
+CREATE TABLE IF NOT EXISTS qv_private.login_limits (username TEXT PRIMARY KEY,fails INTEGER NOT NULL DEFAULT 0,blocked_until BIGINT NOT NULL DEFAULT 0);
+ALTER TABLE qv_private.accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE qv_private.sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE qv_private.login_limits ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON ALL TABLES IN SCHEMA qv_private FROM PUBLIC, anon, authenticated;
+CREATE INDEX IF NOT EXISTS qv_sessions_username_idx ON qv_private.sessions(username);
+CREATE INDEX IF NOT EXISTS qv_sessions_expiration_idx ON qv_private.sessions(expires_at);
+COMMIT;

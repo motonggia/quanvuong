@@ -25,5 +25,13 @@ r=await post('/doi-mat-khau',{old:password,next:'new-local-test-pass',confirm:'n
 r=await get('/quan-tri',cookie);assert.match(await r.text(),/Tài khoản quản trị/);
 r=await post('/dang-nhap',{username:'motonggia',password:'new-local-test-pass'});assert.equal(r.status,303);
 r=await post('/dang-xuat',{},r.headers.get('set-cookie').split(';')[0]);assert.equal(r.status,303);assert.equal(db.prepare('SELECT count(*) n FROM sessions').get().n,0);
-assert.equal(adaptSql('INSERT OR IGNORE INTO accounts (username,salt,password_hash,role) VALUES (?,?,?,?)'),'INSERT INTO accounts (username,salt,password_hash,role) VALUES ($1,$2,$3,$4) ON CONFLICT (username) DO NOTHING');
+assert.equal(adaptSql('INSERT OR IGNORE INTO accounts (username,salt,password_hash,role) VALUES (?,?,?,?)'),'INSERT INTO qv_private.accounts (username,salt,password_hash,role) VALUES ($1,$2,$3,$4) ON CONFLICT (username) DO NOTHING');
+const calls=[];let releaseCount=0;
+const client={query:async(text,params)=>{calls.push(text);return {rows:[]}},release(){releaseCount++}};
+const pool={query:async(text,params)=>{calls.push(text);return {rows:[{username:'test'}]}},connect:async()=>client};
+const pg=databaseAdapter(pool);
+assert.equal((await pg.prepare('SELECT username FROM accounts WHERE username=?').bind('test').first()).username,'test');
+await pg.batch([pg.prepare('DELETE FROM sessions WHERE username=?').bind('test')]);
+assert.deepEqual(calls,['SELECT username FROM qv_private.accounts WHERE username=$1','BEGIN','DELETE FROM qv_private.sessions WHERE username=$1','COMMIT']);
+assert.equal(releaseCount,1);
 console.log('PASS: local routes, disabled/unconfigured form, cross-origin guard, login, auth, password change, logout and query translation.');
