@@ -1,106 +1,101 @@
 
-import worker, { login } from '../server/portal.js';
-import { getEnvironment } from '../server/db.js';
+async function dealerAccounts(req, env) {
+  const user = await session(req, env);
 
-const routes = {
-  '/dang-nhap': 'login',
-  '/quan-tri': 'dashboard',
-  '/doi-mat-khau': 'password',
-  '/dang-xuat': 'logout',
-  '/api/tai-khoan': 'accounts'
-};
-
-export async function handle(
-  request,
-  loadEnvironment = getEnvironment
-) {
-  const u = new URL(request.url);
-  const action = routes[u.pathname] ||
-    u.searchParams.get('route');
-
-  const method = request.method;
-
-  const internal =
-    action === 'login'
-      ? (method === 'POST' ? '/login' : '/')
-      : action === 'dashboard' && method === 'GET'
-      ? '/'
-      : action === 'password'
-      ? '/password'
-      : action === 'logout' && method === 'POST'
-      ? '/logout'
-      : action === 'accounts'
-      ? '/accounts'
-      : null;
-
-  if (!internal || !['GET', 'POST'].includes(method)) {
-    return new Response('Không tìm thấy trang.', {
-      status: 404
+  const reply = (data, status = 200) =>
+    new Response(JSON.stringify(data), {
+      status,
+      headers: {
+        ...headers,
+        'content-type': 'application/json; charset=utf-8'
+      }
     });
+
+  if (!user || user.role !== 'admin') {
+    return reply({ error: 'Không có quyền truy cập.' }, 403);
   }
 
-  if (method === 'POST') {
-    if (request.headers.get('origin') !== u.origin) {
-      return new Response('Yêu cầu không hợp lệ.', {
-        status: 403
-      });
-    }
+  if (req.method === 'GET') {
+    const result = await env.DB.prepare(
+      "SELECT username, display_name, address, active, created_at FROM accounts WHERE role=? ORDER BY created_at DESC"
+    ).bind('customer').run();
 
-    if (Number(request.headers.get('content-length') || 0) > 4096) {
-      return new Response('Yêu cầu quá dài.', {
-        status: 413
-      });
-    }
+    return reply({ accounts: result.rows });
   }
 
-  let env;
-
-  try {
-    env = await loadEnvironment();
-  } catch (e) {
-    console.error(
-      'QV_ENV_ERROR',
-      String(e?.code || e?.name || 'unknown').slice(0, 80)
-    );
-    env = null;
+  if (req.method !== 'POST') {
+    return reply({ error: 'Phương thức không hợp lệ.' }, 405);
   }
 
-  if (!env) {
-    return login(
-      'Hệ thống đăng nhập đang chờ kết nối cơ sở dữ liệu.',
-      method === 'GET' ? 200 : 503,
-      true
-    );
+  if (!validOrigin(req)) {
+    return reply({ error: 'Yêu cầu không hợp lệ.' }, 403);
   }
 
-  const internalURL = new URL(internal, u.origin);
-  const init = {
-    method,
-    headers: request.headers
-  };
+  const form = await req.formData();
 
-  if (method === 'POST') {
-    const body = await request.arrayBuffer();
+  const action = String(form.get('action') || 'create');
+  const phone = String(form.get('phone') || '').trim();
 
-    if (body.byteLength > 4096) {
-      return new Response('Yêu cầu quá dài.', {
-        status: 413
-      });
-    }
-
-    init.body = body;
+  if (!/^0[0-9]{9}$/.test(phone)) {
+    return reply({ error: 'Số điện thoại không hợp lệ.' }, 400);
   }
 
-  return worker.fetch(
-    new Request(internalURL, init),
-    env
+  if (action === 'lock' || action === 'unlock') {
+    const active = action === 'unlock' ? 1 : 0;
+
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE accounts SET active=?, updated_at=CURRENT_TIMESTAMP WHERE username=? AND role=?"
+      ).bind(active, phone, 'customer'),
+
+      env.DB.prepare(
+        "DELETE FROM sessions WHERE username=?"
+      ).bind(phone)
+    ]);
+
+    return reply({ success: true });
+  }
+
+  if (action !== 'create') {
+    return reply({ error: 'Thao tác không hợp lệ.' }, 400);
+  }
+
+  const name = String(form.get('name') || '').trim();
+  const address = String(form.get('address') || '').trim();
+  const password = String(form.get('password') || '');
+
+  if (!name || name.length > 150 ||
+      !address || address.length > 500) {
+    return reply({
+      error: 'Vui lòng nhập tên và địa chỉ hợp lệ.'
+    }, 400);
+  }
+
+  if (password.length < 12 || password.length > 256) {
+    return reply({
+      error: 'Mật khẩu phải từ 12 đến 256 ký tự.'
+    }, 400);
+  }
+
+  const salt = random(32);
+  const hash = await passwordHash(
+    password, salt, env.HNT_PEPPER
   );
-}
 
-export async function GET(request) {
-  return handle(request);
-}
+  const result = await env.DB.prepare(
+    "INSERT INTO accounts (username, display_name, address, salt, password_hash, role, active) VALUES (?,?,?,?,?,?,?) ON CONFLICT (username) DO NOTHING"
+  ).bind(
+    phone, name, address, salt, hash, 'customer', 1
+  ).run();
 
-export async function POST(request) {
-  return handle(request);
+  if (result.rowCount !== 1) {
+    return reply({
+      error: 'Số điện thoại đã tồn tại.'
+    }, 409);
+  }
+
+  return reply({
+    success: true,
+    message: 'Tạo tài khoản đại lý thành công.'
+  }, 201);
 }
