@@ -19,6 +19,10 @@
     {
       "source": "/dang-xuat",
       "destination": "/api/portal?route=logout"
+    },
+    {
+      "source": "/api/tai-khoan",
+      "destination": "/api/portal?route=accounts"
     }
   ]
 }
