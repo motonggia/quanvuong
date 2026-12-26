@@ -65,5 +65,5 @@ export default {async fetch(req,env){
    return redirect('/dang-nhap',setcookie('',0))
   }
   return html('Không tìm thấy trang.',404);
- }catch(e){return login('Hệ thống chưa sẵn sàng. Vui lòng thử lại sau.',503,true)}
+ }catch(e){console.error('QV_DB_ERROR',String(e?.code||e?.name||'unknown').slice(0,80));return login('Hệ thống chưa sẵn sàng. Vui lòng thử lại sau.',503,true)}
 }};

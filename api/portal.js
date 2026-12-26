@@ -12,7 +12,7 @@ export async function handle(request,loadEnvironment=getEnvironment){
     if(Number(request.headers.get('content-length')||0)>4096)return new Response('Yêu cầu quá dài.',{status:413});
   }
   let env;
-  try{env=await loadEnvironment()}catch{env=null;}
+  try{env=await loadEnvironment()}catch(e){console.error('QV_ENV_ERROR',String(e?.code||e?.name||'unknown').slice(0,80));env=null;}
   if(!env)return login('Hệ thống đăng nhập đang chờ kết nối cơ sở dữ liệu. Chưa thể sử dụng tài khoản.',method==='GET'?200:503,true);
   const internalURL=new URL(internal,u.origin);
   const init={method,headers:request.headers};
