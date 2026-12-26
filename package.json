@@ -1,0 +1,1 @@
+{"name":"quanvuong-website","private":true,"type":"module","dependencies":{"@neondatabase/serverless":"1.0.2"},"scripts":{"test":"node scripts/test-portal.mjs"}}

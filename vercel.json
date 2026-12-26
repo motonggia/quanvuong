@@ -3,5 +3,22 @@
   "framework": null,
   "outputDirectory": "public",
   "buildCommand": "",
-  "installCommand": ""
+  "rewrites": [
+    {
+      "source": "/dang-nhap",
+      "destination": "/api/portal?route=login"
+    },
+    {
+      "source": "/quan-tri",
+      "destination": "/api/portal?route=dashboard"
+    },
+    {
+      "source": "/doi-mat-khau",
+      "destination": "/api/portal?route=password"
+    },
+    {
+      "source": "/dang-xuat",
+      "destination": "/api/portal?route=logout"
+    }
+  ]
 }
