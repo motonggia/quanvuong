@@ -194,3 +194,14 @@ dialog dl div{gap:12px}dialog dt{min-width:0;overflow-wrap:anywhere}
  .contact-details dl div{grid-template-columns:68px minmax(0,1fr);gap:8px}
 }
 @media(prefers-reduced-motion:reduce){.header .brand,.foot-main .brand{transition:none}}
+
+/* Keep the fifth header tab inside the responsive navigation. */
+.header nav .nav-group{display:contents}
+@media(max-width:480px){
+ .header nav{display:flex;flex-direction:column;gap:0}
+ .header nav .nav-group{display:flex;align-items:center;justify-content:center;gap:9px}
+ .header nav .nav-row-separator{display:none}
+ .header nav a{white-space:nowrap;min-height:34px}
+ html{scroll-padding-top:150px}
+}
+@media(max-width:360px){.header nav .nav-group{gap:7px}}
