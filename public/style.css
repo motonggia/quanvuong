@@ -62,13 +62,13 @@ dialog h2{font-size:32px;font-weight:400}
 }
 
 /* V1.6 — composition and original imagery from the user-supplied website reference. */
-.hero-photo{aspect-ratio:260/260;background-image:url("assets/reference-website.webp");background-size:332.30769% 590.76923%;background-position:73.17881% 4.85893%;background-repeat:no-repeat}
-.about-photo{aspect-ratio:177/177;background-image:url("assets/reference-website.webp");background-size:488.13559% 867.79661%;background-position:26.92868% 27.37307%;background-repeat:no-repeat}
-.product-photo.p0{aspect-ratio:265/130;background-image:url("assets/reference-website.webp");background-size:326.03774% 1181.53846%;background-position:26.37730% 55.47653%;background-repeat:no-repeat}
-.product-photo.p2{aspect-ratio:265/130;background-image:url("assets/reference-website.webp");background-size:326.03774% 1181.53846%;background-position:73.45576% 55.47653%;background-repeat:no-repeat}
-.process-photo.p3{aspect-ratio:173/96;background-image:url("assets/reference-website.webp");background-size:499.42197% 1600.00000%;background-position:22.86541% 75.34722%;background-repeat:no-repeat}
-.process-photo.p4{aspect-ratio:172/96;background-image:url("assets/reference-website.webp");background-size:502.32558% 1600.00000%;background-position:50.00000% 75.34722%;background-repeat:no-repeat}
-.process-photo.p5{aspect-ratio:172/96;background-image:url("assets/reference-website.webp");background-size:502.32558% 1600.00000%;background-position:77.16763% 75.34722%;background-repeat:no-repeat}
+.hero-photo{aspect-ratio:260/260;background-image:url('images/quan-vuong-01.webp');background-size:cover;background-position:center;background-repeat:no-repeat}
+.about-photo{aspect-ratio:177/177;background-image:url('images/quan-vuong-07.webp');background-size:cover;background-position:center;background-repeat:no-repeat}
+.product-photo.p0{aspect-ratio:265/130;background-image:url('images/quan-vuong-06.webp');background-size:cover;background-position:center;background-repeat:no-repeat}
+.product-photo.p2{aspect-ratio:265/130;background-image:url('images/quan-vuong-05.webp');background-size:cover;background-position:center;background-repeat:no-repeat}
+.process-photo.p3{aspect-ratio:173/96;background-image:url('images/quan-vuong-03.webp');background-size:cover;background-position:center;background-repeat:no-repeat}
+.process-photo.p4{aspect-ratio:172/96;background-image:url('images/quan-vuong-04.webp');background-size:cover;background-position:center;background-repeat:no-repeat}
+.process-photo.p5{aspect-ratio:172/96;background-image:url('images/quan-vuong-02.webp');background-size:cover;background-position:center;background-repeat:no-repeat}
 /* Compact desktop composition and visual rhythm from the reference. */
 .wrap{width:min(64%,1120px)}
 .header{border-bottom:1px solid #e6e6e6}
