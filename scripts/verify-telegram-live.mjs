@@ -18,6 +18,34 @@ else{
     if(String(c.id)!==String(chat_id)||(type==='group'?!['group','supergroup'].includes(c.type):c.type!=='private'))throw Error('TELEGRAM_RECIPIENT_MISMATCH');
    }
    console.log('QV_TELEGRAM_BOT_AND_RECIPIENTS_OK '+me.username);
+   const webhookUrl='https://quanvuong.online/api/telegram';
+   const webhookSecret=process.env.TELEGRAM_WEBHOOK_SECRET;
+   const setupCommit=process.env.TELEGRAM_WEBHOOK_SETUP_COMMIT;
+   if(webhookSecret){
+    const info=await telegramCall('getWebhookInfo');
+    if(info?.url&&info.url!==webhookUrl)throw Error('TELEGRAM_WEBHOOK_CONFLICT');
+    const setup=setupCommit&&/^[a-f0-9]{40}$/.test(setupCommit)&&setupCommit===process.env.VERCEL_GIT_COMMIT_SHA&&process.env.VERCEL_ENV==='production';
+    if(setup){
+     // This phase runs only after the production alias already includes the handler.
+     // First prove the real HTTP boundary rejects unauthorized access.
+     const bad=await fetch(webhookUrl,{method:'POST',headers:{'content-type':'application/json'},body:'{}',redirect:'error',signal:AbortSignal.timeout(10000)});
+     if(bad.status!==401)throw Error('TELEGRAM_WEBHOOK_AUTH_CHECK_FAILED');
+     // User requested a stock report in Telegram. Send one report only to the confirmed manager.
+     // A synthetic update checks the live route, data source and delivery; it does not modify stock.
+     const result=await fetch(webhookUrl,{method:'POST',headers:{'content-type':'application/json','X-Telegram-Bot-Api-Secret-Token':webhookSecret},body:JSON.stringify({update_id:1,message:{chat:{id:Number(manager),type:'private'},from:{id:Number(manager),is_bot:false},text:'/tonkho'}}),redirect:'error',signal:AbortSignal.timeout(60000)});
+     const outcome=await result.json().catch(()=>null);
+     if(!result.ok||outcome?.status!=='sent')throw Error('TELEGRAM_STOCK_SMOKE_FAILED');
+     console.log('QV_TELEGRAM_STOCK_REPORT_SENT');
+     const set=await telegramCall('setWebhook',{url:webhookUrl,secret_token:webhookSecret,allowed_updates:['message'],max_connections:5,drop_pending_updates:false});
+     if(set!==true)throw Error('TELEGRAM_WEBHOOK_SETUP_FAILED');
+     const updated=await telegramCall('getWebhookInfo');
+     if(updated?.url!==webhookUrl)throw Error('TELEGRAM_WEBHOOK_SETUP_FAILED');
+     console.log('QV_TELEGRAM_WEBHOOK_ACTIVE');
+     const commands=await telegramCall('setMyCommands',{commands:[{command:'tonkho',description:'Xem báo cáo tồn kho hiện tại'},{command:'help',description:'Xem hướng dẫn sử dụng'},{command:'start',description:'Khởi động BOT'}]});
+     if(commands!==true)throw Error('TELEGRAM_COMMAND_MENU_FAILED');
+     console.log('QV_TELEGRAM_COMMAND_MENU_OK');
+    }else console.log(info?.url===webhookUrl?'QV_TELEGRAM_WEBHOOK_ACTIVE':'QV_TELEGRAM_WEBHOOK_PENDING');
+   }
    const testCommit=process.env.TELEGRAM_TEST_COMMIT;
    if(testCommit&&/^[a-f0-9]{40}$/.test(testCommit)&&testCommit===process.env.VERCEL_GIT_COMMIT_SHA&&process.env.VERCEL_ENV==='production'){
     const text='✅ QUÁN VUÔNG — KẾT NỐI TELEGRAM THÀNH CÔNG\nTin nhắn kiểm tra kết nối BOT Kho & Đơn hàng. Đây không phải đơn hàng thật.';
