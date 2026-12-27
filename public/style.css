@@ -210,9 +210,7 @@ dialog dl div{gap:12px}dialog dt{min-width:0;overflow-wrap:anywhere}
 .hero-photo,.about-photo,.product-photo,.process-photo{position:relative}
 .hero-photo::before,.about-photo::before,.product-photo::before,.process-photo::before{content:"";position:absolute;right:3%;bottom:3%;width:20%;aspect-ratio:450/127.5;background:url("assets/quan-vuong-red-white.svg") center/contain no-repeat;z-index:2;pointer-events:none}
 
-/* Mobile-only illustrative order notification. */
-.qv-order-demo{display:none}
-@media(max-width:767px) and (pointer:coarse){
+/* Desktop and mobile illustrative order notification. */
 .qv-order-demo{position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:30;display:flex;align-items:center;gap:10px;width:max-content;max-width:calc(100vw - 24px);padding:10px 12px;background:#fff;color:#100d3d;border-left:3px solid #ec2027;border-radius:8px;box-shadow:0 4px 20px #0002;font-family:Saira,sans-serif;opacity:0;visibility:hidden;transform:translateX(-20px);transition:opacity .2s,transform .2s,visibility .2s;pointer-events:none}
 .qv-order-demo.is-visible{opacity:1;visibility:visible;transform:translateX(0);pointer-events:auto}
 .qv-order-demo-icon{width:30px;height:30px;flex:none;color:#ec2027}
@@ -221,5 +219,4 @@ dialog dl div{gap:12px}dialog dt{min-width:0;overflow-wrap:anywhere}
 .qv-order-demo-name{font-size:14px;font-weight:700;overflow-wrap:anywhere}
 .qv-order-demo-note{font-size:11px;color:#555}
 .qv-order-demo-close{border:0;background:transparent;color:#555;font-size:20px;padding:4px;align-self:flex-start;line-height:1}
-}
 @media(prefers-reduced-motion:reduce){.qv-order-demo{transition:none;transform:none}}
