@@ -6,6 +6,6 @@
     "pg": "8.23.1"
   },
   "scripts": {
-    "test": "node scripts/test-portal.mjs && node scripts/test-customer-sync.mjs && node scripts/test-orders.mjs && node scripts/test-monthly-excel.mjs && node scripts/test-google-data.mjs"
+    "test": "node scripts/test-portal.mjs && node scripts/test-customer-sync.mjs && node scripts/test-orders.mjs && node scripts/test-monthly-excel.mjs && node scripts/test-google-data.mjs && node scripts/test-google-bridge.mjs"
   }
 }
