@@ -15,3 +15,23 @@ document.querySelectorAll('[data-home]').forEach(a=>a.addEventListener('click',e
  links.forEach(b=>{b.classList.remove('active');b.removeAttribute('aria-current')});
 }));
 links.forEach(a=>a.addEventListener('click',()=>links.forEach(b=>b===a?b.setAttribute('aria-current','location'):b.removeAttribute('aria-current'))));
+
+/* Clearly labeled simulated orders; never creates or reads real orders. */
+(()=>{
+ const mobile=matchMedia('(max-width:767px) and (pointer:coarse)');
+ const toast=document.createElement('aside');
+ toast.className='qv-order-demo';
+ toast.setAttribute('aria-label','Thông báo đơn hàng minh họa');
+ toast.innerHTML='<svg class="qv-order-demo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 7h16l1 14H3L4 7Z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/></svg><div class="qv-order-demo-copy"><div class="qv-order-demo-title">ĐƠN HÀNG MỚI · MINH HỌA</div><div class="qv-order-demo-name"></div><div class="qv-order-demo-note">Đơn hàng mô phỏng</div></div><button type="button" class="qv-order-demo-close" aria-label="Đóng thông báo">×</button>';
+ toast.inert=true;
+ document.body.append(toast);
+ const names=Object.values(menus).flatMap(menu=>menu.items.map(item=>item[0]));
+ let next,hide,last=-1,disabled=false;
+ function dismiss(){clearTimeout(hide);toast.classList.remove('is-visible');toast.inert=true;}
+ function stop(){clearTimeout(next);dismiss();}
+ function schedule(){clearTimeout(next);if(disabled||!mobile.matches||document.hidden)return;next=setTimeout(show,5000+Math.floor(Math.random()*15001));}
+ function show(){if(disabled||!mobile.matches||document.hidden)return;if(d.open){schedule();return;}let index=Math.floor(Math.random()*names.length);if(index===last)index=(index+1)%names.length;last=index;toast.querySelector('.qv-order-demo-name').textContent=names[index];toast.inert=false;toast.classList.add('is-visible');hide=setTimeout(dismiss,3000);schedule();}
+ toast.querySelector('button').addEventListener('click',()=>{disabled=true;stop();});
+ function refresh(){stop();schedule();}
+ mobile.addEventListener('change',refresh);document.addEventListener('visibilitychange',refresh);schedule();
+})();
