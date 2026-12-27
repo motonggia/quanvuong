@@ -6,6 +6,6 @@
     "pg": "8.23.1"
   },
   "scripts": {
-    "test": "node scripts/test-portal.mjs"
+    "test": "node scripts/test-portal.mjs && node scripts/test-customer-sync.mjs"
   }
 }
