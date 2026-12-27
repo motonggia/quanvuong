@@ -115,27 +115,49 @@ function inboundPrepare(p){
  const d={actor:p.actor,chat:p.chat,signature,lines,expires:Date.now()+20*60000};props().setProperty(key,JSON.stringify(d));
  return {id:p.id,lines,expires:d.expires};
 }
+// The opaque request ID stays in ledger event IDs and the atomic named-range marker.
+ // Only the human-readable receipt number changes, preserving retries of legacy receipts.
+function committedInbound(s,id){
+ const request='NK-'+id;
+ const old=s.rows[2].slice(1).filter(r=>r[4]==='NHẬP KHO'&&r[0]===request+':'+r[3]);
+ if(old.some(r=>r[2]!==old[0][2]))throw Error('REQUEST_CONFLICT');
+ return old;
+}
+function nextInboundReceipt(s,at){
+ const prefix='NK-'+at.slice(0,10).replace(/-/g,'')+'-';
+ if(!/^NK-\d{8}-$/.test(prefix))throw Error('INVALID_DATE');
+ let max=0;
+ for(const r of s.rows[2].slice(1)){
+  const id=String(r[2]);
+  if(r[4]!=='NHẬP KHO'||!id.startsWith(prefix))continue;
+  const suffix=id.slice(prefix.length);
+  if(!/^\d{3,}$/.test(suffix)||!Number.isSafeInteger(Number(suffix)))throw Error('REQUEST_CONFLICT');
+  max=Math.max(max,Number(suffix));
+ }
+ if(!Number.isSafeInteger(max+1))throw Error('REQUEST_CONFLICT');
+ return prefix+String(max+1).padStart(3,'0');
+}
 function inboundCancel(p){
  const key=draftKey(p),raw=props().getProperty(key);
- const s=snapshot();if(s.rows[2].some(r=>r[2]==='NK-'+p.id&&r[4]==='NHẬP KHO'))return {cancelled:false,committed:true};
+ const s=snapshot();if(committedInbound(s,p.id).length)return {cancelled:false,committed:true};
  if(raw){const d=JSON.parse(raw);if(d.actor!==p.actor||d.chat!==p.chat)throw Error('REQUEST_CONFLICT');props().deleteProperty(key);}
  return {cancelled:true};
 }
 function inboundCommit(p){
  const key=draftKey(p),s=snapshot(),tab=importTab(s);
- const receipt='NK-'+p.id,raw=props().getProperty(key);
- const old=s.rows[2].slice(1).filter(r=>r[2]===receipt&&r[4]==='NHẬP KHO');
- if(old.length){return {id:receipt,duplicate:true,lines:old.map(r=>({sku:r[3],quantity:r[5],after:r[6]}))};}
+ const request='NK-'+p.id,raw=props().getProperty(key);
+ const old=committedInbound(s,p.id);
+ if(old.length){return {id:old[0][2],duplicate:true,lines:old.map(r=>({sku:r[3],quantity:r[5],after:r[6]}))};}
  if(!raw)throw Error('DRAFT_NOT_FOUND');
  const d=JSON.parse(raw);
  if(d.actor!==p.actor||d.chat!==p.chat)throw Error('REQUEST_CONFLICT');
  if(d.expires<Date.now())throw Error('DRAFT_EXPIRED');
- const at=localString(new Date()),requests=[],events=[],receipts=[];
+ const at=localString(new Date()),receipt=nextInboundReceipt(s,at),requests=[],events=[],receipts=[];
  for(const l of d.lines){
   const a=findStock(s,l.sku),v=a.v;
   if(v[1]!==l.name||v[2]!==l.unit||v[4]!==l.expected||String(v[5])!==l.updated)throw Error('STOCK_CHANGED');
-  if(l.counted!==null)events.push([receipt+':'+l.sku+':COUNT',at,receipt,l.sku,'KIỂM KÊ',0,l.counted,'Quản lý xác nhận tồn thực tế trước khi nhập; tồn trước chưa xác định']);
-  events.push([receipt+':'+l.sku,at,receipt,l.sku,'NHẬP KHO',l.quantity,l.after,'Telegram quản lý']);
+  if(l.counted!==null)events.push([request+':'+l.sku+':COUNT',at,receipt,l.sku,'KIỂM KÊ',0,l.counted,'Quản lý xác nhận tồn thực tế trước khi nhập; tồn trước chưa xác định']);
+  events.push([request+':'+l.sku,at,receipt,l.sku,'NHẬP KHO',l.quantity,l.after,'Telegram quản lý']);
   receipts.push([receipt,at,l.sku,l.quantity,l.unit,'Quản lý Telegram',l.counted===null?'':'Kiểm kê trước nhập: '+l.counted+' '+l.unit]);
   requests.push(updateBalance(s,a,l.after,at));
  }

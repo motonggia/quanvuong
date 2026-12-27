@@ -18,10 +18,12 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
   if(Buffer.byteLength(raw)>65536)return reply('invalid',413);
   update=JSON.parse(raw);
  }catch{return reply('invalid',400)}
- const m=update?.message,callback=update?.callback_query,chat=m?.chat||callback?.message?.chat,sender=m?.from||callback?.from;
+ const m=update?.message,callback=update?.callback_query;
+ if(!!m===!!callback||m?.sender_chat)return reply('ignored');
+ const chat=m?.chat||callback?.message?.chat,sender=m?.from||callback?.from;
  const manager=String(env.TELEGRAM_MANAGER_CHAT_ID||''),group=String(env.TELEGRAM_GROUP_CHAT_ID||'');
  const chatId=String(chat?.id??''),from=String(sender?.id??'');
- if(!/^\d+$/.test(manager)||!/^-[1-9]\d+$/.test(group)||from!==manager||sender?.is_bot===true||!((chatId===manager&&chat?.type==='private')||(chatId===group&&['group','supergroup'].includes(chat?.type))))return reply('ignored');
+ if(!/^[1-9]\d{0,18}$/.test(manager)||!/^-[1-9]\d+$/.test(group)||from!==manager||sender?.is_bot!==false||!((chatId===manager&&chat?.type==='private')||(chatId===group&&['group','supergroup'].includes(chat?.type))))return reply('ignored');
  try{const inbound=await processInbound({message:m,callback,chatId,manager,loadStock,send,rpc});if(inbound)return reply(inbound);}catch{console.warn('QV_TELEGRAM_INBOUND_FAILED');return reply('delivery_pending',503);}
  const command=typeof m?.text==='string'?m.text.match(/^\/(start|help|tonkho)(?:@([A-Za-z0-9_]+))?(?:\s|$)/i):null;
  if(!command||command[2]&&command[2].toLowerCase()!=='quanvuongkhoorderbot')return reply('ignored');
@@ -29,7 +31,7 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
  if(command[1].toLowerCase()==='tonkho'){
   try{text=formatStockReport(await loadStock());}
   catch{console.warn('QV_TELEGRAM_STOCK_READ_FAILED');text='⚠️ Chưa đọc được tồn kho. Anh vui lòng thử lại sau.'}
- }else{text='QUÁN VUÔNG — BOT KHO & ĐƠN HÀNG\n/tonkho — Xem tồn kho hiện tại.\n/nhapkho — Nhập kho có xác nhận.\nChỉ dành cho tài khoản quản lý.';}
+ }else{text='QUÁN VUÔNG — BOT KHO & ĐƠN HÀNG\n/tonkho — Xem tồn kho hiện tại.\n/nhapkho — Nhập kho có xác nhận.\nChỉ Telegram cá nhân của chủ quán được phép sử dụng các lệnh kho.';}
  try{
   const sent=await send('sendMessage',{chat_id:chatId,text});
   if(!sent?.message_id)throw Error('TELEGRAM_NO_MESSAGE_ID');

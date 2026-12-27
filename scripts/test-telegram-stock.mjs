@@ -22,3 +22,26 @@ assert.equal((await(await call({...m,text:'/help'})).json()).status,'sent');asse
 assert.equal((await(await call(m,undefined,{loadStock:async()=>{throw Error('network')}})).json()).status,'stock_unavailable');
 assert.equal((await call(m,undefined,{send:async()=>{throw Error('network')}})).status,503);
 console.log('PASS Telegram stock report: live-stock formatting, manager-only chat/sender authorization, webhook secret, commands, errors, no stock mutations.');
+
+const inboundCalls=[],inboundMessages=[];
+const opts={env,loadStock,send:async(method,p)=>{inboundMessages.push({method,...p});return {message_id:100}},rpc:async p=>{inboundCalls.push(p);return {lines:[]}}};
+const update=(u)=>new Request('https://quanvuong.online/api/telegram',{method:'POST',headers:{'x-telegram-bot-api-secret-token':env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify(u)});
+const callUpdate=async(u)=>(await(await handleTelegram(update(u),opts)).json()).status;
+const owner={id:123,is_bot:false},other={id:456,is_bot:false};
+const groupChat={id:-1000,type:'supergroup'},privateChat={id:123,type:'private'};
+const check={message_id:100,text:'Nhập kho\nHành phi 2 kg',chat:groupChat,from:other};
+for(const data of ['nk:p:QV08','nk:ok:'+'a'.repeat(32),'nk:no:'+'a'.repeat(32)]){
+ const cb={id:'1',data,from:other,message:{chat:groupChat}};
+ assert.equal(await callUpdate({callback_query:cb}),'ignored');
+ assert.equal(await callUpdate({callback_query:{...cb,from:{...owner,is_bot:true}}}),'ignored');
+ assert.equal(await callUpdate({message:{...check,from:owner},callback_query:cb}),'ignored');
+}
+for(const x of [check,{...check,text:'/nhapkho'},{...check,chat:privateChat},{...check,from:owner,sender_chat:groupChat},{...check,from:{id:123}},{...check,from:{...owner,is_bot:true}},{...check,from:owner,chat:{id:-2000,type:'supergroup'}}]){
+ assert.equal(await callUpdate({message:x}),'ignored');
+}
+assert.equal(inboundCalls.length,0);assert.equal(inboundMessages.length,0);
+assert.equal(await callUpdate({message:{...check,from:owner,text:'/nhapkho'}}),'sent');
+assert.equal(await callUpdate({message:{...check,from:owner,chat:privateChat,text:'/nhapkho'}}),'sent');
+assert.equal(await callUpdate({callback_query:{id:'ok',data:'nk:ok:'+'a'.repeat(32),from:owner,message:{chat:groupChat}}}),'sent');
+assert.equal(inboundCalls[0].actor,'123');
+console.log('PASS Owner-only stock import: other group/private senders, all callback actions, anonymous senders, bots, malformed mixed updates rejected; manager allowed in authorized chats.');

@@ -30,10 +30,23 @@ assert.equal(invoke({op:'inbound_prepare',...base,lines:[{sku:'QV09',quantity:2,
 const draft=invoke({op:'inbound_prepare',...base,lines:[{sku:'QV08',quantity:2,counted:null},{sku:'QV09',quantity:1.5,counted:5}]});
 assert.equal(draft.ok,true);assert.equal(draft.result.lines[0].before,8);assert.equal(draft.result.lines[1].after,6.5);assert.equal(writes,2);
 assert.equal(invoke({op:'inbound_commit',...base,chat:'-1000'}).error,'REQUEST_CONFLICT');
-const done=invoke({op:'inbound_commit',...base});assert.equal(done.ok,true);assert.equal(values[3][2][4],10);assert.equal(values[3][3][4],6.5);assert.equal(values[5].length,3);assert.equal(writes,3);
-assert.equal(invoke({op:'inbound_commit',...base}).result.duplicate,true);assert.equal(writes,3);
+const done=invoke({op:'inbound_commit',...base});assert.equal(done.ok,true);assert.equal(done.result.id,'NK-20261228-001');assert.equal(values[3][2][4],10);assert.equal(values[3][3][4],6.5);assert.equal(values[5].length,3);assert.equal(writes,3);
+assert.equal(invoke({op:'inbound_commit',...base}).result.duplicate,true);assert.equal(invoke({op:'inbound_commit',...base}).result.id,'NK-20261228-001');assert.equal(invoke({op:'inbound_cancel',...base}).result.committed,true);assert.equal(values[5][1][0],'NK-20261228-001');assert.equal(values[5][2][0],'NK-20261228-001');assert.equal(writes,3);
 const stale={...base,id:'b'.repeat(32)};
 assert.equal(invoke({op:'inbound_prepare',...stale,lines:[{sku:'QV08',quantity:2,counted:null}]}).ok,true);
 values[3][2][4]=9;assert.equal(invoke({op:'inbound_commit',...stale}).error,'STOCK_CHANGED');assert.equal(writes,3);
 assert.equal(invoke({op:'inbound_cancel',...stale}).ok,true);assert.equal(invoke({op:'inbound_commit',...stale}).error,'DRAFT_NOT_FOUND');
 console.log('PASS Apps Script stock: merge with approved count, preserved ledger, draft no write, count required, confirmation, atomic receipt, duplicate/stale/cancel guards.');
+
+const next={...base,id:'c'.repeat(32)};
+assert.equal(invoke({op:'inbound_prepare',...next,lines:[{sku:'QV08',quantity:1,counted:null}]}).ok,true);
+assert.equal(invoke({op:'inbound_commit',...next}).result.id,'NK-20261228-002');
+assert.equal(invoke({op:'inbound_commit',...next}).result.id,'NK-20261228-002');
+assert.equal(writes,4);
+const oldId='d'.repeat(32),oldReceipt='NK-'+oldId;
+values[2].push([oldReceipt+':QV08','2026-12-28T09:00:00+07:00',oldReceipt,'QV08','NHẬP KHO',1,8,'Telegram quản lý']);
+assert.equal(invoke({op:'inbound_commit',...base,id:oldId}).result.id,oldReceipt);
+assert.equal(invoke({op:'inbound_cancel',...base,id:oldId}).result.committed,true);
+assert.equal(c.nextInboundReceipt({rows:values},'2026-12-29T00:00:00+07:00'),'NK-20261229-001');
+assert.equal(writes,4);
+console.log('PASS Daily sequential receipt codes: one code per multi-line receipt, reset at Vietnam day boundary, legacy retry, duplicate prevention, no change on cancellation.');
