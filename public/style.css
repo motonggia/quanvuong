@@ -222,3 +222,12 @@ dialog dl div{gap:12px}dialog dt{min-width:0;overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.qv-order-demo{transition:none;transform:none}}
 
 .qv-order-demo-symbol{display:flex;flex-direction:column;align-items:center;flex:none;gap:2px}.qv-order-demo-sample{font-size:10px;font-weight:600;color:#555;line-height:1.2}.qv-order-demo-phone{font-size:12px;color:#555}
+
+/* Compact three-line sample notification, approved layout. */
+.qv-order-demo{padding:3px 10px;box-sizing:border-box;min-height:65px;gap:8px}
+.qv-order-demo-icon{width:44px;height:44px}
+.qv-order-demo-symbol{gap:0}
+.qv-order-demo-copy{line-height:1.2;min-width:0}
+.qv-order-demo-note{font-size:15px;font-weight:700;color:#100d3d}
+.qv-order-demo-name{font-size:11px;font-weight:400;color:#555;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qv-order-demo-close{padding:2px;font-size:16px}
