@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { getEnvironment } from '../server/db.js';
 import { syncOrdersSafely } from '../server/order-sheet-sync.js';
+import {notifyOrderSafely,fromGoogleSnapshot,fromDatabase} from '../server/telegram.js';
 import {googleEnabled,googleRpc,products,orderEnabled,getHistory,getStock,placeGoogle} from '../server/google-data.js';
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
 const fail=(error,status)=>json({error},status);
@@ -44,7 +45,7 @@ export async function handleOrders(request,loadEnv=getEnvironment){
     if(user.role!=='customer')return fail('Chỉ tài khoản khách hàng được đặt hàng.',403);
     if(Number(request.headers.get('content-length')||0)>4096)return fail('Yêu cầu quá dài.',413);
     let body;try{const raw=await request.text();if(Buffer.byteLength(raw)>4096)return fail('Yêu cầu quá dài.',413);body=validateOrder(JSON.parse(raw));}catch{return fail('Mặt hàng hoặc số lượng không hợp lệ.',400);}
-    try{const order=await placeGoogle(user.username,body,rpc);if(!order?.id)throw Error('ORDER_RESULT');return json({success:true,order,sheetSync:'ok'},order.duplicate?200:201)}
+    try{const order=await placeGoogle(user.username,body,rpc);if(!order?.id)throw Error('ORDER_RESULT');await notifyOrderSafely(order,async id=>fromGoogleSnapshot(await rpc({op:'snapshot'}),id));return json({success:true,order,sheetSync:'ok'},order.duplicate?200:201)}
     catch(e){const errors={INVALID_ORDER:['Mặt hàng hoặc số lượng không hợp lệ.',400],REQUEST_CONFLICT:['Mã yêu cầu đã dùng cho đơn khác.',409],ORDERS_DISABLED:['Hệ thống chưa mở nhận đơn.',503],PRODUCT_UNAVAILABLE:['Mặt hàng hiện chưa mở bán.',409],STOCK_UNAVAILABLE:['Chưa cấu hình kho mặt hàng.',503],BUSY:['Hệ thống đang xử lý đơn khác. Vui lòng thử lại.',503]};
     if(Object.hasOwn(errors,e.message))return fail(...errors[e.message]);throw e;}
    }
@@ -83,7 +84,7 @@ export async function handleOrders(request,loadEnv=getEnvironment){
     throw e;
    }
    if(!r?.result?.id)throw Error('ORDER_RESULT');
-   const sheetSync=await syncOrdersSafely(env);
+   const [sheetSync]=await Promise.all([syncOrdersSafely(env),notifyOrderSafely(r.result,id=>fromDatabase(DB,id))]);
    return json({success:true,order:r.result,sheetSync:sheetSync.status},r.result.duplicate?200:201);
   }
   return fail('Không tìm thấy chức năng.',404);
