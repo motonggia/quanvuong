@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "outputDirectory": "public",
-  "buildCommand": "",
+  "buildCommand": "npm test",
   "rewrites": [
     {
       "source": "/dang-nhap",
@@ -23,6 +23,12 @@
     {
       "source": "/api/tai-khoan",
       "destination": "/api/portal?route=accounts"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/monthly-archive",
+      "schedule": "0 17 * * *"
     }
   ]
 }
