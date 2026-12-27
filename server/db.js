@@ -34,6 +34,31 @@ export function databaseAdapter(pool) {
       };
     },
 
+    // Transaction-scoped lock works with transaction poolers; no connection-state lock.
+    // Serialize the mirror snapshot across serverless instances without locking account writes.
+    async withCustomerSyncLock(task) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const lock = await client.query(
+          'SELECT pg_try_advisory_xact_lock($1) AS acquired',
+          [815202604]
+        );
+        if (!lock.rows[0]?.acquired) {
+          await client.query('ROLLBACK');
+          return { status: 'pending', reason: 'busy' };
+        }
+        const result = await task(databaseAdapter(client));
+        await client.query('COMMIT');
+        return result;
+      } catch (error) {
+        try { await client.query('ROLLBACK'); } catch {}
+        throw error;
+      } finally {
+        client.release();
+      }
+    },
+
     async batch(statements) {
       const client = await pool.connect();
 
