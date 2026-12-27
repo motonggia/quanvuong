@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { getEnvironment } from '../server/db.js';
 import { syncOrdersSafely } from '../server/order-sheet-sync.js';
+import {googleEnabled,googleRpc,products,orderEnabled,getHistory,getStock,placeGoogle} from '../server/google-data.js';
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
 const fail=(error,status)=>json({error},status);
 const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -27,6 +28,28 @@ export async function handleOrders(request,loadEnv=getEnvironment){
  try{
   const env=await loadEnv();if(!env)return fail('Chưa kết nối được cơ sở dữ liệu.',503);
   const DB=env.DB,user=await session(request,DB);if(!user)return fail('Vui lòng đăng nhập.',401);
+  if(googleEnabled(env)){
+   const rpc=env.googleRpc||googleRpc;
+   if(request.method==='GET'&&action==='catalog')return json({products,enabled:orderEnabled()});
+   if(request.method==='GET'&&action==='history')return json({orders:getHistory(await rpc({op:'snapshot'}),user.role==='admin'?undefined:user.username)});
+   if(request.method==='GET'&&action==='stock'){
+    if(user.role!=='admin')return fail('Không có quyền truy cập.',403);
+    return json({stock:getStock(await rpc({op:'snapshot'}))});
+   }
+   if(request.method==='POST'&&action==='sync'){
+    if(user.role!=='admin')return fail('Không có quyền truy cập.',403);
+    await rpc({op:'probe'});return json({sheetSync:{status:'ok',synced:0}});
+   }
+   if(request.method==='POST'&&action==='place'){
+    if(user.role!=='customer')return fail('Chỉ tài khoản khách hàng được đặt hàng.',403);
+    if(Number(request.headers.get('content-length')||0)>4096)return fail('Yêu cầu quá dài.',413);
+    let body;try{const raw=await request.text();if(Buffer.byteLength(raw)>4096)return fail('Yêu cầu quá dài.',413);body=validateOrder(JSON.parse(raw));}catch{return fail('Mặt hàng hoặc số lượng không hợp lệ.',400);}
+    try{const order=await placeGoogle(user.username,body,rpc);if(!order?.id)throw Error('ORDER_RESULT');return json({success:true,order,sheetSync:'ok'},order.duplicate?200:201)}
+    catch(e){const errors={INVALID_ORDER:['Mặt hàng hoặc số lượng không hợp lệ.',400],REQUEST_CONFLICT:['Mã yêu cầu đã dùng cho đơn khác.',409],ORDERS_DISABLED:['Hệ thống chưa mở nhận đơn.',503],PRODUCT_UNAVAILABLE:['Mặt hàng hiện chưa mở bán.',409],STOCK_UNAVAILABLE:['Chưa cấu hình kho mặt hàng.',503],BUSY:['Hệ thống đang xử lý đơn khác. Vui lòng thử lại.',503]};
+    if(Object.hasOwn(errors,e.message))return fail(...errors[e.message]);throw e;}
+   }
+   return fail('Không tìm thấy chức năng.',404);
+  }
   if(request.method==='GET'&&action==='catalog'){
    const p=(await DB.prepare('SELECT sku,name,unit,price,active FROM qv_private.qv_products WHERE active=true ORDER BY sku').bind().run()).rows;
    const config=await DB.prepare('SELECT enabled FROM qv_private.qv_order_config WHERE singleton=true').bind().first();
