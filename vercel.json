@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "outputDirectory": "public",
-  "buildCommand": "",
+  "buildCommand": "npm test && node scripts/sync-customers.mjs",
   "rewrites": [
     {
       "source": "/dang-nhap",
