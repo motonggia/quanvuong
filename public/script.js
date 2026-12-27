@@ -18,7 +18,6 @@ links.forEach(a=>a.addEventListener('click',()=>links.forEach(b=>b===a?b.setAttr
 
 /* Clearly labeled simulated orders; never creates or reads real orders. */
 (()=>{
- const mobile=matchMedia('(max-width:767px) and (pointer:coarse)');
  const toast=document.createElement('aside');
  toast.className='qv-order-demo';
  toast.setAttribute('aria-label','Thông báo đơn hàng minh họa');
@@ -29,9 +28,9 @@ links.forEach(a=>a.addEventListener('click',()=>links.forEach(b=>b===a?b.setAttr
  let next,hide,last=-1,disabled=false;
  function dismiss(){clearTimeout(hide);toast.classList.remove('is-visible');toast.inert=true;}
  function stop(){clearTimeout(next);dismiss();}
- function schedule(){clearTimeout(next);if(disabled||!mobile.matches||document.hidden)return;next=setTimeout(show,5000+Math.floor(Math.random()*15001));}
- function show(){if(disabled||!mobile.matches||document.hidden)return;if(d.open){schedule();return;}let index=Math.floor(Math.random()*names.length);if(index===last)index=(index+1)%names.length;last=index;toast.querySelector('.qv-order-demo-name').textContent=names[index];toast.inert=false;toast.classList.add('is-visible');hide=setTimeout(dismiss,3000);schedule();}
+ function schedule(){clearTimeout(next);if(disabled||document.hidden)return;next=setTimeout(show,5000+Math.floor(Math.random()*15001));}
+ function show(){if(disabled||document.hidden)return;if(d.open){schedule();return;}let index=Math.floor(Math.random()*names.length);if(index===last)index=(index+1)%names.length;last=index;toast.querySelector('.qv-order-demo-name').textContent=names[index];toast.inert=false;toast.classList.add('is-visible');hide=setTimeout(dismiss,3000);schedule();}
  toast.querySelector('button').addEventListener('click',()=>{disabled=true;stop();});
  function refresh(){stop();schedule();}
- mobile.addEventListener('change',refresh);document.addEventListener('visibilitychange',refresh);schedule();
+ document.addEventListener('visibilitychange',refresh);schedule();
 })();
