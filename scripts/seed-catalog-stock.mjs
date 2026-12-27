@@ -13,7 +13,7 @@ export const PRODUCTS = [
  ['QV08','Hành phi','kg',135000],
  ['QV09','Xúc xích','kg',94000]
 ];
-const RAW = [['NL01','Trứng sống','quả'],['NL02','Hành khô','kg'],['QV07','Ruốc','kg']];
+const RAW = [['NL01','Trứng sống','quả'],['QV07','Ruốc','kg']];
 const RAW_TAB='KHO_NGUYEN_LIEU';
 const names=['BANG_GIA','KHO_THANH_PHAM',RAW_TAB];
 const rowHeaders={BANG_GIA:TAB_SCHEMA.BANG_GIA,KHO_THANH_PHAM:TAB_SCHEMA.KHO_THANH_PHAM,[RAW_TAB]:['Mã nguyên liệu','Tên nguyên liệu','Đơn vị','Tồn đầu','Tồn hiện tại','Cập nhật lúc']};
@@ -21,9 +21,9 @@ const red={red:0.843,green:0.098,blue:0.125};
 function validate(snapshot){
  if(!snapshot||typeof snapshot.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(snapshot.date)||!snapshot.finished||!snapshot.raw)throw Error('INVALID_SNAPSHOT');
  const date=new Date(snapshot.date+'T00:00:00Z');if(!Number.isFinite(+date)||date.toISOString().slice(0,10)!==snapshot.date)throw Error('INVALID_SNAPSHOT');
- for(const id of ['QV01','QV02','QV03','QV04','QV05','QV06'])if(!Number.isFinite(snapshot.finished[id])||snapshot.finished[id]<0)throw Error('INVALID_SNAPSHOT');
- for(const id of ['NL01','NL02','QV07'])if(!Number.isFinite(snapshot.raw[id])||snapshot.raw[id]<0)throw Error('INVALID_SNAPSHOT');
- if(Object.keys(snapshot.finished).sort().join(',')!=='QV01,QV02,QV03,QV04,QV05,QV06'||Object.keys(snapshot.raw).sort().join(',')!=='NL01,NL02,QV07')throw Error('INVALID_SNAPSHOT');
+ for(const id of ['QV01','QV02','QV03','QV04','QV05','QV06','QV08'])if(!Number.isFinite(snapshot.finished[id])||snapshot.finished[id]<0)throw Error('INVALID_SNAPSHOT');
+ for(const id of ['NL01','QV07'])if(!Number.isFinite(snapshot.raw[id])||snapshot.raw[id]<0)throw Error('INVALID_SNAPSHOT');
+ if(Object.keys(snapshot.finished).sort().join(',')!=='QV01,QV02,QV03,QV04,QV05,QV06,QV08'||Object.keys(snapshot.raw).sort().join(',')!=='NL01,QV07')throw Error('INVALID_SNAPSHOT');
  if(!['QV02','QV03','QV04'].every(i=>Number.isInteger(snapshot.finished[i]))||!Number.isInteger(snapshot.raw.NL01))throw Error('INVALID_SNAPSHOT');
 }
 function buildRows(s){

@@ -1,0 +1,98 @@
+import {createHash} from 'node:crypto';
+import {googleRpc} from './google-data.js';
+const normalize=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').trim().replace(/\s+/g,' ');
+const qnum=s=>{if(!/^\d{1,7}(?:[.,]\d{1,3})?$/.test(String(s)))throw Error('INVALID_INBOUND');return Number(String(s).replace(',','.'))};
+const n=x=>Number(x).toLocaleString('vi-VN',{maximumFractionDigits:3});
+const find=(stock,name)=>{
+ const v=normalize(name),exact=stock.filter(s=>normalize(s.sku)===v||normalize(s.name)===v);
+ const candidates=exact.length?exact:stock.filter(s=>normalize(s.name).startsWith(v+' ')||normalize(s.name).startsWith(v+' ('));
+ if(candidates.length!==1)throw Error('PRODUCT_NOT_UNIQUE');
+ return candidates[0];
+};
+function validateLine(item,quantity,counted,unit){
+ if(unit&&normalize(unit)!==normalize(item.unit))throw Error('UNIT_MISMATCH');
+ if(!Number.isFinite(quantity)||quantity<=0||quantity>1000000||item.unit!=='kg'&&!Number.isInteger(quantity))throw Error('INVALID_INBOUND');
+ if(item.current===null||item.current===undefined||item.current===''){
+  if(counted===null)throw Error('COUNT_REQUIRED');
+  if(!Number.isFinite(counted)||counted<0||counted>1000000||item.unit!=='kg'&&!Number.isInteger(counted))throw Error('INVALID_COUNT');
+ }else if(counted!==null)throw Error('COUNT_NOT_ALLOWED');
+ return {sku:item.sku,quantity,counted};
+}
+const unitRe='kg|quả|qua|miếng|mieng';
+const amountRe=new RegExp('^(\\d{1,7}(?:[.,]\\d{1,3})?)\\s*('+unitRe+')?\\s*(?:\\|\\s*(?:tồn trước|ton truoc)\\s*(\\d{1,7}(?:[.,]\\d{1,3})?)\\s*('+unitRe+')?)?$','i');
+export function parseAmount(text,item){
+ const m=String(text||'').trim().match(amountRe);
+ if(!m)throw Error('INVALID_INBOUND');
+ if(m[4]&&normalize(m[4])!==normalize(item.unit))throw Error('UNIT_MISMATCH');
+ return validateLine(item,qnum(m[1]),m[3]?qnum(m[3]):null,m[2]);
+}
+export function parseInbound(text,stock){
+ const input=String(text||'').trim().split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ if(!input.length||!(/^\/nhapkho(?:@QuanVuongKhoOrderBot)?$/i.test(input[0])||normalize(input[0])==='nhap kho'))throw Error('INVALID_INBOUND');
+ const lines=input.slice(1);if(!lines.length||lines.length>11)throw Error('INVALID_INBOUND');
+ const results=[],seen=new Set();
+ for(const l of lines){
+  const m=l.match(/^(.*?)\s+(\d{1,7}(?:[.,]\d{1,3})?\s*(?:kg|quả|qua|miếng|mieng)?\s*(?:\|\s*(?:tồn trước|ton truoc)\s*\d{1,7}(?:[.,]\d{1,3})?\s*(?:kg|quả|qua|miếng|mieng)?)?)$/i);
+  if(!m)throw Error('INVALID_INBOUND');
+  const item=find(stock,m[1]);if(seen.has(item.sku))throw Error('DUPLICATE_PRODUCT');seen.add(item.sku);
+  results.push(parseAmount(m[2],item));
+ }
+ return results;
+}
+const errors={
+ INVALID_INBOUND:'Nội dung chưa đúng. Ví dụ: Nhập kho\nHành phi 2 kg',
+ PRODUCT_NOT_UNIQUE:'Không xác định đúng mặt hàng. Anh dùng mã trên /tonkho hoặc chọn /nhapkho.',
+ DUPLICATE_PRODUCT:'Một mặt hàng xuất hiện nhiều lần. Anh gộp số lượng thành một dòng.',
+ UNIT_MISMATCH:'Sai đơn vị mặt hàng. Anh kiểm tra kg, quả hoặc miếng.',
+ COUNT_REQUIRED:'Mặt hàng chưa có tồn xác định. Hãy kiểm kê thực tế trước khi nhập. Ví dụ: Xúc xích 2 kg | tồn trước 5 kg.',
+ COUNT_NOT_ALLOWED:'Mặt hàng đã có tồn xác định, không nhập thêm tồn kiểm kê.',
+ INVALID_COUNT:'Số kiểm kê không hợp lệ.',
+ STOCK_CHANGED:'Tồn kho đã thay đổi kể từ lúc xem trước. Không ghi nhập. Anh tạo phiếu mới để kiểm tra lại.',
+ DRAFT_EXPIRED:'Phiếu đã hết hạn. Anh tạo phiếu mới.',
+ DRAFT_NOT_FOUND:'Phiếu không còn hiệu lực. Anh tạo phiếu mới.',
+ STOCK_UNAVAILABLE:'Mặt hàng chưa được cấu hình hoặc đã ngừng sử dụng.',
+ REQUEST_CONFLICT:'Phiếu không khớp với phiên hiện tại. Anh tạo lại phiếu.'
+};
+export async function processInbound({message,callback,chatId,manager,loadStock,send,rpc=googleRpc}){
+ const data=callback?.data||'',text=String(message?.text||'').trim(),isImport=/^\/nhapkho(?:@QuanVuongKhoOrderBot)?(?:\s|$)/i.test(text)||normalize(text.split(/\r?\n/)[0])==='nhap kho';
+ const prompt=message?.reply_to_message,matchPrompt=prompt?.from?.is_bot===true&&String(prompt.from.username||'').toLowerCase()==='quanvuongkhoorderbot'&&String(prompt.text||'').match(/^NHẬP KHO \[(QV0[1-9]|NL01|NL02)\]/);
+ if(!isImport&&!matchPrompt&&!data.startsWith('nk:'))return null;
+ const sendText=async(message,reply_markup)=>{const r=await send('sendMessage',{chat_id:chatId,text:message,...(reply_markup?{reply_markup}:{})});if(!r?.message_id)throw Error('TELEGRAM_NO_MESSAGE_ID')};
+ const base={actor:manager,chat:chatId};
+ try{
+  if(callback){
+   await send('answerCallbackQuery',{callback_query_id:callback.id});
+   if(/^nk:p:(QV0[1-9]|NL01|NL02)$/.test(data)){
+    const sku=data.split(':')[2],stock=await loadStock(),item=stock.find(x=>x.sku===sku);
+    if(!item)throw Error('STOCK_UNAVAILABLE');
+    const missing=item.current===null||item.current===undefined||item.current==='';
+    await sendText('NHẬP KHO ['+sku+'] '+item.name+'\nĐơn vị: '+item.unit+'\nTồn hiện tại: '+(missing?'Chưa xác định':n(item.current)+' '+item.unit)+'\n'+(missing?'Kiểm kê trước khi nhập, trả lời ví dụ: 2 | tồn trước 5':'Trả lời số lượng nhập, ví dụ: 2'),{force_reply:true,selective:true});
+    return 'sent';
+   }
+   if(/^nk:(ok|no):[a-f0-9]{32}$/.test(data)){
+    const [,action,id]=data.split(':');
+    if(action==='no'){const cancelled=await rpc({op:'inbound_cancel',id,...base});await sendText(cancelled.committed?'Phiếu đã được ghi nhập kho, không thể hủy bằng nút này.':'Đã hủy phiếu nhập. Không thay đổi tồn kho.');return 'sent';}
+    const r=await rpc({op:'inbound_commit',id,...base});
+    if(r.duplicate){await sendText('Phiếu '+r.id+' đã được ghi trước đó. Không nhập trùng.');return 'sent';}
+    await sendText('✅ ĐÃ NHẬP KHO\nMã phiếu: '+r.id+'\n'+r.lines.map(l=>'• '+l.name+': +'+n(l.quantity)+' '+l.unit+' | Tồn '+n(l.after)+' '+l.unit).join('\n'));
+    return 'sent';
+   }
+   return 'ignored';
+  }
+  const stock=await loadStock();
+  if(isImport&&!text.includes('\n')){
+   await sendText('📦 NHẬP KHO — Chọn mặt hàng\nHoặc gửi “Nhập kho” rồi mỗi dòng ghi tên mặt hàng và số lượng.',{inline_keyboard:stock.map(s=>[{text:s.name+' ('+s.unit+')',callback_data:'nk:p:'+s.sku}])});
+   return 'sent';
+  }
+  const lines=matchPrompt?[parseAmount(text,find(stock,matchPrompt[1]))]:parseInbound(text,stock);
+  const id=createHash('sha256').update('inbound:'+manager+':'+chatId+':'+String(message.message_id)).digest('hex').slice(0,32);
+  if(!Number.isSafeInteger(message.message_id))throw Error('INVALID_INBOUND');
+  const d=await rpc({op:'inbound_prepare',...base,id,lines});
+  await sendText('📋 XÁC NHẬN PHIẾU NHẬP KHO\n'+d.lines.map(l=>'• '+l.name+': '+n(l.before)+' + '+n(l.quantity)+' = '+n(l.after)+' '+l.unit+(l.counted!==null?' (đã nhập số kiểm kê)':'')).join('\n')+'\nChưa thay đổi kho. Phiếu có hiệu lực 20 phút.',{inline_keyboard:[[{text:'✅ Xác nhận nhập kho',callback_data:'nk:ok:'+id},{text:'Hủy',callback_data:'nk:no:'+id}]]});
+  return 'sent';
+ }catch(e){
+  const message=errors[e?.message]||'Chưa hoàn tất thao tác nhập kho. Nếu đã xác nhận, anh bấm lại đúng nút để kiểm tra phiếu; hệ thống chống ghi trùng.';
+  await sendText('⚠️ '+message);
+  return 'sent';
+ }
+}

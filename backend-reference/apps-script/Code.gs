@@ -25,9 +25,122 @@ function removeFile(f){Drive.Files.remove(f.getId())}
 function purge(){const folder=archiveFolder(),all=folder.getFiles();let n=0;while(all.hasNext()){const f=all.next(),m=f.getName().match(/^QV_(20\d{2}-(?:0[1-9]|1[0-2]))_[a-f0-9]{64}\.xlsx$/);if(m&&Date.now()>=expires(m[1])){removeFile(f);n++}}return {purged:n}}
 function operate(p){if(p.op==='probe'){const s=snapshot();archiveFolder();return {tabs:TABS,counts:s.rows.map(r=>r.slice(1).filter(x=>x[0]!=='').length),driveReady:true}}if(p.op==='snapshot'){return snapshot().rows}
 if(p.op==='place')return place(p);
+if(p.op==='merge_onion')return mergeOnion(p);
+if(p.op==='inbound_prepare')return inboundPrepare(p);
+if(p.op==='inbound_commit')return inboundCommit(p);
+if(p.op==='inbound_cancel')return inboundCancel(p);
+if(p.op==='inbound_capabilities'){const s=snapshot();importTab(s);return {version:1}}
 if(p.op==='purge')return purge();
 if(p.op==='put'||p.op==='get'){const name=archiveName(p),now=Date.now();if(p.month!==previous(monthNow())||now>=expires(p.month))throw Error('MONTH_EXPIRED');const folder=archiveFolder(),iter=folder.getFilesByName(name),files=[];while(iter.hasNext())files.push(iter.next());if(p.op==='get'){const f=files[0];return f?{base64:Utilities.base64Encode(f.getBlob().getBytes()),hash:f.getDescription()}:null}if(!/^[a-f0-9]{64}$/.test(p.hash||'')||typeof p.base64!=='string'||p.base64.length>7000000)throw Error('INVALID_ARCHIVE');if(files.length===1&&files[0].getDescription()===p.hash)return {changed:false};const bytes=Utilities.base64Decode(p.base64);if(bytes[0]!==80||bytes[1]!==75)throw Error('INVALID_ARCHIVE');const f=folder.createFile(Utilities.newBlob(bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',name));f.setDescription(p.hash);files.forEach(removeFile);return {changed:true}}
 throw Error('UNKNOWN_OP')}
 function place(p){if(typeof p.customer!=='string'||!p.customer||p.customer.length>100||!(/^[a-f0-9-]{36}$/i.test(p.requestId||''))||!['Tại cửa hàng','Giao tận nơi'].includes(p.receiving)||!Array.isArray(p.lines)||p.lines.length<1||p.lines.length>9)throw Error('INVALID_ORDER');const s=snapshot(),r=s.rows,customer='KH-'+p.customer,req=p.requestId.toLowerCase();const old=r[0].slice(1).filter(x=>x[3]===customer&&String(x[7]).toLowerCase()===req);const clean=p.lines.slice().sort((a,b)=>a.sku.localeCompare(b.sku));if(old.length>1)throw Error('DUPLICATE_ROW');if(old.length){const o=old[0],lines=r[1].slice(1).filter(x=>x[0]===o[0]).sort((a,b)=>String(a[1]).localeCompare(String(b[1])));if(o[6]!==p.receiving||JSON.stringify(lines.map(x=>[x[1],x[4]]))!==JSON.stringify(clean.map(x=>[x.sku,x.quantity])))throw Error('REQUEST_CONFLICT');return {id:o[0],total:o[4],date:o[2],duplicate:true}}const ids=new Set(),d=new Date(),at=localString(d),day=at.slice(0,10),id=Utilities.getUuid(),details=[],events=[],requests=[];let total=0;for(const l of clean){if(!/^QV0[1-9]$/.test(l.sku)||ids.has(l.sku)||!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>999||!Number.isSafeInteger(l.price)||l.price<1||typeof l.name!=='string'||typeof l.unit!=='string')throw Error('INVALID_ORDER');ids.add(l.sku);const found=[];for(let t=3;t<=4;t++)for(let i=1;i<r[t].length;i++)if(r[t][i][0]===l.sku)found.push({t,i,v:r[t][i]});if(found.length!==1)throw Error('STOCK_UNAVAILABLE');const {t,i,v}=found[0];if(v[1]!==l.name||v[2]!==l.unit)throw Error('STOCK_CONFLICT');if(v[4]!==''&&typeof v[4]!=='number')throw Error('STOCK_CONFLICT');const balance=v[4]===''?'':Math.round((v[4]-l.quantity)*1000)/1000,amount=l.price*l.quantity;total+=amount;details.push([id,l.sku,l.name,l.unit,l.quantity,l.price,amount]);events.push([id+':'+l.sku,at,id,l.sku,'XUẤT ĐƠN',-l.quantity,balance,'']);requests.push({updateCells:{start:{sheetId:s.ids[t],rowIndex:i,columnIndex:4},rows:[row([balance,at])],fields:'userEnteredValue'}})}const append=(t,rows)=>({appendCells:{sheetId:s.ids[t],rows:rows.map(row),fields:'userEnteredValue'}});requests.push(append(0,[[id,at,day,customer,total,'Đã xác nhận',p.receiving,req]]),append(1,details),append(2,events));const marker='QV_REQ_'+sha(p.customer+':'+req);requests.push({addNamedRange:{namedRange:{name:marker,range:{sheetId:s.ids[0],startRowIndex:0,endRowIndex:1,startColumnIndex:0,endColumnIndex:1}}}});Sheets.Spreadsheets.batchUpdate({requests},s.id);return {id,total,date:day,duplicate:false}}
 
 function selfTest(){setup();const s=snapshot();const check=Sheets.Spreadsheets.get(s.id,{fields:"spreadsheetId"});if(check.spreadsheetId!==s.id)throw Error("SHEETS_API_FAILED");const f=archiveFolder().createFile("QV_BRIDGE_TEST_"+Utilities.getUuid(),"test",MimeType.PLAIN_TEXT);try{if(f.getBlob().getDataAsString()!=="test")throw Error("DRIVE_READ_FAILED")}finally{removeFile(f)}console.log("PASS Sheets and Drive create/read/delete; tab counts: "+JSON.stringify(s.rows.map(r=>r.slice(1).filter(x=>x[0]!=="").length)));}
+
+// Stock imports: use the same signed RPC, lock and atomic Sheets batch as order deductions.
+const IN_HEAD=['Mã phiếu nhập','Thời gian','Mã sản phẩm','Số lượng','Đơn vị','Người nhập','Ghi chú'];
+function importTab(s){
+ const t=SpreadsheetApp.openById(s.id).getSheetByName('NHAP_KHO');
+ if(!t)throw Error('MISSING_TAB');
+ const h=t.getRange(1,1,1,7).getValues()[0];
+ if(JSON.stringify(h)!==JSON.stringify(IN_HEAD))throw Error('HEADER_CONFLICT');
+ return t.getSheetId();
+}
+function findStock(s,sku){
+ const found=[];
+ for(let t=3;t<=4;t++)for(let i=1;i<s.rows[t].length;i++)if(s.rows[t][i][0]===sku)found.push({t,i,v:s.rows[t][i]});
+ if(found.length!==1)throw Error('STOCK_UNAVAILABLE');
+ const a=found[0];
+ if(!['kg','quả','miếng'].includes(a.v[2])||!(a.v[4]===''||typeof a.v[4]==='number'&&Number.isFinite(a.v[4])))throw Error('STOCK_CONFLICT');
+ return a;
+}
+function updateBalance(s,a,balance,at){return {updateCells:{start:{sheetId:s.ids[a.t],rowIndex:a.i,columnIndex:4},rows:[row([balance,at])],fields:'userEnteredValue'}}}
+function appendTo(id,rows){return {appendCells:{sheetId:id,rows:rows.map(row),fields:'userEnteredValue'}}}
+function requestMarker(s,name){return {addNamedRange:{namedRange:{name,range:{sheetId:s.ids[2],startRowIndex:0,endRowIndex:1,startColumnIndex:0,endColumnIndex:1}}}}}
+function roundStock(n){return Math.round(n*1000)/1000}
+function mergeOnion(p){
+ if(p.actual!==8)throw Error('MERGE_CONFIRMATION_REQUIRED');
+ const s=snapshot(),id='QV-MERGE-HANH-PHI-20261228',canonical=findStock(s,'QV08');
+ const old=s.rows[2].slice(1).filter(e=>e[2]===id);
+ if(old.length){
+  if(old.length!==2||s.rows[4].some(r=>r[0]==='NL02'))throw Error('MERGE_CONFLICT');
+  return {merged:true,duplicate:true,sku:'QV08',current:canonical.v[4]};
+ }
+ const legacy=findStock(s,'NL02');
+ if(canonical.v[1]!=='Hành phi'||canonical.v[2]!=='kg'||canonical.v[4]!==''||legacy.t!==4||legacy.v[1]!=='Hành khô'||legacy.v[2]!=='kg'||legacy.v[4]!==8)throw Error('MERGE_STOCK_CHANGED');
+ const at=localString(new Date());
+ const events=[
+  [id+':NL02',at,id,'NL02','HỢP NHẤT MÃ',-8,0,'Ngừng mã NL02; dữ liệu nguồn trước hợp nhất: '+JSON.stringify(legacy.v)],
+  [id+':QV08',at,id,'QV08','KIỂM KÊ HỢP NHẤT',0,8,'Quản lý xác nhận toàn bộ Hành phi thực tế 8 kg; dữ liệu QV08 trước hợp nhất: '+JSON.stringify(canonical.v)]
+ ];
+ const clear={updateCells:{start:{sheetId:s.ids[legacy.t],rowIndex:legacy.i,columnIndex:0},rows:[row(['','','','','',''])],fields:'userEnteredValue'}};
+ Sheets.Spreadsheets.batchUpdate({requests:[updateBalance(s,canonical,8,at),clear,appendTo(s.ids[2],events),requestMarker(s,'QV_MERGE_HANH_PHI_20261228')]},s.id);
+ return {merged:true,duplicate:false,sku:'QV08',current:8};
+}
+function quantityOK(v,unit,zero){return typeof v==='number'&&Number.isFinite(v)&&v>=(zero?0:0.001)&&v<=1000000&&roundStock(v)===v&&(unit==='kg'||Number.isInteger(v))}
+function draftKey(p){
+ if(!/^[a-f0-9]{32}$/.test(p.id||'')||!/^\d+$/.test(p.actor||'')||!(/^-?\d+$/.test(p.chat||'')))throw Error('INVALID_INBOUND');
+ return 'QV_IN_'+p.id;
+}
+function pruneDrafts(){
+ const ps=props(),all=ps.getProperties(),now=Date.now();
+ let count=0;
+ for(const k of Object.keys(all))if(k.startsWith('QV_IN_')){
+  let d;try{d=JSON.parse(all[k])}catch{}
+  if(!d||d.expires<now)ps.deleteProperty(k);else count++;
+ }
+ if(count>=50)throw Error('TOO_MANY_DRAFTS');
+}
+function inboundPrepare(p){
+ const key=draftKey(p);
+ if(!Array.isArray(p.lines)||!p.lines.length||p.lines.length>11)throw Error('INVALID_INBOUND');
+ const s=snapshot();importTab(s);
+ const clean=p.lines.slice().sort((a,b)=>String(a.sku).localeCompare(String(b.sku))),seen=new Set(),lines=[];
+ for(const l of clean){
+  if(!l||!(/^(QV0[1-9]|NL01|NL02)$/.test(l.sku||''))||seen.has(l.sku))throw Error('INVALID_INBOUND');
+  seen.add(l.sku);
+  const a=findStock(s,l.sku),v=a.v,known=v[4]!=='';
+  if(!quantityOK(l.quantity,v[2],false))throw Error('INVALID_INBOUND');
+  const provided=l.counted!==undefined&&l.counted!==null;
+  if(!known&&!provided)throw Error('COUNT_REQUIRED');
+  if(known&&provided)throw Error('COUNT_NOT_ALLOWED');
+  if(!known&&!quantityOK(l.counted,v[2],true))throw Error('INVALID_COUNT');
+  const before=known?v[4]:l.counted,after=roundStock(before+l.quantity);
+  lines.push({sku:l.sku,name:v[1],unit:v[2],quantity:l.quantity,counted:known?null:l.counted,before,after,expected:v[4],updated:String(v[5])});
+ }
+ const signature=sha(JSON.stringify({actor:p.actor,chat:p.chat,lines:clean}));
+ const prior=props().getProperty(key);
+ if(prior){const d=JSON.parse(prior);if(d.signature!==signature||d.actor!==p.actor||d.chat!==p.chat)throw Error('REQUEST_CONFLICT');if(d.expires<Date.now())throw Error('DRAFT_EXPIRED');return {id:p.id,lines:d.lines,expires:d.expires};}
+ pruneDrafts();
+ const d={actor:p.actor,chat:p.chat,signature,lines,expires:Date.now()+20*60000};props().setProperty(key,JSON.stringify(d));
+ return {id:p.id,lines,expires:d.expires};
+}
+function inboundCancel(p){
+ const key=draftKey(p),raw=props().getProperty(key);
+ const s=snapshot();if(s.rows[2].some(r=>r[2]==='NK-'+p.id&&r[4]==='NHẬP KHO'))return {cancelled:false,committed:true};
+ if(raw){const d=JSON.parse(raw);if(d.actor!==p.actor||d.chat!==p.chat)throw Error('REQUEST_CONFLICT');props().deleteProperty(key);}
+ return {cancelled:true};
+}
+function inboundCommit(p){
+ const key=draftKey(p),s=snapshot(),tab=importTab(s);
+ const receipt='NK-'+p.id,raw=props().getProperty(key);
+ const old=s.rows[2].slice(1).filter(r=>r[2]===receipt&&r[4]==='NHẬP KHO');
+ if(old.length){return {id:receipt,duplicate:true,lines:old.map(r=>({sku:r[3],quantity:r[5],after:r[6]}))};}
+ if(!raw)throw Error('DRAFT_NOT_FOUND');
+ const d=JSON.parse(raw);
+ if(d.actor!==p.actor||d.chat!==p.chat)throw Error('REQUEST_CONFLICT');
+ if(d.expires<Date.now())throw Error('DRAFT_EXPIRED');
+ const at=localString(new Date()),requests=[],events=[],receipts=[];
+ for(const l of d.lines){
+  const a=findStock(s,l.sku),v=a.v;
+  if(v[1]!==l.name||v[2]!==l.unit||v[4]!==l.expected||String(v[5])!==l.updated)throw Error('STOCK_CHANGED');
+  if(l.counted!==null)events.push([receipt+':'+l.sku+':COUNT',at,receipt,l.sku,'KIỂM KÊ',0,l.counted,'Quản lý xác nhận tồn thực tế trước khi nhập; tồn trước chưa xác định']);
+  events.push([receipt+':'+l.sku,at,receipt,l.sku,'NHẬP KHO',l.quantity,l.after,'Telegram quản lý']);
+  receipts.push([receipt,at,l.sku,l.quantity,l.unit,'Quản lý Telegram',l.counted===null?'':'Kiểm kê trước nhập: '+l.counted+' '+l.unit]);
+  requests.push(updateBalance(s,a,l.after,at));
+ }
+ requests.push(appendTo(tab,receipts),appendTo(s.ids[2],events),requestMarker(s,'QV_IN_'+p.id));
+ Sheets.Spreadsheets.batchUpdate({requests},s.id);
+ props().deleteProperty(key);
+ return {id:receipt,duplicate:false,lines:d.lines.map(l=>({sku:l.sku,name:l.name,unit:l.unit,quantity:l.quantity,before:l.before,after:l.after}))};
+}

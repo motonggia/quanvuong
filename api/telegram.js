@@ -1,5 +1,6 @@
 import {timingSafeEqual} from 'node:crypto';
 import {telegramCall} from '../server/telegram.js';
+import {processInbound} from '../server/telegram-inbound.js';
 import {loadCurrentStock,formatStockReport} from '../server/telegram-stock.js';
 const reply=(status,code=200)=>Response.json({status},{status:code,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 function authorized(secret,provided){
@@ -7,7 +8,7 @@ function authorized(secret,provided){
  const a=Buffer.from(secret),b=Buffer.from(provided);
  return a.length===b.length&&timingSafeEqual(a,b);
 }
-export async function handleTelegram(request,{env=process.env,loadStock=loadCurrentStock,send=telegramCall}={}){
+export async function handleTelegram(request,{env=process.env,loadStock=loadCurrentStock,send=telegramCall,rpc}={}){
  if(request.method!=='POST')return reply('method_not_allowed',405);
  if(!authorized(env.TELEGRAM_WEBHOOK_SECRET,request.headers.get('x-telegram-bot-api-secret-token')))return reply('unauthorized',401);
  if(Number(request.headers.get('content-length')||0)>65536)return reply('invalid',413);
@@ -17,17 +18,18 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
   if(Buffer.byteLength(raw)>65536)return reply('invalid',413);
   update=JSON.parse(raw);
  }catch{return reply('invalid',400)}
- const m=update?.message,chat=m?.chat;
+ const m=update?.message,callback=update?.callback_query,chat=m?.chat||callback?.message?.chat,sender=m?.from||callback?.from;
  const manager=String(env.TELEGRAM_MANAGER_CHAT_ID||''),group=String(env.TELEGRAM_GROUP_CHAT_ID||'');
- const chatId=String(chat?.id??''),from=String(m?.from?.id??'');
- if(!/^\d+$/.test(manager)||!/^-[1-9]\d+$/.test(group)||from!==manager||m?.from?.is_bot===true||!((chatId===manager&&chat?.type==='private')||(chatId===group&&['group','supergroup'].includes(chat?.type))))return reply('ignored');
- const command=typeof m.text==='string'?m.text.match(/^\/(start|help|tonkho)(?:@([A-Za-z0-9_]+))?(?:\s|$)/i):null;
+ const chatId=String(chat?.id??''),from=String(sender?.id??'');
+ if(!/^\d+$/.test(manager)||!/^-[1-9]\d+$/.test(group)||from!==manager||sender?.is_bot===true||!((chatId===manager&&chat?.type==='private')||(chatId===group&&['group','supergroup'].includes(chat?.type))))return reply('ignored');
+ try{const inbound=await processInbound({message:m,callback,chatId,manager,loadStock,send,rpc});if(inbound)return reply(inbound);}catch{console.warn('QV_TELEGRAM_INBOUND_FAILED');return reply('delivery_pending',503);}
+ const command=typeof m?.text==='string'?m.text.match(/^\/(start|help|tonkho)(?:@([A-Za-z0-9_]+))?(?:\s|$)/i):null;
  if(!command||command[2]&&command[2].toLowerCase()!=='quanvuongkhoorderbot')return reply('ignored');
  let text;
  if(command[1].toLowerCase()==='tonkho'){
   try{text=formatStockReport(await loadStock());}
   catch{console.warn('QV_TELEGRAM_STOCK_READ_FAILED');text='⚠️ Chưa đọc được tồn kho. Anh vui lòng thử lại sau.'}
- }else{text='QUÁN VUÔNG — BOT KHO & ĐƠN HÀNG\n/tonkho — Xem tồn kho hiện tại.\nLệnh tra cứu chỉ dành cho tài khoản quản lý.';}
+ }else{text='QUÁN VUÔNG — BOT KHO & ĐƠN HÀNG\n/tonkho — Xem tồn kho hiện tại.\n/nhapkho — Nhập kho có xác nhận.\nChỉ dành cho tài khoản quản lý.';}
  try{
   const sent=await send('sendMessage',{chat_id:chatId,text});
   if(!sent?.message_id)throw Error('TELEGRAM_NO_MESSAGE_ID');

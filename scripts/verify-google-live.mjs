@@ -3,9 +3,14 @@ import {getEnvironment} from '../server/db.js';
 import {googleRpc,googleEnabled,getStock,getHistory,products} from '../server/google-data.js';
 async function verify(){
  if(!process.env.QV_BRIDGE_URL&&!process.env.QV_BRIDGE_SECRET){console.log('Google live verification skipped: not configured');return}
+ const mergeCommit=process.env.QV_ONION_MERGE_COMMIT;
+ if(mergeCommit&&mergeCommit===process.env.VERCEL_GIT_COMMIT_SHA&&process.env.VERCEL_ENV==='production'){
+  const m=await googleRpc({op:'merge_onion',actual:8});assert.equal(m.merged,true);console.log('QV_ONION_MERGE_OK');
+ }
  const probe=await googleRpc({op:'probe'}),raw=await googleRpc({op:'snapshot'});
  const stock=getStock(raw),history=getHistory(raw);
- assert.equal(probe.driveReady,true);assert.equal(stock.length,11);
+ assert.equal(probe.driveReady,true);assert.equal(stock.length,stock.some(s=>s.sku==='NL02')?11:10);
+ if(googleEnabled()){const capability=await googleRpc({op:'inbound_capabilities'});assert.equal(capability.version,1);console.log('PASS Live stock inbound capability');}
  for(const p of products){const s=stock.find(x=>x.sku===p.sku);assert.ok(s&&s.name===p.name&&s.unit===p.unit)}
  if(!googleEnabled()){
   const env=await getEnvironment();assert.ok(env);

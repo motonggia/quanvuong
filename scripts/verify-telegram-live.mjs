@@ -45,6 +45,21 @@ else{
      if(commands!==true)throw Error('TELEGRAM_COMMAND_MENU_FAILED');
      console.log('QV_TELEGRAM_COMMAND_MENU_OK');
     }else console.log(info?.url===webhookUrl?'QV_TELEGRAM_WEBHOOK_ACTIVE':'QV_TELEGRAM_WEBHOOK_PENDING');
+    const inboundCommit=process.env.TELEGRAM_INBOUND_SETUP_COMMIT;
+    if(inboundCommit&&inboundCommit===process.env.VERCEL_GIT_COMMIT_SHA&&process.env.VERCEL_ENV==='production'){
+     // Verify the deployed route can display the stock input menu without changing data.
+     const result=await fetch(webhookUrl,{method:'POST',headers:{'content-type':'application/json','X-Telegram-Bot-Api-Secret-Token':webhookSecret},body:JSON.stringify({update_id:2,message:{message_id:2,chat:{id:Number(manager),type:'private'},from:{id:Number(manager),is_bot:false},text:'/nhapkho'}}),redirect:'error',signal:AbortSignal.timeout(60000)});
+     const outcome=await result.json().catch(()=>null);
+     if(!result.ok||outcome?.status!=='sent')throw Error('TELEGRAM_INBOUND_SMOKE_FAILED');
+     console.log('QV_TELEGRAM_INBOUND_MENU_SENT');
+     const set=await telegramCall('setWebhook',{url:webhookUrl,secret_token:webhookSecret,allowed_updates:['message','callback_query'],max_connections:5,drop_pending_updates:false});
+     if(set!==true)throw Error('TELEGRAM_WEBHOOK_SETUP_FAILED');
+     const updated=await telegramCall('getWebhookInfo');
+     if(updated?.url!==webhookUrl||!updated.allowed_updates?.includes('callback_query'))throw Error('TELEGRAM_WEBHOOK_SETUP_FAILED');
+     const commands=await telegramCall('setMyCommands',{commands:[{command:'tonkho',description:'Xem báo cáo tồn kho hiện tại'},{command:'nhapkho',description:'Nhập kho có xác nhận'},{command:'help',description:'Xem hướng dẫn sử dụng'},{command:'start',description:'Khởi động BOT'}]});
+     if(commands!==true)throw Error('TELEGRAM_COMMAND_MENU_FAILED');
+     console.log('QV_TELEGRAM_INBOUND_ACTIVE');
+    }
    }
    const testCommit=process.env.TELEGRAM_TEST_COMMIT;
    if(testCommit&&/^[a-f0-9]{40}$/.test(testCommit)&&testCommit===process.env.VERCEL_GIT_COMMIT_SHA&&process.env.VERCEL_ENV==='production'){
