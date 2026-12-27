@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "outputDirectory": "public",
-  "buildCommand": "node scripts/seed-catalog-stock.mjs",
+  "buildCommand": "",
   "rewrites": [
     {
       "source": "/dang-nhap",
