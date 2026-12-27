@@ -1,7 +1,7 @@
 import {timingSafeEqual} from 'node:crypto';
 import {telegramCall} from '../server/telegram.js';
 import {processInbound} from '../server/telegram-inbound.js';
-import {loadCurrentStock,formatStockReport} from '../server/telegram-stock.js';
+import {loadCurrentStock,formatStockReport,stockReportMarkup} from '../server/telegram-stock.js';
 const reply=(status,code=200)=>Response.json({status},{status:code,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 function authorized(secret,provided){
  if(typeof secret!=='string'||!/^[-_A-Za-z0-9]{32,256}$/.test(secret)||typeof provided!=='string')return false;
@@ -23,7 +23,13 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
  const chat=m?.chat||callback?.message?.chat,sender=m?.from||callback?.from;
  const manager=String(env.TELEGRAM_MANAGER_CHAT_ID||''),group=String(env.TELEGRAM_GROUP_CHAT_ID||'');
  const chatId=String(chat?.id??''),from=String(sender?.id??'');
- if(!/^[1-9]\d{0,18}$/.test(manager)||!/^-[1-9]\d+$/.test(group)||from!==manager||sender?.is_bot!==false||!((chatId===manager&&chat?.type==='private')||(chatId===group&&['group','supergroup'].includes(chat?.type))))return reply('ignored');
+ if(!/^[1-9]\d{0,18}$/.test(manager)||!/^-[1-9]\d+$/.test(group)||from!==manager||sender?.is_bot!==false||!((chatId===manager&&chat?.type==='private')||(chatId===group&&['group','supergroup'].includes(chat?.type)))){
+  // Group report buttons are visible to everyone, but only the owner may open stock input.
+  if(callback?.data==='nk:menu'&&chatId===group&&['group','supergroup'].includes(chat?.type)&&sender?.is_bot===false&&from!==manager&&typeof callback.id==='string'){
+   try{await send('answerCallbackQuery',{callback_query_id:callback.id,text:'Chỉ chủ quán được phép nhập kho.',show_alert:true});}catch{}
+  }
+  return reply('ignored');
+ }
  try{const inbound=await processInbound({message:m,callback,chatId,manager,loadStock,send,rpc});if(inbound)return reply(inbound);}catch{console.warn('QV_TELEGRAM_INBOUND_FAILED');return reply('delivery_pending',503);}
  const command=typeof m?.text==='string'?m.text.match(/^\/(start|help|tonkho)(?:@([A-Za-z0-9_]+))?(?:\s|$)/i):null;
  if(!command||command[2]&&command[2].toLowerCase()!=='quanvuongkhoorderbot')return reply('ignored');
@@ -33,7 +39,7 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
   catch{console.warn('QV_TELEGRAM_STOCK_READ_FAILED');text='⚠️ Chưa đọc được tồn kho. Anh vui lòng thử lại sau.'}
  }else{text='QUÁN VUÔNG — BOT KHO & ĐƠN HÀNG\n/tonkho — Xem tồn kho hiện tại.\n/nhapkho — Nhập kho có xác nhận.\nChỉ Telegram cá nhân của chủ quán được phép sử dụng các lệnh kho.';}
  try{
-  const sent=await send('sendMessage',{chat_id:chatId,text,...(html?{parse_mode:'HTML'}:{})});
+  const sent=await send('sendMessage',{chat_id:chatId,text,...(html?{parse_mode:'HTML',reply_markup:stockReportMarkup()}:{})});
   if(!sent?.message_id)throw Error('TELEGRAM_NO_MESSAGE_ID');
   return reply(text.startsWith('⚠️ Chưa đọc')?'stock_unavailable':'sent');
  }catch{console.warn('QV_TELEGRAM_COMMAND_SEND_FAILED');return reply('delivery_pending',503);}

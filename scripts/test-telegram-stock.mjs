@@ -25,8 +25,8 @@ assert.equal((await(await call({...m,from:{id:456}})).json()).status,'ignored');
 assert.equal((await(await call({...group,chat:{id:-2000,type:'supergroup'}})).json()).status,'ignored');
 assert.equal((await(await call({...m,text:'/tonkho@OtherBot'})).json()).status,'ignored');
 assert.equal(loads,0);assert.equal(sent.length,0);
-assert.equal((await(await call(m)).json()).status,'sent');assert.equal(sent[0].chat_id,'123');assert.match(sent[0].text,/QUÁN VUÔNG \| TỒN KHO/);assert.equal(sent[0].parse_mode,'HTML');
-assert.equal((await(await call(group)).json()).status,'sent');assert.equal(sent[1].chat_id,'-1000');assert.equal(sent[1].parse_mode,'HTML');
+assert.equal((await(await call(m)).json()).status,'sent');assert.equal(sent[0].chat_id,'123');assert.match(sent[0].text,/QUÁN VUÔNG \| TỒN KHO/);assert.equal(sent[0].parse_mode,'HTML');assert.equal(sent[0].reply_markup.inline_keyboard[0][0].callback_data,'nk:menu');
+assert.equal((await(await call(group)).json()).status,'sent');assert.equal(sent[1].chat_id,'-1000');assert.equal(sent[1].parse_mode,'HTML');assert.equal(sent[1].reply_markup.inline_keyboard[0][0].callback_data,'nk:menu');
 assert.equal((await(await call({...m,text:'/help'})).json()).status,'sent');assert.equal(loads,2);assert.equal(sent[2].parse_mode,undefined);
 assert.equal((await(await call(m,undefined,{loadStock:async()=>{throw Error('network')}})).json()).status,'stock_unavailable');
 assert.equal((await call(m,undefined,{send:async()=>{throw Error('network')}})).status,503);
@@ -49,6 +49,10 @@ for(const x of [check,{...check,text:'/nhapkho'},{...check,chat:privateChat},{..
  assert.equal(await callUpdate({message:x}),'ignored');
 }
 assert.equal(inboundCalls.length,0);assert.equal(inboundMessages.length,0);
+assert.equal(await callUpdate({callback_query:{id:'deny',data:'nk:menu',from:other,message:{chat:groupChat}}}),'ignored');
+assert.equal(inboundMessages.at(-1).method,'answerCallbackQuery');assert.equal(inboundMessages.at(-1).show_alert,true);assert.equal(inboundCalls.length,0);
+assert.equal(await callUpdate({callback_query:{id:'allow',data:'nk:menu',from:owner,message:{chat:groupChat}}}),'sent');
+assert.equal(inboundMessages.at(-1).reply_markup.inline_keyboard.length,stock.length);assert.equal(inboundCalls.length,0);
 assert.equal(await callUpdate({message:{...check,from:owner,text:'/nhapkho'}}),'sent');
 assert.equal(await callUpdate({message:{...check,from:owner,chat:privateChat,text:'/nhapkho'}}),'sent');
 assert.equal(await callUpdate({callback_query:{id:'ok',data:'nk:ok:'+'a'.repeat(32),from:owner,message:{chat:groupChat}}}),'sent');

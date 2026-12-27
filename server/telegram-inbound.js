@@ -59,9 +59,11 @@ export async function processInbound({message,callback,chatId,manager,loadStock,
  if(!isImport&&!matchPrompt&&!data.startsWith('nk:'))return null;
  const sendText=async(message,reply_markup)=>{const r=await send('sendMessage',{chat_id:chatId,text:message,...(reply_markup?{reply_markup}:{})});if(!r?.message_id)throw Error('TELEGRAM_NO_MESSAGE_ID')};
  const base={actor:manager,chat:chatId};
+ const showMenu=async stock=>sendText('📦 NHẬP KHO — Chọn mặt hàng\nHoặc gửi “Nhập kho” rồi mỗi dòng ghi tên mặt hàng và số lượng.',{inline_keyboard:stock.map(s=>[{text:s.name+' ('+s.unit+')',callback_data:'nk:p:'+s.sku}])});
  try{
   if(callback){
    await send('answerCallbackQuery',{callback_query_id:callback.id});
+   if(data==='nk:menu'){await showMenu(await loadStock());return 'sent';}
    if(/^nk:p:(QV0[1-9]|NL01|NL02)$/.test(data)){
     const sku=data.split(':')[2],stock=await loadStock(),item=stock.find(x=>x.sku===sku);
     if(!item)throw Error('STOCK_UNAVAILABLE');
@@ -81,7 +83,7 @@ export async function processInbound({message,callback,chatId,manager,loadStock,
   }
   const stock=await loadStock();
   if(isImport&&!text.includes('\n')){
-   await sendText('📦 NHẬP KHO — Chọn mặt hàng\nHoặc gửi “Nhập kho” rồi mỗi dòng ghi tên mặt hàng và số lượng.',{inline_keyboard:stock.map(s=>[{text:s.name+' ('+s.unit+')',callback_data:'nk:p:'+s.sku}])});
+   await showMenu(stock);
    return 'sent';
   }
   const lines=matchPrompt?[parseAmount(text,find(stock,matchPrompt[1]))]:parseInbound(text,stock);

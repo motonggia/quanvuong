@@ -50,3 +50,17 @@ assert.equal(invoke({op:'inbound_cancel',...base,id:oldId}).result.committed,tru
 assert.equal(c.nextInboundReceipt({rows:values},'2026-12-29T00:00:00+07:00'),'NK-20261229-001');
 assert.equal(writes,4);
 console.log('PASS Daily sequential receipt codes: one code per multi-line receipt, reset at Vietnam day boundary, legacy retry, duplicate prevention, no change on cancellation.');
+
+const reportSlot='20261228-06';
+assert.equal(invoke({op:'stock_report_capabilities'}).result.version,1);
+assert.equal(invoke({op:'stock_report_claim',slot:'bad'}).error,'INVALID_REPORT_SLOT');
+assert.equal(invoke({op:'stock_report_claim',slot:reportSlot},'wrong').error,'UNAUTHORIZED');
+assert.deepEqual(Array.from(invoke({op:'stock_report_claim',slot:reportSlot}).result.targets),['manager','group']);
+assert.equal(invoke({op:'stock_report_claim',slot:reportSlot}).result.targets.length,0);
+assert.equal(invoke({op:'stock_report_finish',slot:reportSlot,states:{manager:'sent',group:'retry'}}).result.recorded,true);
+assert.deepEqual(Array.from(invoke({op:'stock_report_claim',slot:reportSlot}).result.targets),['group']);
+assert.equal(invoke({op:'stock_report_finish',slot:reportSlot,states:{group:'unknown'}}).result.recorded,true);
+assert.equal(invoke({op:'stock_report_claim',slot:reportSlot}).result.targets.length,0);
+assert.deepEqual(Array.from(invoke({op:'stock_report_claim',slot:'20261228-14'}).result.targets),['manager','group']);
+assert.equal(writes,4); // No changes to stock, receipts or inventory ledger.
+console.log('PASS Scheduled report reservation: per-slot and per-recipient duplicate suppression, retry only unsent recipient, ambiguous result not resent, no stock writes.');

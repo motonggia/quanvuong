@@ -29,6 +29,9 @@ if(p.op==='merge_onion')return mergeOnion(p);
 if(p.op==='inbound_prepare')return inboundPrepare(p);
 if(p.op==='inbound_commit')return inboundCommit(p);
 if(p.op==='inbound_cancel')return inboundCancel(p);
+if(p.op==='stock_report_capabilities')return {version:1};
+if(p.op==='stock_report_claim')return claimStockReport(p);
+if(p.op==='stock_report_finish')return finishStockReport(p);
 if(p.op==='inbound_capabilities'){const s=snapshot();importTab(s);return {version:1}}
 if(p.op==='purge')return purge();
 if(p.op==='put'||p.op==='get'){const name=archiveName(p),now=Date.now();if(p.month!==previous(monthNow())||now>=expires(p.month))throw Error('MONTH_EXPIRED');const folder=archiveFolder(),iter=folder.getFilesByName(name),files=[];while(iter.hasNext())files.push(iter.next());if(p.op==='get'){const f=files[0];return f?{base64:Utilities.base64Encode(f.getBlob().getBytes()),hash:f.getDescription()}:null}if(!/^[a-f0-9]{64}$/.test(p.hash||'')||typeof p.base64!=='string'||p.base64.length>7000000)throw Error('INVALID_ARCHIVE');if(files.length===1&&files[0].getDescription()===p.hash)return {changed:false};const bytes=Utilities.base64Decode(p.base64);if(bytes[0]!==80||bytes[1]!==75)throw Error('INVALID_ARCHIVE');const f=folder.createFile(Utilities.newBlob(bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',name));f.setDescription(p.hash);files.forEach(removeFile);return {changed:true}}
@@ -165,4 +168,33 @@ function inboundCommit(p){
  Sheets.Spreadsheets.batchUpdate({requests},s.id);
  props().deleteProperty(key);
  return {id:receipt,duplicate:false,lines:d.lines.map(l=>({sku:l.sku,name:l.name,unit:l.unit,quantity:l.quantity,before:l.before,after:l.after}))};
+}
+
+// Scheduled stock report delivery ledger: one reservation per day/slot/recipient.
+// These metadata-only writes use the signed RPC's existing script lock, not inventory rows.
+const REPORT_TARGETS=['manager','group'];
+function reportKey(p){
+ if(!/^20\d{6}-(06|14|22)$/.test(p.slot||''))throw Error('INVALID_REPORT_SLOT');
+ return 'QV_REPORT_'+p.slot;
+}
+function claimStockReport(p){
+ const key=reportKey(p),ps=props(),now=Date.now(),all=ps.getProperties();
+ for(const k of Object.keys(all))if(k.startsWith('QV_REPORT_')&&k!==key){
+  let old;try{old=JSON.parse(all[k])}catch{}
+  if(old&&typeof old.at==='number'&&now-old.at>7*86400000)ps.deleteProperty(k);
+ }
+ const old=ps.getProperty(key),d=old?JSON.parse(old):{at:now,states:{}};
+ const targets=REPORT_TARGETS.filter(t=>!d.states[t]||d.states[t]==='retry');
+ for(const t of targets)d.states[t]='claimed';
+ if(targets.length)ps.setProperty(key,JSON.stringify(d));
+ return {targets};
+}
+function finishStockReport(p){
+ const key=reportKey(p),ps=props(),raw=ps.getProperty(key);
+ if(!raw||!p.states||typeof p.states!=='object'||Array.isArray(p.states))throw Error('INVALID_REPORT_RESULT');
+ const d=JSON.parse(raw),entries=Object.entries(p.states);
+ if(!entries.length||entries.some(([t,v])=>!REPORT_TARGETS.includes(t)||!['sent','retry','unknown','failed'].includes(v)||d.states[t]!=='claimed'))throw Error('INVALID_REPORT_RESULT');
+ for(const [t,v] of entries)d.states[t]=v;
+ ps.setProperty(key,JSON.stringify(d));
+ return {recorded:true};
 }

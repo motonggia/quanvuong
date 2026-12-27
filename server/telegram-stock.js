@@ -17,7 +17,8 @@ const timestamp=now=>{
 };
 const shortName=s=>s.sku==='QV02'&&s.name==='Thịt kho (miếng 50g chín)'?'Thịt kho (50g)':s.sku==='QV05'&&s.name==='Nước thịt (túi 1kg)'?'Nước thịt':s.name;
 const alertName=s=>s.sku==='QV01'&&s.name==='Xôi chín (gạo nếp cái)'?'Xôi chín':shortName(s);
-export function formatStockReport(stock,now=new Date()){
+export function stockReportMarkup(){return {inline_keyboard:[[{text:'📥 NHẬP KHO',callback_data:'nk:menu'}]]};}
+export function formatStockReport(stock,now=new Date(),{slot}={}){
  if(!Array.isArray(stock)||!stock.length)throw Error('STOCK_UNAVAILABLE');
  let positive=0,missing=0,negative=0,zero=0;
  const buckets=[['KHO_THANH_PHAM','THÀNH PHẨM'],['KHO_NGUYEN_LIEU','NGUYÊN LIỆU']];
@@ -44,6 +45,7 @@ export function formatStockReport(stock,now=new Date()){
  }
  if(seen.size!==stock.length)throw Error('STOCK_UNAVAILABLE');
  const lines=[bold('📦 QUÁN VUÔNG | TỒN KHO'),timestamp(now),'',bold(positive)+' Còn hàng · '+bold(negative)+' Tồn âm · '+bold(missing)+' Chưa kiểm kê'];
+ if(slot){if(!['06:00','14:00','22:00'].includes(slot))throw Error('INVALID_REPORT_SLOT');lines.splice(2,0,'Báo cáo tự động · Khung '+slot);}
  if(alerts.length)lines.push('',bold('⚠️ CẦN XỬ LÝ'),...alerts);
  for(const section of sections)lines.push('',section);
  lines.push('','Tổng: '+stock.length+' mặt hàng · Hết hàng: '+zero);

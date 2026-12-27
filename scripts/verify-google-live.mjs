@@ -10,7 +10,7 @@ async function verify(){
  const probe=await googleRpc({op:'probe'}),raw=await googleRpc({op:'snapshot'});
  const stock=getStock(raw),history=getHistory(raw);
  assert.equal(probe.driveReady,true);assert.equal(stock.length,stock.some(s=>s.sku==='NL02')?11:10);
- if(googleEnabled()){const capability=await googleRpc({op:'inbound_capabilities'});assert.equal(capability.version,1);console.log('PASS Live stock inbound capability');}
+ if(googleEnabled()){const capability=await googleRpc({op:'inbound_capabilities'});assert.equal(capability.version,1);console.log('PASS Live stock inbound capability');const report=await googleRpc({op:'stock_report_capabilities'});assert.equal(report.version,1);console.log('PASS Live stock report delivery ledger');}
  for(const p of products){const s=stock.find(x=>x.sku===p.sku);assert.ok(s&&s.name===p.name&&s.unit===p.unit)}
  if(!googleEnabled()){
   const env=await getEnvironment();assert.ok(env);
