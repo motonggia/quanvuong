@@ -205,3 +205,7 @@ dialog dl div{gap:12px}dialog dt{min-width:0;overflow-wrap:anywhere}
  html{scroll-padding-top:150px}
 }
 @media(max-width:360px){.header nav .nav-group{gap:7px}}
+
+/* QUAN VUONG — approved bottom-right watermark on seven homepage photos. */
+.hero-photo,.about-photo,.product-photo,.process-photo{position:relative}
+.hero-photo::before,.about-photo::before,.product-photo::before,.process-photo::before{content:"";position:absolute;right:3%;bottom:3%;width:12%;aspect-ratio:450/127.5;background:url("assets/quan-vuong.svg") center/contain no-repeat;z-index:2;pointer-events:none}
