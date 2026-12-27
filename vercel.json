@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "outputDirectory": "public",
-  "buildCommand": "",
+  "buildCommand": "node scripts/init-google-sheets.mjs",
   "rewrites": [
     {
       "source": "/dang-nhap",
