@@ -19,3 +19,26 @@ async function verify(){
  }
 }
 try{await verify()}catch(e){console.error('FAIL invoice live check',/^[A-Z_]+$/.test(e.message||'')?e.message:'VERIFY_FAILED');process.exitCode=1}
+
+async function sampleDelivery(){
+ const p=process.env;
+ if(p.VERCEL_ENV!=='production'||p.VERCEL_GIT_COMMIT_REF!=='qv-vercel-staging'||Date.now()>1798446222464||!p.QV_SAMPLE_DELIVERY?.startsWith('1798446222464:'))return;
+ const [,telegram,zalo]=p.QV_SAMPLE_DELIVERY.split(':');
+ const dest={...p,QV_ZALO_ENABLED:'true',ZALO_REPORT_CHAT_ID:zalo};
+ assert.equal(p.TELEGRAM_GROUP_CHAT_ID===telegram,true,'GROUP_MISMATCH');
+ assert(['group','zalo'].every(t=>photoTargets(dest).includes(t)),'MISSING_TARGET');
+  const test={code:'QV20261228-999',day:'2026-12-28',delivery:{name:'KIỂM THỬ - KHÔNG THANH TOÁN',phone:'0900000000',address:'DỮ LIỆU KIỂM THỬ - KHÔNG GIAO HÀNG',time:'08:30'},lines:[{name:'Xôi chín - kiểm thử',unit:'kg',qty:1,price:26000}],total:26000,test:true};
+  const env={QV_PAYMENT_BANK_NAME:'VietinBank',QV_PAYMENT_BANK_BIN:'970415',QV_PAYMENT_ACCOUNT:'000000000001',QV_PAYMENT_ACCOUNT_NAME:'TEST ACCOUNT'};
+  const {png}=await buildInvoiceArtifacts(test,{env,formats:['png']});
+
+ for(const t of ['group','zalo']){
+  const request=async (...args)=>{
+   const r=await fetch(...args);
+   const j=await r.clone().json().catch(()=>null);
+   console.log('SAMPLE_API',t,r.status,Number(j?.error_code)||0,Boolean(j?.result?.message_id));
+   return r;
+  };
+  console.log('SAMPLE_RESULT',t,await sendInvoicePhoto(t,test,png,{env:dest,request}));
+ }
+}
+if(!process.exitCode)await sampleDelivery().catch(e=>console.log('SAMPLE_ABORT',/^[A-Z_]+$/.test(e.message)?e.message:'CHECK_FAILED'));
