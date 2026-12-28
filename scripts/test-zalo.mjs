@@ -11,7 +11,7 @@ const request=async(url,options)=>{
  assert.equal(options.redirect,'error');calls++;
  if(url.endsWith('getMe'))return Response.json({ok:true,result:{id:'test'}});
  if(url.endsWith('sendMessage')){assert.deepEqual(JSON.parse(options.body),{chat_id:'zgr-test-group',text:'KIỂM THỬ'})}
- if(url.endsWith('sendPhoto')){assert.equal(options.body.get('chat_id'),'zgr-test-group');assert.match(options.body.get('caption'),/ĐƠN HÀNG MỚI/);assert(options.body.get('photo') instanceof Blob)}
+ if(url.endsWith('sendPhoto')){assert.equal(options.body.get('chat_id'),'zgr-test-group');assert.match(options.body.get('caption'),/ĐƠN HÀNG MỚI.*QV 281226 001/s);assert(options.body.get('photo') instanceof Blob)}
  return Response.json({ok:true,result:{message_id:'test-id'}});
 };
 assert.equal(await verifyZaloBot({env,request}),'sent');

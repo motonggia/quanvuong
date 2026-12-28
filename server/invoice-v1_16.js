@@ -1,3 +1,4 @@
+import {invoiceNumber} from './invoice-number.js';
 import { readFileSync } from 'node:fs';
 
 const TEMPLATE=readFileSync(new URL('./invoice-template-v1_16.html',import.meta.url),'utf8');
@@ -66,7 +67,7 @@ export function renderInvoiceV116({code,day,delivery,lines,total,bank=null,previ
  const d=validateInvoiceDelivery(delivery),r=rows(lines),p=payment(bank,preview);
  if(!integer(total)||total!==r.sum)throw Error('INVOICE_TOTAL_INVALID');
  let h=TEMPLATE;
- h=one(h,'QV2812001 — 28.12.2026',esc(code)+' — '+day.split('-').reverse().join('.'));
+ h=one(h,'QV2812001 — 28.12.2026',esc(invoiceNumber(code))+' — '+day.split('-').reverse().join('.'));
  h=one(h,'Nguyễn Văn A',esc(d.name));
  h=one(h,'09xx xxx xxx',esc(d.phone));
  h=one(h,'<span class="num">43</span> Phạm Ngọc Thạch',esc(d.address));
@@ -76,7 +77,7 @@ export function renderInvoiceV116({code,day,delivery,lines,total,bank=null,previ
  h=one(h,'[BANK]',esc(p.name));
  h=one(h,'[Số tài khoản]',esc(p.account));
  h=one(h,'[Chủ tài khoản]',esc(p.holder));
- h=one(h,'>QV2812001</span>','>'+esc(p.memo??code.replace('-',''))+'</span>');
+ h=one(h,'>QV2812001</span>','>'+esc(p.memo??invoiceNumber(code))+'</span>');
  h=one(h,'<b>QR</b><span>Thanh toán</span>',p.qr);
  // Retain the original page geometry and three approved font sizes; allow long real
  // product/address strings to wrap inside their allocated areas, not into adjacent columns.

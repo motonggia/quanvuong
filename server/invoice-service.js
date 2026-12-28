@@ -1,3 +1,4 @@
+import {invoiceNumber} from './invoice-number.js';
 import { createHash } from 'node:crypto';
 import { paymentConfig } from './invoice-payment.js';
 import { buildInvoiceArtifacts } from './invoice-render.js';
@@ -36,8 +37,8 @@ export async function sendInvoicePhoto(target,invoice,png,{env=process.env,reque
  const token=env.TELEGRAM_BOT_TOKEN;
  const chat=target==='manager'?env.TELEGRAM_MANAGER_CHAT_ID:env.TELEGRAM_GROUP_CHAT_ID;
  const base='https://api.telegram.org';
- const f=new FormData();f.append('chat_id',chat);f.append('caption',(invoice.test===true?'KIỂM THỬ — KHÔNG THANH TOÁN — ':'HÓA ĐƠN ĐẶT HÀNG — ')+invoice.code);
- f.append('photo',new Blob([png],{type:'image/png'}),invoice.code+'.png');
+ const f=new FormData();f.append('chat_id',chat);f.append('caption',(invoice.test===true?'KIỂM THỬ — KHÔNG THANH TOÁN — ':'HÓA ĐƠN ĐẶT HÀNG — ')+invoiceNumber(invoice.code));
+ f.append('photo',new Blob([png],{type:'image/png'}),invoiceNumber(invoice.code)+'.png');
  try{
   const res=await request(base+'/bot'+token+'/sendPhoto',{method:'POST',body:f,redirect:'error',signal:AbortSignal.timeout(15000)});
   const j=await res.json();if(res.ok&&j?.ok===true&&j.result?.message_id)return 'sent';

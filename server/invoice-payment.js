@@ -1,3 +1,4 @@
+import {invoiceNumber} from './invoice-number.js';
 import { generateQR } from 'vietqr';
 import { PNG } from 'pngjs';
 import jsQR from 'jsqr';
@@ -16,7 +17,7 @@ export function paymentConfig(env=process.env){
 }
 export function paymentMemo(code){
  if(!/^QV20\d{6}-\d{3,}$/.test(code)||code.length>26)throw Error('INVOICE_CODE_INVALID');
- return code.replace('-','');
+ return invoiceNumber(code);
 }
 function tlv(s){
  const map=new Map();

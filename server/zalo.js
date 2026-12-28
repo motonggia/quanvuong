@@ -1,3 +1,4 @@
+import {invoiceNumber} from './invoice-number.js';
 // Outbound-only Zalo Bot API. Never log request URLs, tokens, recipient IDs or raw responses.
 const API='https://bot-api.zaloplatforms.com';
 const tokenValid=t=>typeof t==='string'&&/^[A-Za-z0-9:._-]{10,256}$/.test(t);
@@ -27,8 +28,8 @@ export async function sendZaloText(text,{env=process.env,request=fetch}={}){
 }
 export async function sendZaloPhoto(invoice,png,{env=process.env,request=fetch}={}){
  if(!zaloEnabled(env)||!png||png.length>10*1024*1024||!/^QV\d{8}-\d{3,}$/.test(invoice?.code||''))return 'failed';
- const caption=invoice.test===true?'KIỂM THỬ — KHÔNG THANH TOÁN — '+invoice.code:'🛒 ĐƠN HÀNG MỚI\nHÓA ĐƠN '+invoice.code+'\nTổng tiền: '+Number(invoice.total).toLocaleString('vi-VN')+'đ';
- const f=new FormData();f.append('chat_id',env.ZALO_REPORT_CHAT_ID);f.append('caption',caption);f.append('photo',new Blob([png],{type:'image/png'}),invoice.code+'.png');
+ const caption=invoice.test===true?'KIỂM THỬ — KHÔNG THANH TOÁN — '+invoiceNumber(invoice.code):'🛒 ĐƠN HÀNG MỚI\nHÓA ĐƠN '+invoiceNumber(invoice.code)+'\nTổng tiền: '+Number(invoice.total).toLocaleString('vi-VN')+'đ';
+ const f=new FormData();f.append('chat_id',env.ZALO_REPORT_CHAT_ID);f.append('caption',caption);f.append('photo',new Blob([png],{type:'image/png'}),invoiceNumber(invoice.code)+'.png');
  return (await call('sendPhoto',f,{env,request})).state;
 }
 // Only a confirmed, committed receipt can be claimed; no draft or rejected operation is sent.

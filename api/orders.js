@@ -1,3 +1,4 @@
+import {invoiceNumber} from '../server/invoice-number.js';
 import { createHash } from 'node:crypto';
 import {invoiceEnabled,customerDeliveryProfile,notifyInvoiceSafely,assertInvoiceReady} from '../server/invoice-service.js';
 import {validateInvoiceDelivery} from '../server/invoice-v1_16.js';
@@ -34,7 +35,7 @@ export async function handleOrders(request,loadEnv=getEnvironment){
   if(googleEnabled(env)){
    const rpc=env.googleRpc||googleRpc;
    if(request.method==='GET'&&action==='catalog'){const active=invoiceEnabled();return json({products,enabled:orderEnabled(),invoiceEnabled:active,...(active?{profile:await customerDeliveryProfile(DB,user)}:{})})}
-   if(request.method==='GET'&&action==='history'){const customer=user.role==='admin'?null:user.username,orders=getHistory(await rpc({op:'snapshot'}),customer??undefined);if(invoiceEnabled()){const list=await rpc({op:'invoice_list',customer}),by=new Map(list.map(v=>[v.id,v]));for(const o of orders){const v=by.get(o.id);if(v){o.invoiceCode=v.code;if(user.role==='admin')o.invoiceDelivery=v.states}}}return json({orders,invoiceEnabled:invoiceEnabled()})}
+   if(request.method==='GET'&&action==='history'){const customer=user.role==='admin'?null:user.username,orders=getHistory(await rpc({op:'snapshot'}),customer??undefined);if(invoiceEnabled()){const list=await rpc({op:'invoice_list',customer}),by=new Map(list.map(v=>[v.id,v]));for(const o of orders){const v=by.get(o.id);if(v){o.invoiceCode=invoiceNumber(v.code);if(user.role==='admin')o.invoiceDelivery=v.states}}}return json({orders,invoiceEnabled:invoiceEnabled()})}
    if(request.method==='GET'&&action==='stock'){
     if(user.role!=='admin')return fail('Không có quyền truy cập.',403);
     return json({stock:getStock(await rpc({op:'snapshot'}))});
@@ -55,7 +56,7 @@ export async function handleOrders(request,loadEnv=getEnvironment){
      if(!order?.id)throw Error('ORDER_RESULT');
      if(active&&body.delivery&&!order.invoiceCode)throw Error('INVOICE_BRIDGE_NOT_READY');
      const [textDelivery,photoDelivery]=await Promise.all([notifyOrderSafely(order,async id=>fromGoogleSnapshot(await rpc({op:'snapshot'}),id)),order.invoiceCode?notifyInvoiceSafely(order.id,{rpc}):Promise.resolve(null)]);
-     return json({success:true,order,sheetSync:'ok',...(photoDelivery?{invoiceDelivery:photoDelivery.status}:{})},order.duplicate?200:201)
+     return json({success:true,order:order.invoiceCode?{...order,invoiceCode:invoiceNumber(order.invoiceCode)}:order,sheetSync:'ok',...(photoDelivery?{invoiceDelivery:photoDelivery.status}:{})},order.duplicate?200:201)
     }
     catch(e){const errors={INVALID_INVOICE:['Thông tin nhận hàng không hợp lệ.',400],INVALID_ORDER:['Mặt hàng hoặc số lượng không hợp lệ.',400],REQUEST_CONFLICT:['Mã yêu cầu đã dùng cho đơn khác.',409],ORDERS_DISABLED:['Hệ thống chưa mở nhận đơn.',503],PRODUCT_UNAVAILABLE:['Mặt hàng hiện chưa mở bán.',409],STOCK_UNAVAILABLE:['Chưa cấu hình kho mặt hàng.',503],BUSY:['Hệ thống đang xử lý đơn khác. Vui lòng thử lại.',503]};
     if(Object.hasOwn(errors,e.message))return fail(...errors[e.message]);throw e;}

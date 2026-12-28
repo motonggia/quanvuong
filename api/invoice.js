@@ -1,3 +1,4 @@
+import {invoiceNumber} from '../server/invoice-number.js';
 import { getEnvironment } from '../server/db.js';
 import { googleEnabled, googleRpc } from '../server/google-data.js';
 import { authenticatedUser,invoiceEnabled,loadInvoice,notifyInvoiceSafely } from '../server/invoice-service.js';
@@ -19,7 +20,7 @@ export async function handleInvoice(request,{loadEnv=getEnvironment,render=build
   if(!['pdf','png'].includes(format))return json({error:'Định dạng không hợp lệ.'},400);
   const invoice=await loadInvoice(rpc,id,user);if(!invoice)return json({error:'Không tìm thấy hóa đơn.'},404);
   const files=await render(invoice,{formats:[format]});
-  const headers={'content-type':format==='pdf'?'application/pdf':'image/png','cache-control':'private, no-store','x-content-type-options':'nosniff','content-disposition':(url.searchParams.get('download')==='1'?'attachment':'inline')+'; filename="'+invoice.code+'.'+format+'"','referrer-policy':'no-referrer'};
+  const headers={'content-type':format==='pdf'?'application/pdf':'image/png','cache-control':'private, no-store','x-content-type-options':'nosniff','content-disposition':(url.searchParams.get('download')==='1'?'attachment':'inline')+'; filename="'+invoiceNumber(invoice.code)+'.'+format+'"','referrer-policy':'no-referrer'};
   return new Response(files[format],{headers});
  }catch{console.warn('QV_INVOICE_REQUEST_FAILED');return json({error:'Chưa tạo được hóa đơn. Vui lòng thử lại.'},503)}
 }

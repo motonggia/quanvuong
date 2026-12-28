@@ -24,7 +24,7 @@ const rpc=async p=>{
  throw Error('OP');
 };
 const config={TELEGRAM_BOT_TOKEN:'123456:fake_token_123456',TELEGRAM_MANAGER_CHAT_ID:'12345',TELEGRAM_GROUP_CHAT_ID:'-10012345',QV_ZALO_ENABLED:'true',ZALO_BOT_TOKEN:'fake_zalo_token_1234',ZALO_REPORT_CHAT_ID:'zgr-test-group'};
-const request=async (url,opt)=>{sendCount++;assert(url.endsWith('/sendPhoto'));assert(opt.body.get('photo') instanceof Blob);assert(opt.body.get('caption').includes(invoice.code));return new Response(JSON.stringify({ok:true,result:{message_id:'123'}}),{status:200})};
+const request=async (url,opt)=>{sendCount++;assert(url.endsWith('/sendPhoto'));assert(opt.body.get('photo') instanceof Blob);assert(opt.body.get('caption').includes('QV 281226 001'));return new Response(JSON.stringify({ok:true,result:{message_id:'123'}}),{status:200})};
 const res=await notifyInvoiceSafely(id,{rpc,env:config,render,request});assert.equal(res.status,'sent');assert.equal(sendCount,3);
 assert.equal((await notifyInvoiceSafely(id,{rpc,env:config,render,request})).status,'already_claimed');assert.equal(sendCount,3);assert(Object.values(states).every(v=>v==='sent'));
 console.log('PASS invoice permissions, profile, full image upload to 3 configured targets, duplicate suppression');
