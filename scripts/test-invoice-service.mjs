@@ -7,6 +7,7 @@ let owner=user,role='customer',rendered=0;
 const DB={prepare(sql){return {bind(...args){return {first:async()=>sql.includes('FROM sessions')?{username:owner,role}:sql.includes('display_name')?{display_name:'Test',address:'Test address'}:null}}}}};
 const env={DB,dataBackend:'google',googleRpc:async p=>{
  if(p.op==='invoice_get')return p.customer===null||p.customer===user?invoice:null;
+ if(p.op==='snapshot')return [[[]],[[]],[[]],[[]],[[]]];
  throw Error('UNEXPECTED');
 }};
 const render=async()=>{rendered++;return {pdf:Buffer.from('%PDF-test'),png:Buffer.from('png-test')}};
@@ -28,3 +29,24 @@ const request=async (url,opt)=>{sendCount++;assert(url.endsWith('/sendPhoto'));a
 const res=await notifyInvoiceSafely(id,{rpc,env:config,render,request});assert.equal(res.status,'sent');assert.equal(sendCount,3);
 assert.equal((await notifyInvoiceSafely(id,{rpc,env:config,render,request})).status,'already_claimed');assert.equal(sendCount,3);assert(Object.values(states).every(v=>v==='sent'));
 console.log('PASS invoice permissions, profile, full image upload to 3 configured targets, duplicate suppression');
+
+const raw=[[[],[id,'2026-12-27','2026-12-27','KH-'+user,52000,'Đã xác nhận','Tại cửa hàng']],[[],[id,'QV01','Xôi','kg',2,26000,52000]],[[]],[[]],[[]]];
+const legacyEnv={...env,googleRpc:async p=>{
+ if(p.op==='invoice_get')return null;
+ if(p.op==='snapshot')return raw;
+ if(p.op==='invoice_list')return [];
+ throw Error('WRITE_NOT_ALLOWED');
+}};
+let manual=0;
+const check=async(method='GET',format='png')=>handleInvoice(new Request(domain+'/api/invoice?id='+id+'&action=resend&format='+format,{method,headers:{origin:domain,cookie:'qv_session='+'a'.repeat(64),'x-qv-resend':'1'}}),{
+ loadEnv:()=>legacyEnv,enabled:()=>true,render:async v=>{assert.equal(v.code,'QV20261227-001');assert.equal(v.total,52000);assert.equal(v.delivery.time,'—');return render()},
+ resend:async v=>{manual++;assert.equal(v.code,'QV20261227-001');return {status:'sent'}}
+});
+role='customer';owner='0900000002';assert.equal((await check()).status,404);
+owner=user;assert.equal((await check()).status,200);assert.equal((await check('GET','pdf')).status,200);
+assert.equal((await check('POST')).status,403);assert.equal(manual,0);
+role='admin';assert.equal((await check('POST')).status,200);assert.equal(manual,1);
+const {resendInvoice}=await import('../server/invoice-service.js');
+assert.equal((await resendInvoice(invoice,{env:config,render,request})).status,'sent');
+assert.equal(sendCount,6);
+console.log('PASS legacy order view, owner isolation, admin-only explicit resend, no order or stock writes');

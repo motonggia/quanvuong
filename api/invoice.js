@@ -1,10 +1,10 @@
 import {invoiceNumber} from '../server/invoice-number.js';
 import { getEnvironment } from '../server/db.js';
 import { googleEnabled, googleRpc } from '../server/google-data.js';
-import { authenticatedUser,invoiceEnabled,loadInvoice,notifyInvoiceSafely } from '../server/invoice-service.js';
+import { authenticatedUser,invoiceEnabled,viewInvoice,resendInvoice,notifyInvoiceSafely } from '../server/invoice-service.js';
 import { buildInvoiceArtifacts } from '../server/invoice-render.js';
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'private, no-store','x-content-type-options':'nosniff'}});
-export async function handleInvoice(request,{loadEnv=getEnvironment,render=buildInvoiceArtifacts,enabled=invoiceEnabled}={}){
+export async function handleInvoice(request,{loadEnv=getEnvironment,render=buildInvoiceArtifacts,enabled=invoiceEnabled,resend=resendInvoice}={}){
  const url=new URL(request.url),id=url.searchParams.get('id'),format=url.searchParams.get('format')||'pdf';
  if(!['GET','POST'].includes(request.method))return json({error:'Phương thức không hợp lệ.'},405);
  if(!id||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return json({error:'Không tìm thấy hóa đơn.'},404);
@@ -15,10 +15,16 @@ export async function handleInvoice(request,{loadEnv=getEnvironment,render=build
   const rpc=env.googleRpc||googleRpc;
   if(request.method==='POST'){
    if(user.role!=='admin')return json({error:'Không có quyền truy cập.'},403);
+   if(url.searchParams.get('action')==='resend'){
+    if(request.headers.get('x-qv-resend')!=='1')return json({error:'Thiếu xác nhận gửi lại.'},400);
+    const invoice=await viewInvoice(rpc,id,user,env.DB);
+    if(!invoice)return json({error:'Không tìm thấy hóa đơn.'},404);
+    return json(await resend(invoice,{render}));
+   }
    return json(await notifyInvoiceSafely(id,{rpc}));
   }
   if(!['pdf','png'].includes(format))return json({error:'Định dạng không hợp lệ.'},400);
-  const invoice=await loadInvoice(rpc,id,user);if(!invoice)return json({error:'Không tìm thấy hóa đơn.'},404);
+  const invoice=await viewInvoice(rpc,id,user,env.DB);if(!invoice)return json({error:'Không tìm thấy hóa đơn.'},404);
   const files=await render(invoice,{formats:[format]});
   const headers={'content-type':format==='pdf'?'application/pdf':'image/png','cache-control':'private, no-store','x-content-type-options':'nosniff','content-disposition':(url.searchParams.get('download')==='1'?'attachment':'inline')+'; filename="'+invoiceNumber(invoice.code)+'.'+format+'"','referrer-policy':'no-referrer'};
   return new Response(files[format],{headers});

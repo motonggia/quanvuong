@@ -31,3 +31,5 @@ const bad=renderInvoiceV116({...input,delivery:{...input.delivery,name:'<img src
 assert(bad.includes('&lt;img src=x onerror=alert(1)&gt;')&&!bad.includes('<img src=x onerror=alert(1)>'));
 if(process.argv.includes('--preview'))writeFileSync(new URL('../invoice-preview.html',import.meta.url),h);
 console.log('PASS invoice V1.16 exact A5 geometry, 18 rows, validated totals, escaping, missing payment guard');
+
+assert(renderInvoiceV116({...input,legacy:true,delivery:{name:'—',phone:'—',address:'Nhận tại cửa hàng',time:'—'}}).includes('Nhận tại cửa hàng'));

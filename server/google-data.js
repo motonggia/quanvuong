@@ -48,6 +48,9 @@ function dataView(raw){
   return {id:o[0],orderCode,customer:String(o[3]).slice(3),day,date:o[1],receiving:o[6],amount:o[4],status:o[5]==='Đã xác nhận'?'CONFIRMED':String(o[5]),synced:true,lines:ls};
  });
 }
+export function confirmedOrder(raw,id,customer){
+ return dataView(raw).find(o=>o.id===id&&o.status==='CONFIRMED'&&(customer===null||customer===o.customer))||null;
+}
 export function getHistory(raw,customer){return dataView(raw).filter(x=>customer===undefined||x.customer===customer).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.id).localeCompare(String(a.id))).slice(0,200)}
 export function getStock(raw){
  const rows=assertRows(raw),events=dataRows(rows[2]),seen=new Set(),stock=[];

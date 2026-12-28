@@ -62,9 +62,9 @@ function payment(bank,preview){
 }
 // Only server-validated order snapshots and trusted generated QR bytes are accepted.
 // Preview without payment configuration is never a payable invoice.
-export function renderInvoiceV116({code,day,delivery,lines,total,bank=null,preview=false}){
+export function renderInvoiceV116({code,day,delivery,lines,total,bank=null,preview=false,legacy=false}){
  if(!dayValid(day)||!new RegExp('^QV'+day.replaceAll('-','')+'-\\d{3,}$').test(code)||Number(code.split('-')[1])===0)throw Error('INVOICE_CODE_INVALID');
- const d=validateInvoiceDelivery(delivery),r=rows(lines),p=payment(bank,preview);
+ const d=legacy?{name:text(delivery.name,56),phone:text(delivery.phone,10),address:text(delivery.address,104),time:'—'}:validateInvoiceDelivery(delivery),r=rows(lines),p=payment(bank,preview);
  if(!integer(total)||total!==r.sum)throw Error('INVOICE_TOTAL_INVALID');
  let h=TEMPLATE;
  h=one(h,'QV2812001 — 28.12.2026',esc(invoiceNumber(code))+' — '+day.split('-').reverse().join('.'));
