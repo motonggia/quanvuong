@@ -37,6 +37,12 @@ async function setup(){
   assert(/^[a-f0-9]{64}$/.test(env.QV_ZALO_PAIR_SECRET||'')&&Number(env.QV_ZALO_PAIR_UNTIL)>Date.now(),'ZALO_PAIR_CONFIG_INVALID');
   if(active&&hook.result.url!==ownUrl)throw Error('ZALO_OTHER_WEBHOOK_CONFIGURED');
   if(!active&&!hook.ok&&hook.code!==404)throw Error('ZALO_WEBHOOK_STATUS_UNKNOWN');
+  if(active&&hook.result.url===ownUrl){
+   const probe=await call('testWebhook');
+   const outcome=String(probe.result?.outcome||'');
+   console.log('QV_ZALO_PROBE '+(/^webhook\.[a-z0-9._-]+$/.test(outcome)?outcome:'unknown')+' verified='+String(probe.result?.ok===true));
+   if(probe.result?.ok===true)return;
+  }
   const r=await call('setWebhook',{url:ownUrl,secret_token:env.QV_ZALO_PAIR_SECRET});
   console.log('ZALO_PAIR_WEBHOOK_CONFIG '+(r.ok?'OK':'FAILED')+' CODE='+r.code);
   assert(r.ok&&r.result?.url===ownUrl,'ZALO_PAIR_REGISTER_FAILED');
