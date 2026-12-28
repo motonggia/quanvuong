@@ -69,7 +69,7 @@ export function formatOrder(order){
  const date=new Date(order.ordered_at);
  if(!Number.isFinite(+date))throw Error('TELEGRAM_ORDER_DATA');
  const time=date.toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',hour12:false});
- const blocks=['🛒 ĐƠN HÀNG MỚI','Mã đơn: '+order.id,'Thời gian: '+time,'Nhận hàng: '+order.receiving,''];
+ const blocks=['🛒 ĐƠN HÀNG MỚI','Mã đơn: '+(order.orderCode||order.id),'Thời gian: '+time,'Nhận hàng: '+order.receiving,''];
  let sum=0; const shortages=[],unknown=[];
  for(const [i,l] of order.lines.entries()){
   const qty=Number(l.quantity),price=Number(l.unit_price),amount=Number(l.amount);
@@ -96,7 +96,8 @@ export async function notifyOrderSafely(order,load,{env=process.env,request=fetc
  if(order?.duplicate)return {status:'duplicate'};
  if(!c.ready)return {status:'not_configured'};
  try{
-  const text=formatOrder(await load(order.id));
+  const details=await load(order.id);
+  const text=formatOrder({...details,orderCode:order.orderCode||details.orderCode});
   const results=await Promise.allSettled(c.ids.map(chat_id=>telegramCall('sendMessage',{chat_id,text},{token:c.token,request})));
   const delivered=results.filter(v=>v.status==='fulfilled').length;
   if(delivered!==results.length)console.warn('QV_TELEGRAM_DELIVERY_INCOMPLETE');

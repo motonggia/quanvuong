@@ -27,3 +27,10 @@ const probe=await inspectTelegram({token,request:async(url,init)=>{
 }});
 assert.equal(probe.username,'QuanVuongKhoOrderBot');assert.equal(probe.candidates[0].id,'123');
 console.log('PASS Telegram setup discovery, trusted order details, shortage, unknown stock, recipients, duplicate suppression, token-safe errors and delivery failure isolation.');
+
+const coded=await notifyOrderSafely({id,orderCode:'QV 281226 001'},load,{env,request:async(url,init)=>{
+ const msg=JSON.parse(init.body).text;
+ assert(msg.includes('Mã đơn: QV 281226 001')&&!msg.includes(id));
+ return Response.json({ok:true,result:{message_id:1}});
+}});
+assert.equal(coded.delivered,2);

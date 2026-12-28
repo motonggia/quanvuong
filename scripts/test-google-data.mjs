@@ -16,7 +16,11 @@ assert.equal((await runGoogleArchive(new Date('2027-01-07T16:59:59Z'),rpc)).arch
 await assert.rejects(downloadGoogleMonth('test-a','2026-12',new Date('2027-01-07T17:00:00Z'),rpc),/MONTH_EXPIRED/);
 assert.equal((await runGoogleArchive(new Date('2027-01-07T17:00:00Z'),rpc)).archived,0);
 const env={dataBackend:'google',googleRpc:rpc,DB:{prepare(sql){assert(sql.includes('FROM sessions'));return{bind(){return{first:async()=>({username:'test-a',role:'customer'})}}}}}};
-const res=await handleOrders(new Request('https://local.invalid/api/orders?action=history',{headers:{cookie:'qv_session='+'a'.repeat(64)}}),()=>env);assert.equal(res.status,200);assert.equal((await res.json()).orders.length,1);
+const res=await handleOrders(new Request('https://local.invalid/api/orders?action=history',{headers:{cookie:'qv_session='+'a'.repeat(64)}}),()=>env);assert.equal(res.status,200);const visible=(await res.json()).orders;
+assert.equal(visible.length,1);
+assert.equal(visible[0].orderCode,'QV 281226 001');
+assert.equal(visible[0].id,'id');
+assert.equal(getHistory(raw,'test-b')[0].orderCode,'QV 281226 002');
 let posts=0;const req=async (url,opt)=>{posts++;if(posts===1){assert.equal(opt.method,'POST');const p=JSON.parse(opt.body);assert.equal(p.ts,1234);assert.equal(p.sig.length,64);return new Response(null,{status:302,headers:{location:'https://script.googleusercontent.com/macros/echo?x=1'}})}assert.equal(opt.method,'GET');assert(!opt.body);return Response.json({ok:true,result:{a:1}})};
 assert.deepEqual(await googleRpc({op:'probe'},{url:'https://script.google.com/macros/s/example/exec',key:'test-key',request:req,now:1234}),{a:1});
 await assert.rejects(googleRpc({op:'probe'},{url:'https://evil.invalid/exec',key:'test',request:req}),/BRIDGE_URL/);

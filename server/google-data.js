@@ -1,3 +1,4 @@
+import {invoiceNumber} from './invoice-number.js';
 import {createHmac,createHash} from 'node:crypto';
 import {createMonthlyWorkbook} from './monthly-xlsx.js';
 import {availableMonths,monthBounds,monthPolicy} from './monthly-archive.js';
@@ -37,9 +38,14 @@ function dataView(raw){
  for(const l of details){if(!ids.has(l[0]))throw Error('ORPHAN_LINE');if(!lines.has(l[0]))lines.set(l[0],[]);const ls=lines.get(l[0]);if(ls.some(x=>x.sku===l[1]))throw Error('DUPLICATE_ROW');
  const qty=num(l[4]),price=num(l[5]),amount=num(l[6]);if(!Number.isSafeInteger(qty)||qty<1||!Number.isSafeInteger(price)||qty*price!==amount)throw Error('INVALID_LINE_TOTAL');
  ls.push({sku:l[1],name:l[2],unit:l[3],qty,price,amount});}
+ // Number legacy orders in ledger order, before customer filtering or pagination.
+ const daily=new Map();
  return orders.map(o=>{
+  const day=date(o[2]),sequence=(daily.get(day)||0)+1;
+  daily.set(day,sequence);
+  const orderCode=invoiceNumber('QV'+day.replaceAll('-','')+'-'+String(sequence).padStart(3,'0'));
   const ls=lines.get(o[0]);if(!ls?.length||ls.reduce((a,b)=>a+b.amount,0)!==num(o[4]))throw Error('ORDER_TOTAL_CONFLICT');
-  return {id:o[0],customer:String(o[3]).slice(3),day:date(o[2]),date:o[1],receiving:o[6],amount:o[4],status:o[5]==='Đã xác nhận'?'CONFIRMED':String(o[5]),synced:true,lines:ls};
+  return {id:o[0],orderCode,customer:String(o[3]).slice(3),day,date:o[1],receiving:o[6],amount:o[4],status:o[5]==='Đã xác nhận'?'CONFIRMED':String(o[5]),synced:true,lines:ls};
  });
 }
 export function getHistory(raw,customer){return dataView(raw).filter(x=>customer===undefined||x.customer===customer).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.id).localeCompare(String(a.id))).slice(0,200)}
