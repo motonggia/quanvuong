@@ -9,6 +9,14 @@ async function verify(){
  }
  const probe=await googleRpc({op:'probe'}),raw=await googleRpc({op:'snapshot'});
  const stock=getStock(raw),history=getHistory(raw);
+ if(process.env.VERCEL_ENV==='production'){
+ const {createHash}=await import('node:crypto');
+ const found=history.find(h=>createHash('sha256').update(h.id).digest('hex')==='e7a0a606c3a8d0cedf65be82a51e63f1a57c5a859c18fc370c6b2f0cc3f61092');
+ if(found){
+ const list=await googleRpc({op:'invoice_list',customer:null});
+ console.log('ORDER_CHECK',found.day,history.filter(h=>h.day===found.day).length,list.find(i=>i.id===found.id)?.code||'NO_INVOICE');
+ }else console.log('ORDER_CHECK missing');
+ }
  assert.equal(probe.driveReady,true);assert.equal(stock.length,stock.some(s=>s.sku==='NL02')?11:10);
  if(googleEnabled()){const capability=await googleRpc({op:'inbound_capabilities'});assert.equal(capability.version,1);console.log('PASS Live stock inbound capability');const report=await googleRpc({op:'stock_report_capabilities'});assert.equal(report.version,1);console.log('PASS Live stock report delivery ledger');}
  for(const p of products){const s=stock.find(x=>x.sku===p.sku);assert.ok(s&&s.name===p.name&&s.unit===p.unit)}
