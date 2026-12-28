@@ -2,7 +2,46 @@ import assert from 'node:assert/strict';
 import {zaloConfigured,zaloEnabled,verifyZaloBot,sendZaloText,sendZaloPhoto} from '../server/zalo.js';
 import {googleRpc} from '../server/google-data.js';
 import {buildInvoiceArtifacts} from '../server/invoice-render.js';
+
+// Build-time setup only: never reveal the token or any unrelated messages.
+async function setup(){
+ const env=process.env,commit=env.QV_ZALO_SETUP_COMMIT;
+ if(env.VERCEL_ENV!=='production'||!commit||commit!==env.VERCEL_GIT_COMMIT_SHA)return;
+ let token=env.ZALO_BOT_TOKEN;
+ assert(typeof token==='string'&&/^[A-Za-z0-9:._-]{10,256}$/.test(token),'ZALO_TOKEN_INVALID');
+ const call=async(method,body={})=>{
+  try{
+   const r=await fetch('https://bot-api.zaloplatforms.com/bot'+token+'/'+method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(15000)});
+   let json;try{json=await r.json()}catch{}
+   return {http:r.status,ok:r.ok&&json?.ok===true,result:json?.result};
+  }catch{return {http:0,ok:false}}
+ };
+ const me=await call('getMe');
+ if(!me.ok||!me.result){console.log('ZALO_SETUP_PROFILE_FAILED HTTP='+me.http);return}
+ const account=String(me.result.account_name||'');
+ const name=/^[A-Za-z0-9._-]{1,64}$/.test(account)?account:'(hidden)';
+ console.log('ZALO_SETUP_PROFILE_OK account='+name+' groups='+String(me.result.can_join_groups===true));
+ const hook=await call('getWebhookInfo');
+ const active=hook.ok&&typeof hook.result?.url==='string'&&hook.result.url.length>0;
+ console.log('ZALO_SETUP_WEBHOOK '+(hook.ok?(active?'configured':'not_configured'):'unknown'));
+ const capability=await googleRpc({op:'zalo_capabilities'});assert.equal(capability.version,1);console.log('PASS live Zalo delivery ledger (read only)');
+ const challenge=env.QV_ZALO_GROUP_CHALLENGE;
+ if(!challenge)return;
+ // Discovery only for a new unused bot with explicit challenge; never remove or change a webhook.
+ if(!/^QV-CONNECT-[A-F0-9]{12}$/.test(challenge)||!hook.ok||active||me.result.can_join_groups!==true){console.log('ZALO_SETUP_DISCOVERY_BLOCKED');return}
+ for(let i=0;i<4;i++){
+  const u=await call('getUpdates',{timeout:5});
+  if(!u.ok){console.log('ZALO_SETUP_DISCOVERY_STOPPED HTTP='+u.http);return}
+  const m=u.result?.message;
+  if(u.result?.event_name==='message.text.received'&&m?.from?.is_bot===false&&m.chat?.chat_type==='GROUP'&&/^zgr-[A-Za-z0-9_-]{4,100}$/.test(m.chat.id||'')&&typeof m.text==='string'&&m.text.split(/\s+/).includes(challenge)&&Number.isFinite(Number(m.date))&&Math.abs(Date.now()-Number(m.date))<10*60000){
+   console.log('ZALO_SETUP_GROUP_MATCH '+m.chat.id);return
+  }
+ }
+ console.log('ZALO_SETUP_GROUP_NOT_FOUND');
+}
+
 async function verify(){
+ await setup();
  if(process.env.VERCEL_ENV!=='production'||process.env.QV_ZALO_ENABLED!=='true'){console.log('Zalo live verification skipped: feature disabled or non-production');return}
  assert(zaloConfigured()&&zaloEnabled(),'ZALO_CONFIG_MISSING');
  const capability=await googleRpc({op:'zalo_capabilities'});assert.equal(capability.version,1);
