@@ -2,15 +2,15 @@ import {createHmac,createHash} from 'node:crypto';
 import {googleRpc,dataView} from './google-data.js';
 import {formatStockReport} from './telegram-stock.js';
 
-const labels={menu:'🏠 Quản lý quán',banggia:'📋 Bảng giá',themon:'➕ Thêm món',suamon:'✏️ Sửa món',doigia:'💰 Đổi giá',anmon:'👁 Ẩn / mở bán',tonkho:'📦 Tồn kho',nhapkho:'📥 Nhập kho',kiemke:'🧮 Kiểm kê',donhang:'🧾 Đơn hàng',doanhthu:'📊 Doanh thu',help:'❓ Hướng dẫn'};
+const labels={menu:'🏠 Quản lý quán',banggia:'📋 Bảng giá',themon:'➕ Thêm món',suamon:'✏️ Sửa món',doigia:'💰 Đổi giá',anmon:'👁 Ẩn / mở bán',tonkho:'📦 Tồn kho',nhapkho:'📥 Nhập kho',capbu:'🎁 Cấp bù xôi',kiemke:'🧮 Kiểm kê',donhang:'🧾 Đơn hàng',doanhthu:'📊 Doanh thu',help:'❓ Hướng dẫn'};
 export const ownerCommands=Object.entries(labels).map(([command,description])=>({command,description}));
 const btn=(action,text=labels[action])=>({text,callback_data:action==='nhapkho'?'nk:menu':'q:'+action});
 const home=[btn('menu')];
-const main=[['banggia','themon'],['suamon','doigia'],['anmon','kiemke'],['tonkho','nhapkho'],['donhang','doanhthu'],['help']].map(row=>row.map(k=>btn(k)));
+const main=[['banggia','themon'],['suamon','doigia'],['anmon','kiemke'],['tonkho','nhapkho'],['donhang','doanhthu'],['capbu','help']].map(row=>row.map(k=>btn(k)));
 const money=n=>n.toLocaleString('vi-VN')+'đ';
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
 const groups={chao:'Cháo',xoi:'Xôi','':'Không công bố'};
-const show=i=>i.sku+' · '+i.name+' · '+money(i.price)+'/'+i.unit+' · '+groups[i.menu||'']+(i.active?'':' · Đã ẩn');
+const show=i=>i.sku+' · '+i.name+' · '+money(i.price)+'/'+i.unit+' · '+groups[i.menu||'']+' · Bước '+(i.step||1).toLocaleString('vi-VN')+' '+i.unit+(i.active?'':' · Đã ẩn');
 const error=t=>{throw Object.assign(Error(),{hint:t})};
 const stale='Dữ liệu đã thay đổi hoặc phiếu hết hạn. Hãy mở lại từ menu.';
 function page(list,index,action){
@@ -62,6 +62,7 @@ function dish(data,action,sku,input){
   }else error(stale);
  }
  if(!item.name||item.name.length>64||/[<>\r\n]/.test(item.name)||/^[=+@-]/.test(item.name))error('Tên món không hợp lệ. Dùng tối đa 64 ký tự.');
+ if(!Number.isSafeInteger(item.price*(item.step||1)))error('Giá phải chia hết cho 2 khi bán nửa đơn vị.');
  return before+'\n→ '+show(item);
 }
 
@@ -122,6 +123,7 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
    input=['QV'+String(n).padStart(2,'0'),fields[0],data.units[index].name,fields[1],groups[group]].join(' | ');
    op='themon';sku='NEW';
   }
+  if(op==='capbu'&&!commit){sku='QV01';input='1 kg · 0đ'}
   if(!input||input.length>180||/[\r\n]/.test(input))error('Trả lời trên một dòng theo mẫu.');
   const i=data.items.find(x=>x.sku===sku);
   if(!commit&&arg==='pick'&&i&&['doigia','suamon','kiemke'].includes(op)){
@@ -129,12 +131,14 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
    return await ask(op,sku,(op==='kiemke'?i.name:show(i))+'\n'+tip);
   }
   let summary,request;
-  if(op==='kiemke'){
+  if(op==='kiemke'||op==='capbu'){
    const rows=await rpc({op:'snapshot'}),row=rows.slice(3).flatMap(t=>t.slice(1)).find(r=>r[0]===sku);
-   const after=Number(input.replace(',','.')),decimals=data.units.find(u=>u.name===i?.unit)?.decimals;
-   if(!row||!i?.active||!/^\d{1,7}([.,]\d{1,3})?$/.test(input)||after>1e6||+after.toFixed(decimals)!==after)error('Số tồn không hợp lệ. Kiểm tra đơn vị và số lẻ.');
+   const free=op==='capbu';
+   if(free&&(!i?.active||i.unit!=='kg'||!Number.isFinite(row?.[4])||row[4]<1))error('Cần chốt tồn xôi QV01 tối thiểu 1 kg trước khi cấp bù.');
+   const after=free?row[4]-1:Number(input.replace(',','.')),decimals=data.units.find(u=>u.name===i?.unit)?.decimals;
+   if(!row||!i?.active||!free&&!/^\d{1,7}([.,]\d{1,3})?$/.test(input)||after>1e6||+after.toFixed(decimals)!==after)error('Số tồn không hợp lệ. Kiểm tra đơn vị và số lẻ.');
    summary=i.name+' · '+(row[4]===''?'Chưa chốt':row[4])+' → '+after+' '+i.unit;
-   request={op:'stock_count',sku,after,before:row[4],updated:String(row[5]),version,actor:chatId,id:createHash('sha256').update([chatId,stamp,sku,input].join(':')).digest('hex').slice(0,32)};
+   request={op:'stock_count',free,sku,after,before:row[4],updated:String(row[5]),version,actor:chatId,id:createHash('sha256').update([chatId,stamp,sku,input].join(':')).digest('hex').slice(0,32)};
   }else{
    summary=dish(data,op,sku,input);
    request={op:'save_master',version,data,actor:'Telegram '+chatId,reason:'Telegram /'+op+' '+sku};

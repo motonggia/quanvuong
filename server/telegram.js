@@ -72,7 +72,7 @@ export function formatOrder(order){
  let sum=0; const shortages=[],unknown=[];
  for(const [i,l] of order.lines.entries()){
   const qty=Number(l.quantity),price=Number(l.unit_price),amount=Number(l.amount);
-  if(!Number.isSafeInteger(qty)||qty<1||qty>999||!Number.isSafeInteger(price)||price<=0||amount!==qty*price)throw Error('TELEGRAM_ORDER_DATA');
+  if(!Number.isSafeInteger(qty*2)||qty<=0||!Number.isSafeInteger(amount)||qty>999||!Number.isSafeInteger(price)||price<=0||amount!==qty*price)throw Error('TELEGRAM_ORDER_DATA');
   const missing=isMissing(l.balance_after),balance=missing?null:Number(l.balance_after);
   if(balance!==null&&!Number.isFinite(balance))throw Error('TELEGRAM_ORDER_DATA');
   sum+=amount;

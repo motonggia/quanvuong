@@ -153,3 +153,22 @@ assert.equal(invoke(countReq).result.after,4);
 assert.equal(invoke(countReq).result.duplicate,true);
 assert.equal(invoke({op:'snapshot'}).result[4].find(r=>r[0]==='MAT-X')[4],4);
 console.log('PASS stock count, stale rejection and duplicate handling');
+data.items.find(i=>i.sku==='QV01').step=5;
+data.units.push({name:'miếng',decimals:0,aliases:[]});
+data.items.push({sku:'QV02',name:'Thịt kho 50g chín',kind:'product',price:13000,unit:'miếng',step:10,active:true},{sku:'QV03',name:'Chả lợn',kind:'product',price:115000,unit:'kg',step:0.5,active:true});
+assert.equal(save(6,data).result.version,7);
+for(const [sku,quantity] of [['QV01',14],['QV02',25],['QV03',0.25]]){
+ assert.equal(invoke({...body,requestId:randomUUID(),lines:[{sku,quantity}]}).error,'INVALID_ORDER');
+}
+const approvedOrder=invoke({...body,requestId:randomUUID(),lines:[{sku:'QV01',quantity:15},{sku:'QV02',quantity:30},{sku:'QV03',quantity:0.5}]});
+assert.equal(approvedOrder.result.total,837500);
+const stockXoi=invoke({op:'snapshot'}).result[3].find(r=>r[0]==='QV01');
+const prep={op:'stock_count',id:'e'.repeat(32),actor:'123',sku:'QV01',version:7,before:stockXoi[4],updated:String(stockXoi[5]),after:8};
+assert.equal(invoke(prep).result.after,8);
+const beforeGift=invoke({op:'snapshot'}).result;
+const gift={...prep,free:true,id:'f'.repeat(32),before:8,updated:String(beforeGift[3].find(r=>r[0]==='QV01')[5]),after:7};
+assert.equal(invoke({...gift,after:6}).error,'INVALID_COUNT');
+assert.equal(invoke(gift).result.after,7);
+assert.equal(invoke(gift).result.duplicate,true);
+assert.deepEqual(invoke({op:'snapshot'}).result[0],beforeGift[0]);
+console.log('PASS order increments, half kilogram, one free kilogram without revenue');

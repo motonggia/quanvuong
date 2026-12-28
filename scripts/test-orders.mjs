@@ -4,7 +4,8 @@ import {syncOrders} from '../server/order-sheet-sync.js';
 const domain='https://local.invalid',id='11111111-1111-4111-8111-111111111111',reqId='22222222-2222-4222-8222-222222222222';
 const body={requestId:reqId,receiving:'Tại cửa hàng',lines:[{sku:'QV01',quantity:2}],total:1,customer:'fake'};
 assert.deepEqual(validateOrder(body).lines,[{sku:'QV01',quantity:2}]);
-for(const quantity of [0,-1,1.5,1000,'2'])assert.throws(()=>validateOrder({...body,lines:[{sku:'QV01',quantity}]}));
+assert.equal(validateOrder({...body,lines:[{sku:'QV03',quantity:0.5}]}).lines[0].quantity,0.5);
+for(const quantity of [0,-1,1.25,1000,'2'])assert.throws(()=>validateOrder({...body,lines:[{sku:'QV01',quantity}]}));
 assert.throws(()=>validateOrder({...body,lines:[...body.lines,...body.lines]}));
 let role='customer',placeCalls=0,seenQuery='';
 const DB={prepare(sql){return {bind(...args){return {first:async()=>{
@@ -15,7 +16,7 @@ const env={DB,googleRpc:async p=>{if(p.op==='place'){placeCalls++;assert.deepEqu
 const get=(action,cookie=true)=>handleOrders(new Request(domain+'/api/orders?action='+action,{headers:cookie?{cookie:'qv_session='+'a'.repeat(64)}:{}}),()=>env);
 const post=(action,payload,origin=domain)=>handleOrders(new Request(domain+'/api/orders?action='+action,{method:'POST',headers:{origin,cookie:'qv_session='+'a'.repeat(64),'content-type':'application/json'},body:JSON.stringify(payload)}),()=>env);
 assert.equal((await get('catalog',false)).status,401);assert.equal((await get('stock')).status,403);assert.equal((await post('sync',{})).status,403);assert.equal((await post('place',body,'https://foreign.invalid')).status,403);
-let r=await post('place',{...body,lines:[{sku:'QV01',quantity:.5}]});assert.equal(r.status,400);assert.equal(placeCalls,0);
+let r=await post('place',{...body,lines:[{sku:'QV01',quantity:.25}]});assert.equal(r.status,400);assert.equal(placeCalls,0);
 r=await post('place',body);assert.equal(r.status,201);const j=await r.json();assert.equal(j.order.total,52000);assert.equal(j.sheetSync,'ok');assert.equal(placeCalls,1);
 await get('history');assert.equal(seenQuery,'');role='admin';assert.equal((await post('place',body)).status,403);assert.equal((await get('stock')).status,200);await get('history');assert.doesNotMatch(seenQuery,/WHERE o.customer=\?/);
 const tabs={

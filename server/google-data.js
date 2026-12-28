@@ -24,7 +24,7 @@ export function dataView(raw){
  const rows=assertRows(raw),orders=dataRows(rows[0]),details=dataRows(rows[1]),ids=new Map(),lines=new Map();
  for(const o of orders){if(ids.has(o[0])||!String(o[3]).startsWith('KH-'))throw Error('ORDER_CONFLICT');ids.set(o[0],o);}
  for(const l of details){if(!ids.has(l[0]))throw Error('ORPHAN_LINE');if(!lines.has(l[0]))lines.set(l[0],[]);const ls=lines.get(l[0]);if(ls.some(x=>x.sku===l[1]))throw Error('DUPLICATE_ROW');
- const qty=num(l[4]),price=num(l[5]),amount=num(l[6]);if(!Number.isSafeInteger(qty)||qty<1||!Number.isSafeInteger(price)||qty*price!==amount)throw Error('INVALID_LINE_TOTAL');
+ const qty=num(l[4]),price=num(l[5]),amount=num(l[6]);if(!Number.isSafeInteger(qty*2)||qty<=0||!Number.isSafeInteger(amount)||!Number.isSafeInteger(price)||qty*price!==amount)throw Error('INVALID_LINE_TOTAL');
  ls.push({sku:l[1],name:l[2],unit:l[3],qty,price,amount});}
  // Number legacy orders in ledger order, before customer filtering or pagination.
  const daily=new Map();

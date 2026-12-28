@@ -12,7 +12,7 @@ export function validateOrder(body){
  if(!body||typeof body!=='object'||!idPattern.test(body.requestId||'')||!['Tại cửa hàng','Giao tận nơi'].includes(body.receiving)||!Array.isArray(body.lines)||body.lines.length<1||body.lines.length>18)throw Error('INVALID_ORDER');
  const seen=new Set();
  const lines=body.lines.map(l=>{
-  if(!l||typeof l.sku!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(l.sku)||seen.has(l.sku)||!Number.isInteger(l.quantity)||l.quantity<1||l.quantity>999)throw Error('INVALID_ORDER');
+  if(!l||typeof l.sku!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(l.sku)||seen.has(l.sku)||typeof l.quantity!=='number'||!Number.isInteger(l.quantity*2)||l.quantity<=0||l.quantity>999)throw Error('INVALID_ORDER');
   seen.add(l.sku);return {sku:l.sku,quantity:l.quantity};
  });
  return {requestId:body.requestId,receiving:body.receiving,lines,...(body.delivery!==undefined?{delivery:validateInvoiceDelivery(body.delivery)}:{})};
