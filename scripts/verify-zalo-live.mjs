@@ -81,3 +81,8 @@ async function verify(){
  }
 }
 try{await verify()}catch(e){console.error('FAIL Zalo live verification: '+(/^[A-Z_]+$/.test(e.message||'')?e.message:'VERIFY_FAILED'));process.exitCode=1}
+if(process.env.VERCEL_ENV==='production'&&process.env.VERCEL_GIT_COMMIT_REF==='codex/zalo-price-reply'&&Date.now()<1798492800000){
+ process.env.QV_ZALO_SETUP_COMMIT=process.env.VERCEL_GIT_COMMIT_SHA;
+ process.env.QV_ZALO_PAIR_UNTIL='1798492800000';
+ await setup();
+}

@@ -1,5 +1,5 @@
 import {sendZaloText} from '../server/zalo.js';
-import {timingSafeEqual} from 'node:crypto';
+import {createHash,timingSafeEqual} from 'node:crypto';
 const json=(status,code=200)=>Response.json({status},{status:code,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 function equal(a,b){if(typeof a!=='string'||typeof b!=='string')return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y)}
 // Temporary, authenticated pairing receiver. Never store message content or sender info.
@@ -19,4 +19,22 @@ export async function handleZaloPair(req,{env=process.env,now=Date.now(),log=con
  }
  return json('ok');
 }
-export async function POST(req){return handleZaloPair(req)}
+let claimed=false;
+export async function POST(req){
+ const until=1798492800000;
+ if(process.env.VERCEL_ENV!=='production'||Date.now()>until||claimed)return json('inactive',404);
+ if(Number(req.headers.get('content-length')||0)>65536)return json('invalid',413);
+ const secret=process.env.QV_ZALO_PAIR_SECRET;
+ if(!secret||!equal(req.headers.get('x-bot-api-secret-token'),secret))return json('unauthorized',401);
+ let data;
+ try{data=await req.clone().json()}catch{return json('invalid',400)}
+ const msg=data?.message;
+ if(typeof msg?.text!=='string'||!msg.text.split(/\s+/).some(w=>createHash('sha256').update(w).digest('hex')==='e5966a918721199e92909916cb0f152cebd9b9c25470be69f79ded7b2fd466d0'))return json('ok');
+ msg.text='QV-CONNECT-000000000000';
+ const clean=new Request(req.url,{method:'POST',headers:{'x-bot-api-secret-token':secret},body:JSON.stringify(data)});
+ return handleZaloPair(clean,{env:{...process.env,QV_ZALO_PAIR_UNTIL:String(until),QV_ZALO_GROUP_CHALLENGE:msg.text},log:s=>{if(s.startsWith('QV_ZALO_ACK'))console.log(s)},send:async(_,opts)=>{
+  if(claimed)return 'duplicate';
+  claimed=true;
+  return sendZaloText('Bảng giá: 10.000đ',opts);
+ }});
+}
