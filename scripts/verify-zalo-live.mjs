@@ -23,12 +23,12 @@ async function setup(){
  console.log('ZALO_SETUP_PROFILE_OK account='+name+' groups='+String(me.result.can_join_groups===true));
  const hook=await call('getWebhookInfo');
  const active=hook.ok&&typeof hook.result?.url==='string'&&hook.result.url.length>0;
- console.log('ZALO_SETUP_WEBHOOK '+(hook.ok?(active?'configured':'not_configured'):'unknown'));
+ console.log('ZALO_SETUP_WEBHOOK '+(hook.ok?(active?'configured':'not_configured'):'unknown HTTP='+hook.http));
  const capability=await googleRpc({op:'zalo_capabilities'});assert.equal(capability.version,1);console.log('PASS live Zalo delivery ledger (read only)');
  const challenge=env.QV_ZALO_GROUP_CHALLENGE;
  if(!challenge)return;
- // Discovery only for a new unused bot with explicit challenge; never remove or change a webhook.
- if(!/^QV-CONNECT-[A-F0-9]{12}$/.test(challenge)||!hook.ok||active||me.result.can_join_groups!==true){console.log('ZALO_SETUP_DISCOVERY_BLOCKED');return}
+ // Discovery only for a newly authorized bot with an explicit challenge. Never remove or change a webhook; getUpdates rejects existing webhook configurations.
+ if(!/^QV-CONNECT-[A-F0-9]{12}$/.test(challenge)||active||me.result.can_join_groups!==true){console.log('ZALO_SETUP_DISCOVERY_BLOCKED');return}
  for(let i=0;i<4;i++){
   const u=await call('getUpdates',{timeout:5});
   if(!u.ok){console.log('ZALO_SETUP_DISCOVERY_STOPPED HTTP='+u.http);return}
