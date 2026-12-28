@@ -3,7 +3,12 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "pg": "8.23.1"
+    "@sparticuz/chromium": "158.0.1",
+    "jsqr": "1.4.0",
+    "pg": "8.23.1",
+    "pngjs": "7.0.0",
+    "puppeteer-core": "26.3.0",
+    "vietqr": "1.2.0"
   },
   "scripts": {
     "test": "node scripts/run-tests.mjs"

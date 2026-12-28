@@ -1,0 +1,62 @@
+import { createHash } from 'node:crypto';
+import { paymentConfig } from './invoice-payment.js';
+import { buildInvoiceArtifacts } from './invoice-render.js';
+import { googleRpc } from './google-data.js';
+
+export function invoiceEnabled(env=process.env){return env.QV_INVOICE_ENABLED==='true'}
+export async function authenticatedUser(request,DB){
+ const token=(request.headers.get('cookie')||'').match(/(?:^|;\s*)qv_session=([a-f0-9]{64})(?:;|$)/)?.[1];
+ if(!token)return null;
+ const hash=createHash('sha256').update(token).digest('hex');
+ return DB.prepare('SELECT a.username,a.role FROM sessions s JOIN accounts a ON a.username=s.username WHERE s.token_hash=? AND s.expires_at>? AND a.active=1').bind(hash,Date.now()).first();
+}
+export async function customerDeliveryProfile(DB,user){
+ if(user.role!=='customer')return null;
+ const p=await DB.prepare('SELECT display_name,address FROM accounts WHERE username=? AND active=1 AND role=?').bind(user.username,'customer').first();
+ return {name:String(p?.display_name??''),phone:user.username,address:String(p?.address??'')};
+}
+export async function loadInvoice(rpc,id,user){
+ const invoice=await rpc({op:'invoice_get',id,customer:user.role==='admin'?null:user.username});
+ if(!invoice||user.role!=='admin'&&invoice.customer!==user.username)return null;
+ return invoice;
+}
+export function photoTargets(env=process.env){
+ const list=[];
+ if(/^\d+:[A-Za-z0-9_-]+$/.test(env.TELEGRAM_BOT_TOKEN??'')){
+  if(/^[1-9]\d{0,18}$/.test(env.TELEGRAM_MANAGER_CHAT_ID??''))list.push('manager');
+  if(/^-[1-9]\d{0,18}$/.test(env.TELEGRAM_GROUP_CHAT_ID??''))list.push('group');
+ }
+ if(/^[A-Za-z0-9:_-]{10,256}$/.test(env.ZALO_BOT_TOKEN??'')&&/^zgr-[A-Za-z0-9_-]{4,100}$/.test(env.ZALO_REPORT_CHAT_ID??''))list.push('zalo');
+ return list;
+}
+export async function sendInvoicePhoto(target,invoice,png,{env=process.env,request=fetch}={}){
+ if(!photoTargets(env).includes(target))return 'failed';
+ const zalo=target==='zalo';
+ const token=zalo?env.ZALO_BOT_TOKEN:env.TELEGRAM_BOT_TOKEN;
+ const chat=zalo?env.ZALO_REPORT_CHAT_ID:target==='manager'?env.TELEGRAM_MANAGER_CHAT_ID:env.TELEGRAM_GROUP_CHAT_ID;
+ const base=zalo?'https://bot-api.zaloplatforms.com':'https://api.telegram.org';
+ const f=new FormData();f.append('chat_id',chat);f.append('caption',(invoice.test===true?'KIỂM THỬ — KHÔNG THANH TOÁN — ':'HÓA ĐƠN ĐẶT HÀNG — ')+invoice.code);
+ f.append('photo',new Blob([png],{type:'image/png'}),invoice.code+'.png');
+ try{
+  const res=await request(base+'/bot'+token+'/sendPhoto',{method:'POST',body:f,redirect:'error',signal:AbortSignal.timeout(15000)});
+  const j=await res.json();if(res.ok&&j?.ok===true&&j.result?.message_id)return 'sent';
+  if(res.status===429||Number(j?.error_code)===429)return 'retry';
+  return res.status>=400&&res.status<500?'failed':'unknown';
+ }catch{return 'unknown'}
+}
+// Render before claiming so a temporary renderer failure does not lose a notification.
+// An ambiguous send is never automatically repeated (would risk duplicate messages).
+export async function notifyInvoiceSafely(id,{rpc=googleRpc,env=process.env,render=buildInvoiceArtifacts,request=fetch}={}){
+ const targets=photoTargets(env);if(!targets.length)return {status:'not_configured'};
+ try{
+  const invoice=await loadInvoice(rpc,id,{role:'admin'});if(!invoice)return {status:'not_found'};
+  const {png}=await render(invoice,{env,formats:['png']});
+  const claim=await rpc({op:'invoice_claim',id,targets});
+  if(!claim?.targets?.length)return {status:'already_claimed'};
+  if(claim.targets.some(t=>!targets.includes(t)))throw Error('INVOICE_TARGET_INVALID');
+  const states=Object.fromEntries(await Promise.all(claim.targets.map(async t=>[t,await sendInvoicePhoto(t,invoice,png,{env,request})])));
+  await rpc({op:'invoice_finish',id,states});
+  return {status:Object.values(states).every(v=>v==='sent')?'sent':'partial',states};
+ }catch{console.warn('QV_INVOICE_DELIVERY_PENDING');return {status:'pending'}}
+}
+export function assertInvoiceReady(env=process.env){return paymentConfig(env)}

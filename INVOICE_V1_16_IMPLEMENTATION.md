@@ -30,3 +30,11 @@
 6. Test order types, delivery fields, midnight sequence rollover and concurrent/retried orders; totals, QR, images, A5 layout, access controls, and error recovery. Ship from test branch only after all gates pass.
 
 The payment QR and real customer notification flow are deliberately unavailable in this draft. No live orders, real customer data, or bank transfers should be used to test the renderer.
+
+## Current implementation
+
+The draft now includes the authenticated invoice PDF/PNG route, profile-prefilled checkout (only enabled with QV_INVOICE_ENABLED=true), private Apps Script HOA_DON ledger, atomic invoice number allocation, offline VietQR 1.2.0, independent QR scanner + CRC check, Telegram and Zalo multipart image transport, and durable per-target dispatch state. It does not create a public URL for any invoice. To remain compatible with bank memo character restrictions, the invoice number keeps its hyphen while transfer memo removes it, displayed explicitly in the payment block.
+
+VPS bot credentials are not in Vercel. To send Zalo images directly through its documented sendPhoto endpoint, configure ZALO_BOT_TOKEN and ZALO_REPORT_CHAT_ID (actual internal group chat ID, not invite URL) in Vercel encrypted production scope. Until both are configured, Zalo ledger states remain pending. Telegram existing credentials are reused. A live test only sends clearly labeled synthetic data and never places any order.
+
+Deployment gate: first deploy the updated Apps Script as a new version of the existing deployment, initialize the HOA_DON tab, then set QV_INVOICE_ENABLED=true on Vercel for production. Set QV_INVOICE_TEST_COMMIT to one specific release commit if a one-time synthetic live photo test is desired. Production build checks actual configured QR and bridge capability before deployment. Set QV_INVOICE_ENABLED=false + redeploy if rollback is required. Old orders remain in order history and are not retroactively fabricated into invoices.

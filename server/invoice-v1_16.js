@@ -41,7 +41,7 @@ function rows(lines){
   const amount=quantity*price;
   if(!integer(amount)||(line.amount!==undefined&&Number(line.amount)!==amount))throw Error('INVOICE_LINES_INVALID');
   sum+=amount;
-  const label=unit?name+' · '+unit:name;
+  const label=unit&&!name.toLowerCase().includes(unit.toLowerCase())?name+' · '+unit:name;
   return '<tr><td class="num center">'+(i+1)+'</td><td class="qv-item'+(label.length>21?' qv-compact':'')+'">'+esc(label)+'</td><td class="num center'+(qtyFormat(quantity).length>3?' qv-compact':'')+'">'+esc(qtyFormat(quantity))+'</td><td class="num money">'+vnd(price)+'</td><td class="num money">'+vnd(amount)+'</td></tr>';
  });
  if(!integer(sum))throw Error('INVOICE_TOTAL_INVALID');
@@ -51,13 +51,13 @@ function rows(lines){
 function payment(bank,preview){
  if(!bank){
   if(!preview)throw Error('INVOICE_PAYMENT_NOT_CONFIGURED');
-  return {name:'—',account:'—',holder:'—',qr:'<b>QR</b><span>Chưa cấu hình</span>'};
+  return {name:'—',account:'—',holder:'—',memo:null,qr:'<b>QR</b><span>Chưa cấu hình</span>'};
  }
  const name=text(bank.name,48),account=text(bank.account,22),holder=text(bank.holder,60);
  if(!/^\d{4,22}$/.test(account))throw Error('INVOICE_PAYMENT_INVALID');
  const uri=String(bank.qrDataUri??'');
  if(!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(uri)||uri.length>250000)throw Error('INVOICE_PAYMENT_INVALID');
- return {name,account,holder,qr:'<img alt="QR thanh toán" src="'+esc(uri)+'">'};
+ return {name,account,holder,memo:text(bank.memo,25),qr:'<img alt="QR thanh toán" src="'+esc(uri)+'">'};
 }
 // Only server-validated order snapshots and trusted generated QR bytes are accepted.
 // Preview without payment configuration is never a payable invoice.
@@ -76,11 +76,11 @@ export function renderInvoiceV116({code,day,delivery,lines,total,bank=null,previ
  h=one(h,'[BANK]',esc(p.name));
  h=one(h,'[Số tài khoản]',esc(p.account));
  h=one(h,'[Chủ tài khoản]',esc(p.holder));
- h=one(h,'>QV2812001</span>','>'+esc(code)+'</span>');
+ h=one(h,'>QV2812001</span>','>'+esc(p.memo??code.replace('-',''))+'</span>');
  h=one(h,'<b>QR</b><span>Thanh toán</span>',p.qr);
  // Retain the original page geometry and three approved font sizes; allow long real
  // product/address strings to wrap inside their allocated areas, not into adjacent columns.
- const extra='.qv-item{white-space:normal;overflow-wrap:anywhere;line-height:2.4mm}.qv-compact{font-size:9pt;line-height:2.4mm}.customer .value{min-width:0;overflow-wrap:anywhere;white-space:normal}.customer .value.qv-compact{line-height:2.6mm}.customer>div{height:5.4mm}.pay img{width:100%;height:100%;object-fit:contain}.pay .details>div span:last-child{overflow-wrap:anywhere;line-height:4.3mm}.pay .details{max-width:105mm}';
+ const extra='td{line-height:4.7mm}.qv-item{white-space:normal;overflow-wrap:anywhere;line-height:2.4mm}.qv-compact{font-size:9pt;line-height:2.4mm}.customer .value{min-width:0;overflow-wrap:anywhere;white-space:normal}.customer .value.qv-compact{line-height:2.6mm}.customer>div{height:5.4mm}.pay img{width:100%;height:100%;object-fit:contain}.pay .details>div span:last-child{overflow-wrap:anywhere;line-height:4.3mm}.pay .details{max-width:105mm}';
  h=one(h,'</style>',extra+'</style>');
  if(d.name.length>42)h=h.replace('<span class="value">'+esc(d.name)+'</span>','<span class="value qv-compact">'+esc(d.name)+'</span>');
  if(d.address.length>42)h=h.replace('<span class="value">'+esc(d.address)+'</span>','<span class="value qv-compact">'+esc(d.address)+'</span>');

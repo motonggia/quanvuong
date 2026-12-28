@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import {invoiceEnabled,customerDeliveryProfile,notifyInvoiceSafely,assertInvoiceReady} from '../server/invoice-service.js';
+import {validateInvoiceDelivery} from '../server/invoice-v1_16.js';
 import { getEnvironment } from '../server/db.js';
 import { syncOrdersSafely } from '../server/order-sheet-sync.js';
 import {notifyOrderSafely,fromGoogleSnapshot,fromDatabase} from '../server/telegram.js';
@@ -13,7 +15,7 @@ export function validateOrder(body){
   if(!l||typeof l.sku!=='string'||!/^QV[0-9]{2}$/.test(l.sku)||seen.has(l.sku)||!Number.isInteger(l.quantity)||l.quantity<1||l.quantity>999)throw Error('INVALID_ORDER');
   seen.add(l.sku);return {sku:l.sku,quantity:l.quantity};
  });
- return {requestId:body.requestId,receiving:body.receiving,lines};
+ return {requestId:body.requestId,receiving:body.receiving,lines,...(body.delivery!==undefined?{delivery:validateInvoiceDelivery(body.delivery)}:{})};
 }
 async function session(request,DB){
  const token=(request.headers.get('cookie')||'').match(/(?:^|;\s*)qv_session=([a-f0-9]{64})(?:;|$)/)?.[1];
@@ -31,8 +33,8 @@ export async function handleOrders(request,loadEnv=getEnvironment){
   const DB=env.DB,user=await session(request,DB);if(!user)return fail('Vui lòng đăng nhập.',401);
   if(googleEnabled(env)){
    const rpc=env.googleRpc||googleRpc;
-   if(request.method==='GET'&&action==='catalog')return json({products,enabled:orderEnabled()});
-   if(request.method==='GET'&&action==='history')return json({orders:getHistory(await rpc({op:'snapshot'}),user.role==='admin'?undefined:user.username)});
+   if(request.method==='GET'&&action==='catalog'){const active=invoiceEnabled();return json({products,enabled:orderEnabled(),invoiceEnabled:active,...(active?{profile:await customerDeliveryProfile(DB,user)}:{})})}
+   if(request.method==='GET'&&action==='history'){const customer=user.role==='admin'?null:user.username,orders=getHistory(await rpc({op:'snapshot'}),customer??undefined);if(invoiceEnabled()){const list=await rpc({op:'invoice_list',customer}),by=new Map(list.map(v=>[v.id,v]));for(const o of orders){const v=by.get(o.id);if(v){o.invoiceCode=v.code;if(user.role==='admin')o.invoiceDelivery=v.states}}}return json({orders,invoiceEnabled:invoiceEnabled()})}
    if(request.method==='GET'&&action==='stock'){
     if(user.role!=='admin')return fail('Không có quyền truy cập.',403);
     return json({stock:getStock(await rpc({op:'snapshot'}))});
@@ -45,8 +47,17 @@ export async function handleOrders(request,loadEnv=getEnvironment){
     if(user.role!=='customer')return fail('Chỉ tài khoản khách hàng được đặt hàng.',403);
     if(Number(request.headers.get('content-length')||0)>4096)return fail('Yêu cầu quá dài.',413);
     let body;try{const raw=await request.text();if(Buffer.byteLength(raw)>4096)return fail('Yêu cầu quá dài.',413);body=validateOrder(JSON.parse(raw));}catch{return fail('Mặt hàng hoặc số lượng không hợp lệ.',400);}
-    try{const order=await placeGoogle(user.username,body,rpc);if(!order?.id)throw Error('ORDER_RESULT');await notifyOrderSafely(order,async id=>fromGoogleSnapshot(await rpc({op:'snapshot'}),id));return json({success:true,order,sheetSync:'ok'},order.duplicate?200:201)}
-    catch(e){const errors={INVALID_ORDER:['Mặt hàng hoặc số lượng không hợp lệ.',400],REQUEST_CONFLICT:['Mã yêu cầu đã dùng cho đơn khác.',409],ORDERS_DISABLED:['Hệ thống chưa mở nhận đơn.',503],PRODUCT_UNAVAILABLE:['Mặt hàng hiện chưa mở bán.',409],STOCK_UNAVAILABLE:['Chưa cấu hình kho mặt hàng.',503],BUSY:['Hệ thống đang xử lý đơn khác. Vui lòng thử lại.',503]};
+    try{
+     const active=invoiceEnabled();
+     if(active){assertInvoiceReady();if(!body.delivery)body.lookupOnly=true}else delete body.delivery;
+     const order=await placeGoogle(user.username,body,rpc);
+     if(order?.missing)return fail('Vui lòng điền thông tin nhận hàng và giờ giao trước khi đặt đơn mới.',400);
+     if(!order?.id)throw Error('ORDER_RESULT');
+     if(active&&body.delivery&&!order.invoiceCode)throw Error('INVOICE_BRIDGE_NOT_READY');
+     const [textDelivery,photoDelivery]=await Promise.all([notifyOrderSafely(order,async id=>fromGoogleSnapshot(await rpc({op:'snapshot'}),id)),order.invoiceCode?notifyInvoiceSafely(order.id,{rpc}):Promise.resolve(null)]);
+     return json({success:true,order,sheetSync:'ok',...(photoDelivery?{invoiceDelivery:photoDelivery.status}:{})},order.duplicate?200:201)
+    }
+    catch(e){const errors={INVALID_INVOICE:['Thông tin nhận hàng không hợp lệ.',400],INVALID_ORDER:['Mặt hàng hoặc số lượng không hợp lệ.',400],REQUEST_CONFLICT:['Mã yêu cầu đã dùng cho đơn khác.',409],ORDERS_DISABLED:['Hệ thống chưa mở nhận đơn.',503],PRODUCT_UNAVAILABLE:['Mặt hàng hiện chưa mở bán.',409],STOCK_UNAVAILABLE:['Chưa cấu hình kho mặt hàng.',503],BUSY:['Hệ thống đang xử lý đơn khác. Vui lòng thử lại.',503]};
     if(Object.hasOwn(errors,e.message))return fail(...errors[e.message]);throw e;}
    }
    return fail('Không tìm thấy chức năng.',404);
