@@ -1,4 +1,18 @@
-import {inspectTelegram,telegramCall} from '../server/telegram.js';
+import {inspectTelegram,telegramCall as call} from '../server/telegram.js';
+// Retry connection failures on read-only checks only. Never replay a send or mutation.
+async function telegramCall(method,payload){
+ const attempts=['getMe','getChat','getWebhookInfo'].includes(method)?3:1;
+ for(let attempt=1;attempt<=attempts;attempt++){
+  try{return await call(method,payload)}
+  catch(e){
+   if(e.message!=='TELEGRAM_CONNECTION_ERROR'||attempt===attempts){
+    console.warn('QV_TELEGRAM_CHECK_STEP '+method);
+    throw e;
+   }
+   await new Promise(resolve=>setTimeout(resolve,attempt*750));
+  }
+ }
+}
 if(!process.env.TELEGRAM_BOT_TOKEN){console.log('Telegram verification skipped: not configured');}
 else{
  try{
