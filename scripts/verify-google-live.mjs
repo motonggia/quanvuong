@@ -1,6 +1,8 @@
+import {checkSource} from './check-business-source.mjs';
 import assert from 'node:assert/strict';
 import {googleRpc,getStock,getHistory} from '../server/google-data.js';
 async function verify(){
+ if(process.env.VERCEL_ENV==='production'){await checkSource();console.log('PASS Sheets and bridge snapshots match')}
  if(!process.env.QV_BRIDGE_URL&&!process.env.QV_BRIDGE_SECRET){console.log('Google live verification skipped: not configured');return}
  const products=await googleRpc({op:'catalog'});
  const probe=await googleRpc({op:'probe'}),raw=await googleRpc({op:'snapshot'});
