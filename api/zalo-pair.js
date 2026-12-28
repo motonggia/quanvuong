@@ -28,7 +28,7 @@ export async function POST(req){
  let data;
  try{const raw=await req.text();if(Buffer.byteLength(raw)>65536)return json('invalid',413);data=JSON.parse(raw)}catch{return json('invalid',400)}
  const msg=data?.message;
- if(data?.event_name==='message.text.received'&&msg?.from?.is_bot===false&&String(msg.chat?.chat_type).toUpperCase()==='GROUP'&&/^zgr-[A-Za-z0-9_-]{4,100}$/.test(msg.chat?.id||'')&&typeof msg.text==='string'&&msg.text.split(/\s+/).some(w=>createHash('sha256').update(w).digest('hex')==='15b1293739e6b07aed747ab7df4e4c99ac628d007e4e987979eb9ed719b1dd41')){
+ if(data?.event_name==='message.text.received'&&msg?.from&&msg.from.is_bot!==true&&String(msg.chat?.chat_type).toUpperCase()==='GROUP'&&/^zgr-[A-Za-z0-9_-]{4,100}$/.test(msg.chat?.id||'')&&typeof msg.text==='string'&&msg.text.split(/\s+/).some(w=>createHash('sha256').update(w).digest('hex')==='15b1293739e6b07aed747ab7df4e4c99ac628d007e4e987979eb9ed719b1dd41')){
   const encrypted=publicEncrypt({key:`-----BEGIN PUBLIC KEY-----
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxqlwjB8kAoHZFZ6gc6ob
 5hLaIhXzl1WwrRdmIk5YyHToh5XDTnxbciS+jsI+eV8OTN9R2aXTCXJ97cMotN4n
