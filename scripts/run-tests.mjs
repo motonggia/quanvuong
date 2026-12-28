@@ -1,9 +1,10 @@
 import {spawnSync} from 'node:child_process';
-const env={...process.env};delete env.QV_DATA_BACKEND;delete env.QV_ORDERS_ENABLED;delete env.TELEGRAM_BOT_TOKEN;delete env.TELEGRAM_GROUP_CHAT_ID;delete env.QV_INVOICE_ENABLED;delete env.TELEGRAM_MANAGER_CHAT_ID;
-for(const name of ['test-portal','test-customer-sync','test-orders','test-monthly-excel','test-google-data','test-google-bridge','test-telegram','test-telegram-stock','test-telegram-inbound','test-stock-report-schedule','test-invoice-v1_16','test-invoice-payment','test-invoice-service']){
+const env={...process.env};delete env.QV_DATA_BACKEND;delete env.QV_ORDERS_ENABLED;delete env.TELEGRAM_BOT_TOKEN;delete env.TELEGRAM_GROUP_CHAT_ID;delete env.QV_INVOICE_ENABLED;delete env.QV_ZALO_ENABLED;delete env.ZALO_BOT_TOKEN;delete env.ZALO_REPORT_CHAT_ID;delete env.TELEGRAM_MANAGER_CHAT_ID;
+for(const name of ['test-portal','test-customer-sync','test-orders','test-monthly-excel','test-google-data','test-google-bridge','test-telegram','test-telegram-stock','test-telegram-inbound','test-stock-report-schedule','test-invoice-v1_16','test-invoice-payment','test-invoice-service','test-zalo']){
  const r=spawnSync(process.execPath,['scripts/'+name+'.mjs'],{stdio:'inherit',env});
  if(r.error||r.status!==0)process.exit(r.status||1);
 }
 const live=spawnSync(process.execPath,['scripts/verify-google-live.mjs'],{stdio:'inherit',env:process.env});if(live.status!==0)process.exit(live.status??1);
 const telegram=spawnSync(process.execPath,['scripts/verify-telegram-live.mjs'],{stdio:'inherit',env:process.env});if(telegram.status!==0)process.exit(telegram.status??1);
-const invoice=spawnSync(process.execPath,['scripts/verify-invoice-live.mjs'],{stdio:'inherit',env:process.env});process.exit(invoice.status??1);
+const invoice=spawnSync(process.execPath,['scripts/verify-invoice-live.mjs'],{stdio:'inherit',env:process.env});if(invoice.status!==0)process.exit(invoice.status??1);
+const zalo=spawnSync(process.execPath,['scripts/verify-zalo-live.mjs'],{stdio:'inherit',env:process.env});process.exit(zalo.status??1);

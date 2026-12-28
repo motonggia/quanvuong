@@ -30,7 +30,7 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
   }
   return reply('ignored');
  }
- try{const inbound=await processInbound({message:m,callback,chatId,manager,loadStock,send,rpc});if(inbound)return reply(inbound);}catch{console.warn('QV_TELEGRAM_INBOUND_FAILED');return reply('delivery_pending',503);}
+ try{const inbound=await processInbound({message:m,callback,chatId,manager,loadStock,send,rpc,env});if(inbound)return reply(inbound);}catch{console.warn('QV_TELEGRAM_INBOUND_FAILED');return reply('delivery_pending',503);}
  const command=typeof m?.text==='string'?m.text.match(/^\/(start|help|tonkho)(?:@([A-Za-z0-9_]+))?(?:\s|$)/i):null;
  if(!command||command[2]&&command[2].toLowerCase()!=='quanvuongkhoorderbot')return reply('ignored');
  let text,html=false;

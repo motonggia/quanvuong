@@ -36,6 +36,9 @@ if(p.op==='inbound_prepare')return inboundPrepare(p);
 if(p.op==='inbound_commit')return inboundCommit(p);
 if(p.op==='inbound_cancel')return inboundCancel(p);
 if(p.op==='stock_report_capabilities')return {version:1};
+if(p.op==='zalo_capabilities')return {version:1};
+if(p.op==='zalo_inbound_claim')return claimZaloInbound(p);
+if(p.op==='zalo_inbound_finish')return finishZaloInbound(p);
 if(p.op==='stock_report_claim')return claimStockReport(p);
 if(p.op==='stock_report_finish')return finishStockReport(p);
 if(p.op==='inbound_capabilities'){const s=snapshot();importTab(s);return {version:1}}
@@ -178,7 +181,7 @@ function inboundCommit(p){
 
 // Scheduled stock report delivery ledger: one reservation per day/slot/recipient.
 // These metadata-only writes use the signed RPC's existing script lock, not inventory rows.
-const REPORT_TARGETS=['manager','group'];
+const REPORT_TARGETS=['manager','group','zalo'];
 function reportKey(p){
  if(!/^20\d{6}-(06|14|22)$/.test(p.slot||''))throw Error('INVALID_REPORT_SLOT');
  return 'QV_REPORT_'+p.slot;
@@ -190,7 +193,9 @@ function claimStockReport(p){
   if(old&&typeof old.at==='number'&&now-old.at>7*86400000)ps.deleteProperty(k);
  }
  const old=ps.getProperty(key),d=old?JSON.parse(old):{at:now,states:{}};
- const targets=REPORT_TARGETS.filter(t=>!d.states[t]||d.states[t]==='retry');
+ const requested=p.targets===undefined?['manager','group']:p.targets;
+ if(!Array.isArray(requested)||!requested.length||new Set(requested).size!==requested.length||requested.some(t=>!REPORT_TARGETS.includes(t)))throw Error('INVALID_REPORT_TARGETS');
+ const targets=requested.filter(t=>!d.states[t]||d.states[t]==='retry');
  for(const t of targets)d.states[t]='claimed';
  if(targets.length)ps.setProperty(key,JSON.stringify(d));
  return {targets};
@@ -205,6 +210,37 @@ function finishStockReport(p){
  return {recorded:true};
 }
 
+
+// Zalo receipt delivery claim uses the committed stock ledger as proof.
+// Never retry ambiguous deliveries; explicit rate limits alone may retry.
+function zaloInboundKey(p){
+ if(!/^[a-f0-9]{32}$/.test(p.id||''))throw Error('INVALID_INBOUND');
+ return 'QV_ZALO_NK_'+p.id;
+}
+function claimZaloInbound(p){
+ const key=zaloInboundKey(p),ps=props(),s=snapshot(),events=committedInbound(s,p.id);
+ if(!events.length)throw Error('DRAFT_NOT_FOUND');
+ const now=Date.now(),at=Date.parse(events[0][1]);
+ if(!Number.isFinite(at)||at>now+300000||now-at>7*86400000)return {state:'expired'};
+ const all=ps.getProperties();
+ for(const k of Object.keys(all))if(k.startsWith('QV_ZALO_NK_')&&k!==key){
+  let old;try{old=JSON.parse(all[k])}catch{}
+  if(old&&typeof old.at==='number'&&now-old.at>7*86400000)ps.deleteProperty(k);
+ }
+ const raw=ps.getProperty(key),previous=raw?JSON.parse(raw):null;
+ if(previous&&previous.state!=='retry')return {state:previous.state==='claimed'?'unknown':previous.state};
+ const receipt={id:events[0][2],lines:events.map(e=>{
+  const item=findStock(s,e[3]).v;
+  return {name:item[1],unit:item[2],quantity:e[5],after:e[6]}
+ })};
+ ps.setProperty(key,JSON.stringify({state:'claimed',at}));return {state:'claimed',receipt};
+}
+function finishZaloInbound(p){
+ const key=zaloInboundKey(p),ps=props();
+ const raw=ps.getProperty(key),d=raw?JSON.parse(raw):null;
+ if(!d||d.state!=='claimed'||!['sent','retry','unknown','failed'].includes(p.state))throw Error('INVALID_REPORT_RESULT');
+ ps.setProperty(key,JSON.stringify({...d,state:p.state}));return {recorded:true};
+}
 
 // Invoice ledger. Each newly issued number and customer snapshot are committed in
 // the same Sheets batch as the order and stock movements, under the existing script lock.

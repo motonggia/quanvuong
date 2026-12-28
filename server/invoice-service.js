@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { paymentConfig } from './invoice-payment.js';
 import { buildInvoiceArtifacts } from './invoice-render.js';
 import { googleRpc } from './google-data.js';
+import {zaloEnabled,sendZaloPhoto} from './zalo.js';
 
 export function invoiceEnabled(env=process.env){return env.QV_INVOICE_ENABLED==='true'}
 export async function authenticatedUser(request,DB){
@@ -26,15 +27,15 @@ export function photoTargets(env=process.env){
   if(/^[1-9]\d{0,18}$/.test(env.TELEGRAM_MANAGER_CHAT_ID??''))list.push('manager');
   if(/^-[1-9]\d{0,18}$/.test(env.TELEGRAM_GROUP_CHAT_ID??''))list.push('group');
  }
- if(/^[A-Za-z0-9:_-]{10,256}$/.test(env.ZALO_BOT_TOKEN??'')&&/^zgr-[A-Za-z0-9_-]{4,100}$/.test(env.ZALO_REPORT_CHAT_ID??''))list.push('zalo');
+ if(zaloEnabled(env))list.push('zalo');
  return list;
 }
 export async function sendInvoicePhoto(target,invoice,png,{env=process.env,request=fetch}={}){
  if(!photoTargets(env).includes(target))return 'failed';
- const zalo=target==='zalo';
- const token=zalo?env.ZALO_BOT_TOKEN:env.TELEGRAM_BOT_TOKEN;
- const chat=zalo?env.ZALO_REPORT_CHAT_ID:target==='manager'?env.TELEGRAM_MANAGER_CHAT_ID:env.TELEGRAM_GROUP_CHAT_ID;
- const base=zalo?'https://bot-api.zaloplatforms.com':'https://api.telegram.org';
+ if(target==='zalo')return sendZaloPhoto(invoice,png,{env,request});
+ const token=env.TELEGRAM_BOT_TOKEN;
+ const chat=target==='manager'?env.TELEGRAM_MANAGER_CHAT_ID:env.TELEGRAM_GROUP_CHAT_ID;
+ const base='https://api.telegram.org';
  const f=new FormData();f.append('chat_id',chat);f.append('caption',(invoice.test===true?'KIỂM THỬ — KHÔNG THANH TOÁN — ':'HÓA ĐƠN ĐẶT HÀNG — ')+invoice.code);
  f.append('photo',new Blob([png],{type:'image/png'}),invoice.code+'.png');
  try{

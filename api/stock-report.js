@@ -1,5 +1,6 @@
 import {timingSafeEqual} from 'node:crypto';
 import {googleRpc} from '../server/google-data.js';
+import {zaloEnabled,sendZaloText} from '../server/zalo.js';
 import {telegramCall} from '../server/telegram.js';
 import {loadCurrentStock,formatStockReport,stockReportMarkup} from '../server/telegram-stock.js';
 
@@ -20,7 +21,7 @@ function slotOf(request,now){
  if(parts.hour!==hour||parts.minute!=='00')return null;
  return {id:parts.year+parts.month+parts.day+'-'+hour,label:hour+':00'};
 }
-export async function handleStockReportSchedule(request,{env=process.env,now=new Date(),loadStock=loadCurrentStock,send=telegramCall,rpc=googleRpc}={}){
+export async function handleStockReportSchedule(request,{env=process.env,now=new Date(),loadStock=loadCurrentStock,send=telegramCall,sendZalo=sendZaloText,rpc=googleRpc}={}){
  if(request.method!=='GET')return json({status:'method_not_allowed'},405);
  if(!auth(request.headers.get('authorization'),env.CRON_SECRET))return json({status:'unauthorized'},401);
  const slot=slotOf(request,now);
@@ -31,12 +32,17 @@ export async function handleStockReportSchedule(request,{env=process.env,now=new
   // Fetch current stock before reserving either delivery. No stock mutations here.
   const stock=await loadStock();
   const text=formatStockReport(stock,now,{slot:slot.label});
-  const claim=await rpc({op:'stock_report_claim',slot:slot.id});
+  const zalo=zaloEnabled(env);
+  let zaloText=null;
+  if(zalo){try{zaloText=formatStockReport(stock,now,{slot:slot.label,plain:true})}catch{console.warn('QV_ZALO_REPORT_FORMAT_FAILED')}}
+  if(zalo)ids.zalo=env.ZALO_REPORT_CHAT_ID;
+  const claim=await rpc({op:'stock_report_claim',slot:slot.id,...(zalo?{targets:Object.keys(ids)}:{})});
   if(!Array.isArray(claim?.targets)||new Set(claim.targets).size!==claim.targets.length||claim.targets.some(t=>!Object.hasOwn(ids,t)))throw Error('REPORT_CLAIM');
   if(!claim.targets.length)return json({status:'duplicate',delivered:0});
   const states={};
   await Promise.all(claim.targets.map(async target=>{
    try{
+    if(target==='zalo'){states[target]=zaloText?await sendZalo(zaloText,{env}):'failed';return;}
     const r=await send('sendMessage',{chat_id:ids[target],text,parse_mode:'HTML',reply_markup:stockReportMarkup()});
     states[target]=r?.message_id?'sent':'unknown';
    }catch(e){

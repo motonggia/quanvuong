@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {googleRpc} from './google-data.js';
+import {notifyZaloInbound} from './zalo.js';
 const normalize=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').trim().replace(/\s+/g,' ');
 const qnum=s=>{if(!/^\d{1,7}(?:[.,]\d{1,3})?$/.test(String(s)))throw Error('INVALID_INBOUND');return Number(String(s).replace(',','.'))};
 const n=x=>Number(x).toLocaleString('vi-VN',{maximumFractionDigits:3});
@@ -53,7 +54,7 @@ const errors={
  STOCK_UNAVAILABLE:'Mặt hàng chưa được cấu hình hoặc đã ngừng sử dụng.',
  REQUEST_CONFLICT:'Phiếu không khớp với phiên hiện tại. Anh tạo lại phiếu.'
 };
-export async function processInbound({message,callback,chatId,manager,loadStock,send,rpc=googleRpc}){
+export async function processInbound({message,callback,chatId,manager,loadStock,send,rpc=googleRpc,mirror=notifyZaloInbound,env=process.env}){
  const data=callback?.data||'',text=String(message?.text||'').trim(),isImport=/^\/nhapkho(?:@QuanVuongKhoOrderBot)?(?:\s|$)/i.test(text)||normalize(text.split(/\r?\n/)[0])==='nhap kho';
  const prompt=message?.reply_to_message,matchPrompt=prompt?.from?.is_bot===true&&String(prompt.from.username||'').toLowerCase()==='quanvuongkhoorderbot'&&String(prompt.text||'').match(/^NHẬP KHO \[(QV0[1-9]|NL01|NL02)\]/);
  if(!isImport&&!matchPrompt&&!data.startsWith('nk:'))return null;
@@ -75,8 +76,10 @@ export async function processInbound({message,callback,chatId,manager,loadStock,
     const [,action,id]=data.split(':');
     if(action==='no'){const cancelled=await rpc({op:'inbound_cancel',id,...base});await sendText(cancelled.committed?'Phiếu đã được ghi nhập kho, không thể hủy bằng nút này.':'Đã hủy phiếu nhập. Không thay đổi tồn kho.');return 'sent';}
     const r=await rpc({op:'inbound_commit',id,...base});
-    if(r.duplicate){await sendText('Phiếu '+r.id+' đã được ghi trước đó. Không nhập trùng.');return 'sent';}
-    await sendText('✅ ĐÃ NHẬP KHO\nMã phiếu: '+r.id+'\n'+r.lines.map(l=>'• '+l.name+': +'+n(l.quantity)+' '+l.unit+' | Tồn '+n(l.after)+' '+l.unit).join('\n'));
+    const state=await mirror(id,{rpc,env});
+    const note=state==='sent'?'\nZalo: Đã gửi.':state==='not_configured'?'':state==='retry'?'\nZalo: Chờ gửi lại; bấm xác nhận đúng phiếu để thử lại, không nhập trùng.':state==='unknown'||state==='failed'?'\nZalo: Chưa xác nhận gửi.': '';
+    if(r.duplicate){await sendText('Phiếu '+r.id+' đã được ghi trước đó. Không nhập trùng.'+note);return 'sent';}
+    await sendText('✅ ĐÃ NHẬP KHO\nMã phiếu: '+r.id+'\n'+r.lines.map(l=>'• '+l.name+': +'+n(l.quantity)+' '+l.unit+' | Tồn '+n(l.after)+' '+l.unit).join('\n')+note);
     return 'sent';
    }
    return 'ignored';

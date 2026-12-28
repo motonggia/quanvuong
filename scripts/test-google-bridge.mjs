@@ -63,6 +63,26 @@ assert.equal(invoke({op:'stock_report_finish',slot:reportSlot,states:{group:'unk
 assert.equal(invoke({op:'stock_report_claim',slot:reportSlot}).result.targets.length,0);
 assert.deepEqual(Array.from(invoke({op:'stock_report_claim',slot:'20261228-14'}).result.targets),['manager','group']);
 assert.equal(writes,4); // No changes to stock, receipts or inventory ledger.
+assert.equal(invoke({op:'zalo_capabilities'}).result.version,1);
+const zaloSlot='20261228-22',zaloTargets=['manager','group','zalo'];
+assert.equal(invoke({op:'stock_report_claim',slot:zaloSlot,targets:['bad']}).error,'INVALID_REPORT_TARGETS');
+assert.deepEqual(Array.from(invoke({op:'stock_report_claim',slot:zaloSlot,targets:zaloTargets}).result.targets),zaloTargets);
+assert.equal(invoke({op:'stock_report_finish',slot:zaloSlot,states:{manager:'sent',group:'sent',zalo:'retry'}}).result.recorded,true);
+assert.deepEqual(Array.from(invoke({op:'stock_report_claim',slot:zaloSlot,targets:zaloTargets}).result.targets),['zalo']);
+assert.equal(invoke({op:'stock_report_finish',slot:zaloSlot,states:{zalo:'unknown'}}).ok,true);
+assert.equal(invoke({op:'stock_report_claim',slot:zaloSlot,targets:zaloTargets}).result.targets.length,0);
+assert.equal(invoke({op:'zalo_inbound_claim',id:'b'.repeat(32)}).error,'DRAFT_NOT_FOUND');
+assert.equal(invoke({op:'zalo_inbound_claim',id:base.id},'wrong').error,'UNAUTHORIZED');
+for(const r of values[2])if(r[0]?.startsWith('NK-'+base.id+':'))r[1]=new Date().toISOString();
+const zClaim=invoke({op:'zalo_inbound_claim',id:base.id}).result;
+assert.equal(zClaim.state,'claimed');assert.equal(zClaim.receipt.id,done.result.id);assert.equal(zClaim.receipt.lines[0].name,'Hành phi');
+assert.equal(invoke({op:'zalo_inbound_claim',id:base.id}).result.state,'unknown');
+assert.equal(invoke({op:'zalo_inbound_finish',id:base.id,state:'retry'}).ok,true);
+assert.equal(invoke({op:'zalo_inbound_claim',id:base.id}).result.state,'claimed');
+assert.equal(invoke({op:'zalo_inbound_finish',id:base.id,state:'sent'}).ok,true);
+assert.equal(invoke({op:'zalo_inbound_claim',id:base.id}).result.state,'sent');
+assert.equal(writes,4);
+console.log('PASS Zalo receipt and scheduled report claims: real committed ledger only, isolated target, retry and duplicate guards, no stock writes.');
 console.log('PASS Scheduled report reservation: per-slot and per-recipient duplicate suppression, retry only unsent recipient, ambiguous result not resent, no stock writes.');
 
 // Invoice creation shares the order atomic batch and the same request-id lock.

@@ -11,7 +11,7 @@ let loads=0,fail='';
 const rpc=async p=>{
  calls.push(p);const s=claims.get(p.slot)||{};
  if(p.op==='stock_report_claim'){
-  const targets=['manager','group'].filter(t=>!s[t]||s[t]==='retry');for(const t of targets)s[t]='claimed';claims.set(p.slot,s);return {targets};
+  const targets=(p.targets||['manager','group']).filter(t=>!s[t]||s[t]==='retry');for(const t of targets)s[t]='claimed';claims.set(p.slot,s);return {targets};
  }
  if(p.op==='stock_report_finish'){Object.assign(s,p.states);return {recorded:true};}
  throw Error('unexpected mutation');
@@ -40,3 +40,13 @@ const evening=req('qv-stock-22','2026-12-28T15:00:00Z');
 assert.equal((await(await call(evening,'2026-12-28T15:10:00Z')).json()).status,'partial_or_failed');
 assert.equal((await(await call(evening,'2026-12-28T15:11:00Z')).json()).status,'duplicate');
 console.log('PASS Scheduled Telegram stock: Vietnam schedule/time, both recipients, report button, authenticated slot only, duplicate and per-recipient retry guards; no inventory mutations.');
+
+const zEnv={...env,QV_ZALO_ENABLED:'true',ZALO_BOT_TOKEN:'1234:fake-zalo-token',ZALO_REPORT_CHAT_ID:'zgr-test-report'};
+let zCalls=0;
+const zReq=req('qv-stock-06','2026-12-28T23:00:00Z');
+const runZ=()=>handleStockReportSchedule(zReq.clone(),{...opts,env:zEnv,now:new Date('2026-12-28T23:10:00Z'),sendZalo:async(text,{env})=>{
+ assert.equal(env.ZALO_REPORT_CHAT_ID,'zgr-test-report');assert.match(text,/Khung 06:00/);assert(!text.includes('<b>'));zCalls++;return zCalls===1?'retry':'sent';
+}});
+fail='';
+assert.equal((await runZ()).status,503);assert.equal((await(await runZ()).json()).delivered,1);assert.equal((await(await runZ()).json()).status,'duplicate');assert.equal(zCalls,2);
+console.log('PASS Zalo scheduled stock: plain-text report, 3 recipients, retry only Zalo, no duplicate Telegram messages.');
