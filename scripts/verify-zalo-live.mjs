@@ -25,6 +25,23 @@ async function setup(){
  const active=hook.ok&&typeof hook.result?.url==='string'&&hook.result.url.length>0;
  console.log('ZALO_SETUP_WEBHOOK '+(hook.ok?(active?'configured':'not_configured'):'unknown HTTP='+hook.http+' CODE='+hook.code));
  const capability=await googleRpc({op:'zalo_capabilities'});assert.equal(capability.version,1);console.log('PASS live Zalo delivery ledger (read only)');
+ const ownUrl='https://quanvuong.online/api/zalo-pair';
+ if(env.QV_ZALO_PAIR_WEBHOOK==='cleanup'){
+  if(active&&hook.result.url===ownUrl){const removed=await call('deleteWebhook');console.log('ZALO_PAIR_WEBHOOK_CLEANUP '+(removed.ok?'OK':'FAILED'));assert(removed.ok,'ZALO_PAIR_CLEANUP_FAILED')}
+  else if(active)throw Error('ZALO_OTHER_WEBHOOK_CONFIGURED');
+  else if(hook.ok||hook.code===404)console.log('ZALO_PAIR_WEBHOOK_ALREADY_ABSENT');
+  else throw Error('ZALO_WEBHOOK_STATUS_UNKNOWN');
+  return;
+ }
+ if(env.QV_ZALO_PAIR_WEBHOOK==='true'){
+  assert(/^[a-f0-9]{64}$/.test(env.QV_ZALO_PAIR_SECRET||'')&&Number(env.QV_ZALO_PAIR_UNTIL)>Date.now(),'ZALO_PAIR_CONFIG_INVALID');
+  if(active&&hook.result.url!==ownUrl)throw Error('ZALO_OTHER_WEBHOOK_CONFIGURED');
+  if(!active&&!hook.ok&&hook.code!==404)throw Error('ZALO_WEBHOOK_STATUS_UNKNOWN');
+  const r=await call('setWebhook',{url:ownUrl,secret_token:env.QV_ZALO_PAIR_SECRET});
+  console.log('ZALO_PAIR_WEBHOOK_CONFIG '+(r.ok?'OK':'FAILED')+' CODE='+r.code);
+  assert(r.ok&&r.result?.url===ownUrl,'ZALO_PAIR_REGISTER_FAILED');
+  return;
+ }
  const challenge=env.QV_ZALO_GROUP_CHALLENGE;
  if(!challenge)return;
  // Discovery only for a newly authorized bot with an explicit challenge. Never remove or change a webhook; getUpdates rejects existing webhook configurations.

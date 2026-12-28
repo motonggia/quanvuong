@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {handleZaloPair} from '../api/zalo-pair.js';
+const secret='a'.repeat(64),challenge='QV-CONNECT-ABCDEF123456',env={QV_ZALO_PAIR_WEBHOOK:'true',QV_ZALO_PAIR_UNTIL:String(Date.now()+10000),QV_ZALO_PAIR_SECRET:secret,QV_ZALO_GROUP_CHALLENGE:challenge};
+const p={event_name:'message.text.received',message:{chat:{chat_type:'GROUP',id:'zgr-test-report'},from:{is_bot:false},text:'@Bot '+challenge}};
+let logs=[];const test=(data=p,key=secret,other={})=>handleZaloPair(new Request('https://example.invalid/api/zalo-pair',{method:'POST',headers:{'x-bot-api-secret-token':key},body:JSON.stringify(data)}),{env,log:s=>logs.push(s),...other});
+assert.equal((await test(p,'wrong')).status,401);
+assert.equal((await test(p,secret,{now:Number(env.QV_ZALO_PAIR_UNTIL)+1})).status,404);
+assert.equal((await test({...p,message:{...p.message,text:'unrelated'}})).status,200);
+assert.equal((await test({...p,message:{...p.message,chat:{...p.message.chat,chat_type:'PRIVATE'}}})).status,200);
+assert.equal(logs.length,0);
+assert.equal((await test()).status,200);assert.deepEqual(logs,['QV_ZALO_PAIR_GROUP zgr-test-report']);
+console.log('PASS Zalo pairing webhook: auth, expiry, group-only, exact code, no other message data logged.');
