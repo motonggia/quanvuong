@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import {handleTelegram} from '../api/telegram.js';
+const env={TELEGRAM_BOT_TOKEN:'999:fake',TELEGRAM_WEBHOOK_SECRET:'a'.repeat(40),TELEGRAM_MANAGER_CHAT_ID:'123',TELEGRAM_GROUP_CHAT_ID:'-123'};
+const chat={id:123,type:'private'},from={id:123,is_bot:false},bot={id:999,is_bot:true};
+let master={version:1,data:{units:[{name:'Hộp',decimals:0}],items:[]}},writes=[],last;
+const stock=['QV20','Xôi gà','Hộp','',5,'time'];
+async function rpc(p){
+ if(p.op==='master')return structuredClone(master);
+ if(p.op==='snapshot')return [[[]],[[]],[[]],[[],stock],[[]]];
+ assert.equal(p.version,master.version);
+ writes.push(p);
+ if(p.op==='save_master')master={version:master.version+1,data:p.data};
+ else assert.equal(p.op,'stock_count');
+ return {};
+}
+const send=async(method,p)=>{
+ if(method==='sendMessage'){
+  last={...p,chat,from:bot,message_id:1};
+  for(const b of p.reply_markup.inline_keyboard?.flat()||[])assert(Buffer.byteLength(b.callback_data)<=64);
+ }
+ return {message_id:1};
+};
+async function update(body){
+ last=null;
+ const r=await handleTelegram(new Request('https://example.org',{method:'POST',headers:{'x-telegram-bot-api-secret-token':env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify(body)}),{env,send,rpc});
+ assert.equal(r.status,200);
+ return last;
+}
+const msg=(text,reply_to_message)=>update({message:{text,chat,from,reply_to_message}});
+const tap=(message,index=0)=>update({callback_query:{from,message,id:'a',data:message.reply_markup.inline_keyboard.flat()[index].callback_data}});
+assert.equal(await update({message:{text:'/menu',chat,from:{...from,id:4}}}),null);
+assert.equal(await update({message:{text:'/menu',chat:{type:'group',id:-123},from}}),null);
+const menu=await msg('/menu');
+const add=await tap(menu,1);
+const quick=await msg('Xôi gà | 15k',await tap(await tap(add,1)));
+assert.match(quick.text,/QV01 · Xôi gà · 15.000đ/);
+const preview=await msg('QV20 | Xôi gà | hộp | 10k | Xôi',await tap(add,2));
+assert.match(preview.text,/10\.000đ/);
+assert.equal(writes.length,0);
+await tap({...preview,text:preview.text.replace('10k','12k')});
+assert.equal(writes.length,0);
+await tap(preview);await tap(preview);
+assert.equal(writes.length,1);
+assert.equal(master.data.items[0].price,10000);
+for(const [cmd,input] of [['suamon','Xôi đùi gà'],['doigia','12000'],['kiemke','8']]){
+ const p=await msg(input,await tap(await msg('/'+cmd)));
+ assert.match((await tap(p)).text,/Đã lưu/);
+}
+assert.equal(writes.at(-1).after,8);
+assert.equal(master.data.items[0].price,12000);
+assert.match((await msg('/banggia')).text,/đùi gà/);
+await tap(await tap(await msg('/anmon')),1);
+assert.equal(master.data.items[0].active,true);
+await tap(await tap(await msg('/anmon')));
+assert.equal(master.data.items[0].active,false);
+assert.match((await msg('/doanhthu')).text,/0 đơn/);
+assert.match((await msg('/donhang')).text,/Chưa có đơn/);
+console.log('PASS Telegram owner panel, private authorization, previews, stale/tampered approvals, catalog, count and reports');

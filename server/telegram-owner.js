@@ -1,0 +1,153 @@
+import {createHmac,createHash} from 'node:crypto';
+import {googleRpc,dataView} from './google-data.js';
+import {formatStockReport} from './telegram-stock.js';
+
+const labels={menu:'🏠 Quản lý quán',banggia:'📋 Bảng giá',themon:'➕ Thêm món',suamon:'✏️ Sửa món',doigia:'💰 Đổi giá',anmon:'👁 Ẩn / mở bán',tonkho:'📦 Tồn kho',nhapkho:'📥 Nhập kho',kiemke:'🧮 Kiểm kê',donhang:'🧾 Đơn hàng',doanhthu:'📊 Doanh thu',help:'❓ Hướng dẫn'};
+export const ownerCommands=Object.entries(labels).map(([command,description])=>({command,description}));
+const btn=(action,text=labels[action])=>({text,callback_data:action==='nhapkho'?'nk:menu':'q:'+action});
+const home=[btn('menu')];
+const main=[['banggia','themon'],['suamon','doigia'],['anmon','kiemke'],['tonkho','nhapkho'],['donhang','doanhthu'],['help']].map(row=>row.map(k=>btn(k)));
+const money=n=>n.toLocaleString('vi-VN')+'đ';
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
+const groups={chao:'Cháo',xoi:'Xôi','':'Không công bố'};
+const show=i=>i.sku+' · '+i.name+' · '+money(i.price)+'/'+i.unit+' · '+groups[i.menu||'']+(i.active?'':' · Đã ẩn');
+const error=t=>{throw Object.assign(Error(),{hint:t})};
+const stale='Dữ liệu đã thay đổi hoặc phiếu hết hạn. Hãy mở lại từ menu.';
+function page(list,index,action){
+ const n=Math.max(0,Number(index)||0),nav=[];
+ if(n)nav.push(btn(action+':'+(n-1),'‹ Trước'));
+ if((n+1)*8<list.length)nav.push(btn(action+':'+(n+1),'Sau ›'));
+ return {rows:list.slice(n*8,n*8+8),buttons:nav.length?[nav]:[]};
+}
+function reports(raw,action,index){
+ const orders=dataView(raw).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ if(action==='donhang'){
+  const {rows,buttons}=page(orders,index,action);
+  return ['🧾 ĐƠN HÀNG · Mới nhất trước\n'+(rows.map(o=>o.orderCode+' · '+o.day+' · '+o.customer+'\n'+money(o.amount)+' · '+(o.status==='CONFIRMED'?'Đã xác nhận':o.status)).join('\n\n')||'Chưa có đơn.'),buttons];
+ }
+ const now=Date.now()+7*3600000,day=t=>new Date(t).toISOString().slice(0,10);
+ const totals=prefix=>{
+  const paid=orders.filter(o=>o.status==='CONFIRMED'&&o.day.startsWith(prefix));
+  return money(paid.reduce((sum,o)=>sum+o.amount,0))+' · '+paid.length+' đơn';
+ };
+ return ['📊 DOANH THU · '+day(now)+'\nHôm nay   '+totals(day(now))+'\nHôm qua   '+totals(day(now-86400000))+'\nTháng này   '+totals(day(now).slice(0,7))+'\n\nTổng giá trị đơn đã xác nhận theo giờ Việt Nam, chưa đối soát thanh toán.',[]];
+}
+function price(s){
+ if(!/^\d{1,9}k?$/i.test(s))error('Nhập giá dạng 15000 hoặc 15k.');
+ const n=parseInt(s,10)*(/k$/i.test(s)?1000:1);
+ if(n<1||n>1e8)error('Giá phải từ 1 đến 100 triệu đồng.');
+ return n;
+}
+function dish(data,action,sku,input){
+ let item=data.items.find(i=>i.sku===sku&&i.kind==='product');
+ const before=item?show(item):'Món mới';
+ if(action==='themon'){
+  const parts=input.split('|').map(s=>s.trim());
+  if(parts.length!==5)error('Nhập mã | tên | đơn vị | giá | Cháo hoặc Xôi.');
+  const [code,name,u,p,g]=parts,unit=data.units.find(x=>norm(x.name)===norm(u))?.name;
+  if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(code)||data.items.some(i=>i.sku.toUpperCase()===code.toUpperCase()))error('Mã đã dùng hoặc sai định dạng. Ví dụ QV20.');
+  if(!unit)error('Chọn đơn vị có sẵn trong danh sách.');
+  if(!['chao','xoi'].includes(norm(g)))error('Chọn Cháo hoặc Xôi.');
+  item={sku:code,name,shortName:name,unit,price:price(p),menu:norm(g),kind:'product',active:true};
+  data.items.push(item);
+ }else{
+  if(!item)error(stale);
+  if(action==='anmon')item.active=!item.active;
+  else if(action==='doigia')item.price=price(input);
+  else if(action==='suamon'){
+   const [name,g,...extra]=input.split('|').map(x=>x.trim());
+   if(extra.length||(g&&!['chao','xoi'].includes(norm(g))))error('Nhập tên mới hoặc tên mới | Cháo hoặc Xôi.');
+   item.name=item.shortName=name;
+   if(g)item.menu=norm(g);
+  }else error(stale);
+ }
+ if(!item.name||item.name.length>64||/[<>\r\n]/.test(item.name)||/^[=+@-]/.test(item.name))error('Tên món không hợp lệ. Dùng tối đa 64 ký tự.');
+ return before+'\n→ '+show(item);
+}
+
+// Only called after the webhook has verified the sender and private chat.
+export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googleRpc}){
+ const command=m?.text?.match(/^\/(\w+)(?:@\w+)?\s*$/)?.[1]?.toLowerCase();
+ const reply=m?.reply_to_message;
+ const prompt=reply?.from?.is_bot&&String(reply.from.id)===env.TELEGRAM_BOT_TOKEN?.split(':')[0]&&reply.text?.match(/^QV · (\w+) · ([\w-]+)\n/);
+ const event=callback?.data||'';
+ if(!event.startsWith('q:')&&!prompt&&command!=='start'&&!Object.hasOwn(labels,command))return false;
+ if(command==='tonkho'||command==='nhapkho')return false;
+ const say=(text,rows=[],extra={})=>send('sendMessage',{chat_id:chatId,text,reply_markup:{inline_keyboard:[...rows,home]},...extra});
+ const ask=(action,sku,body)=>say('QV · '+action+' · '+sku+'\n'+body,[],{reply_markup:{force_reply:true,input_field_placeholder:'Trả lời tin nhắn này'}});
+ const [action,arg,part]=event.startsWith('q:')?event.slice(2).split(':'):[command||prompt[1]];
+ if(callback)await send('answerCallbackQuery',{callback_query_id:callback.id}).catch(()=>{});
+ const clear=()=>send('editMessageReplyMarkup',{chat_id:chatId,message_id:callback.message.message_id,reply_markup:{inline_keyboard:[]}});
+ try{
+  if(['start','menu','help'].includes(action))return await say('🟩 QUÁN VUÔNG · Chủ quán\n'+(action==='help'?'Chọn tác vụ, trả lời trực tiếp câu hỏi của bot rồi kiểm tra trước khi xác nhận.\nNhập kho cộng thêm hàng. Kiểm kê đặt lại số tồn thực tế.\n/menu mở lại các nút.':'Chọn việc cần làm.'),[],{reply_markup:{inline_keyboard:main}});
+  if(action==='cancel'){await clear();return await say('Đã hủy phiếu.')}
+  if(action==='tonkho')return await say(formatStockReport(await loadStock()),[[btn('nhapkho'),btn('kiemke')]],{parse_mode:'HTML'});
+  if(['donhang','doanhthu'].includes(action))return await say(...reports(await rpc({op:'snapshot'}),action,arg));
+  const {version,data}=await rpc({op:'master'});
+  const items=data.items.filter(i=>i.kind==='product');
+  if(action==='themon'&&(command||callback)){
+   if(!arg)return await say('➕ THÊM MÓN · Chọn thực đơn',[[btn('themon:chao','🥣 Cháo'),btn('themon:xoi','🍚 Xôi')],[btn('themon:full','Nhập đủ thông tin một dòng')]]);
+   if(['chao','xoi'].includes(arg)){
+    const {rows,buttons}=page(data.units,part,'themon:'+arg);
+    return await say(groups[arg]+' · Chọn đơn vị bán',[...rows.map(u=>[btn('unit:'+arg+':'+data.units.indexOf(u),u.name)]),...buttons]);
+   }
+   return await ask(action,'NEW','Mã | Tên | Đơn vị | Giá | Cháo hoặc Xôi\nĐơn vị có sẵn · '+data.units.map(u=>u.name).join(', ')+'\nVí dụ\nQV20 | Xôi gà | '+(data.units[0]?.name||'Hộp')+' | 15k | Xôi');
+  }
+  if(action==='unit'&&['chao','xoi'].includes(arg)&&data.units[part]){
+   return await ask('quick',arg+'_'+part+'_'+version,groups[arg]+' · '+data.units[part].name+'\nTrả lời theo mẫu Tên món | Giá bán\nVí dụ '+groups[arg]+' gà | 15k\nMã hàng sẽ được tạo tự động.');
+  }
+  if(action==='banggia'||(!prompt&&['suamon','doigia','anmon','kiemke'].includes(action)&&arg!=='pick')){
+   const list=action==='kiemke'?data.items.filter(i=>i.active):items;
+   const {rows,buttons}=page(list,arg,action);
+   if(action==='banggia')return await say('📋 BẢNG GIÁ\n'+(rows.map(show).join('\n\n')||'Chưa có món.'),[...buttons,[btn('themon'),btn('doigia')],[btn('suamon'),btn('anmon')]]);
+   return await say(labels[action]+(rows.length?' · Chọn mặt hàng':' · Chưa có mặt hàng'),[...rows.map(i=>[btn(action+':pick:'+i.sku,i.sku+' · '+i.name+(i.active?'':' (đã ẩn)'))]),...buttons]);
+  }
+  let op=action,sku=prompt&&!command?prompt[2]:part,input=prompt&&!command?String(m.text||'').trim():'-',stamp=Date.now();
+  const commit=action==='ok';
+  if(commit){
+   const lines=callback.message.text.split('\n');
+   [op,sku]=lines.at(-2).split(' · ');
+   input=lines.at(-1);
+   stamp=Number(arg);
+   if(!Number.isSafeInteger(stamp)||Math.abs(Date.now()-stamp)>600000)error(stale);
+  }
+  if(op==='quick'&&!commit){
+   const [group,index,revision]=sku.split('_');
+   if(String(version)!==revision||!data.units[index])error(stale);
+   const fields=input.split('|').map(x=>x.trim());
+   if(fields.length!==2)error('Nhập tên món | giá bán. Ví dụ Xôi gà | 15k.');
+   const codes=new Set(data.items.map(i=>i.sku.toUpperCase()));
+   let n=1;
+   while(codes.has('QV'+String(n).padStart(2,'0')))n++;
+   input=['QV'+String(n).padStart(2,'0'),fields[0],data.units[index].name,fields[1],groups[group]].join(' | ');
+   op='themon';sku='NEW';
+  }
+  if(!input||input.length>180||/[\r\n]/.test(input))error('Trả lời trên một dòng theo mẫu.');
+  const i=data.items.find(x=>x.sku===sku);
+  if(!commit&&arg==='pick'&&i&&['doigia','suamon','kiemke'].includes(op)){
+   const tip=op==='doigia'?'Giá mới, ví dụ 15000 hoặc 15k':op==='suamon'?'Tên mới, hoặc tên mới | Xôi hoặc Cháo':'Nhập số tồn thực tế, kể cả 0. Đơn vị '+i.unit;
+   return await ask(op,sku,(op==='kiemke'?i.name:show(i))+'\n'+tip);
+  }
+  let summary,request;
+  if(op==='kiemke'){
+   const rows=await rpc({op:'snapshot'}),row=rows.slice(3).flatMap(t=>t.slice(1)).find(r=>r[0]===sku);
+   const after=Number(input.replace(',','.')),decimals=data.units.find(u=>u.name===i?.unit)?.decimals;
+   if(!row||!i?.active||!/^\d{1,7}([.,]\d{1,3})?$/.test(input)||after>1e6||+after.toFixed(decimals)!==after)error('Số tồn không hợp lệ. Kiểm tra đơn vị và số lẻ.');
+   summary=i.name+' · '+(row[4]===''?'Chưa chốt':row[4])+' → '+after+' '+i.unit;
+   request={op:'stock_count',sku,after,before:row[4],updated:String(row[5]),version,actor:chatId,id:createHash('sha256').update([chatId,stamp,sku,input].join(':')).digest('hex').slice(0,32)};
+  }else{
+   summary=dish(data,op,sku,input);
+   request={op:'save_master',version,data,actor:'Telegram '+chatId,reason:'Telegram /'+op+' '+sku};
+  }
+  // Rebuild the proposed change from fresh data. Bind the approval to the exact preview and revision.
+  const preview=labels[op]+'\n'+summary+'\n\nXác nhận trong 10 phút\n'+op+' · '+sku+'\n'+input;
+  const tag=createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(JSON.stringify([chatId,stamp,version,preview,request.updated])).digest('base64url').slice(0,24);
+  if(!commit)return await say(preview,[[btn('ok:'+stamp+':'+tag,'✅ Xác nhận'),btn('cancel','Hủy')]]);
+  if(part!==tag||callback.message.text!==preview)error(stale);
+  await clear();
+  const result=await rpc(request);
+  return await say((result.duplicate?'Đã ghi trước đó.':'✅ Đã lưu')+'\n'+summary);
+ }catch(e){
+  return await say(e.hint||(['VERSION_CONFLICT','STOCK_CHANGED'].includes(e.message)?stale:'Không xác minh được kết quả. Kiểm tra bảng giá hoặc tồn kho trước khi thử lại.'));
+ }
+}

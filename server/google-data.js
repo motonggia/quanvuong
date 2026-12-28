@@ -20,7 +20,7 @@ const assertRows=rows=>{if(!Array.isArray(rows)||rows.length!==5||rows.some(r=>!
 const dataRows=rows=>rows.slice(1).filter(r=>r[0]!=='');
 const num=v=>{if(typeof v!=='number'||!Number.isFinite(v))throw Error('INVALID_NUMBER');return v};
 const date=v=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}/.test(v))throw Error('INVALID_DATE');return v.slice(0,10)};
-function dataView(raw){
+export function dataView(raw){
  const rows=assertRows(raw),orders=dataRows(rows[0]),details=dataRows(rows[1]),ids=new Map(),lines=new Map();
  for(const o of orders){if(ids.has(o[0])||!String(o[3]).startsWith('KH-'))throw Error('ORDER_CONFLICT');ids.set(o[0],o);}
  for(const l of details){if(!ids.has(l[0]))throw Error('ORPHAN_LINE');if(!lines.has(l[0]))lines.set(l[0],[]);const ls=lines.get(l[0]);if(ls.some(x=>x.sku===l[1]))throw Error('DUPLICATE_ROW');

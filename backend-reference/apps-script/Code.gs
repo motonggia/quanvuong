@@ -31,6 +31,7 @@ if(p.op==='invoice_list')return invoiceList(p);
 if(p.op==='invoice_get')return invoiceGet(p);
 if(p.op==='invoice_claim')return invoiceClaim(p);
 if(p.op==='invoice_finish')return invoiceFinish(p);
+if(p.op==='stock_count')return stockCount(p);
 if(p.op==='master')return master();
 if(p.op==='save_master')return saveMaster(p);
 if(p.op==='catalog')return catalog(master().data);
@@ -386,4 +387,16 @@ function saveMaster(p){
   audit(p.actor,'portal','master',String(version),old.data,d,p.reason,Utilities.getUuid()));
  Sheets.Spreadsheets.batchUpdate({requests},s.id);
  return {version};
+}
+function stockCount(p){
+ const s=snapshot(),{version,data}=master(),item=activeItems(data).find(i=>i.sku===p.sku);
+ if(!item||!quantityOK(p.after,item.decimals,true)||!p.actor||!/^[a-f0-9]{32}$/.test(p.id))throw Error('INVALID_COUNT');
+ const a=findStock(s,p.sku),before=a.v[4],at=localString(new Date()),id='KK_'+p.id;
+ if(s.rows[2].some(r=>r[0]===id))return {duplicate:true};
+ if(p.version!==version||before!==p.before||String(a.v[5])!==p.updated)throw Error('STOCK_CHANGED');
+ const delta=before===''?0:roundStock(p.after-before);
+ const event=[id,at,id,p.sku,'KIỂM KÊ',delta,p.after,'Telegram quản lý'];
+ const requests=[updateBalance(s,a,p.after,at),appendTo(s.ids[2],[event]),audit(p.actor,'telegram','count',p.sku,{before},{after:p.after},'Kiểm kê',id)];
+ Sheets.Spreadsheets.batchUpdate({requests},s.id);
+ return {after:p.after};
 }

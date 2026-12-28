@@ -1,3 +1,4 @@
+import {ownerCommands} from '../server/telegram-owner.js';
 import {inspectTelegram,telegramCall as call} from '../server/telegram.js';
 // Retry connection failures on read-only checks only. Never replay a send or mutation.
 async function telegramCall(method,payload){
@@ -74,6 +75,15 @@ else{
      if(commands!==true)throw Error('TELEGRAM_COMMAND_MENU_FAILED');
      console.log('QV_TELEGRAM_INBOUND_ACTIVE');
     }
+   }
+   if(process.env.VERCEL_ENV==='production'&&webhookSecret){
+    const hook=await telegramCall('getWebhookInfo');
+    if(hook.url!==webhookUrl||hook.allowed_updates?.length&&!hook.allowed_updates.includes('callback_query'))throw Error('TELEGRAM_CALLBACK_DISABLED');
+    const scope={type:'chat',chat_id:manager};
+    const matches=list=>list.length===ownerCommands.length&&ownerCommands.every((v,i)=>v.command===list[i].command&&v.description===list[i].description);
+    if(!matches(await telegramCall('getMyCommands',{scope})))await telegramCall('setMyCommands',{scope,commands:ownerCommands});
+    if(!matches(await telegramCall('getMyCommands',{scope})))throw Error('TELEGRAM_COMMAND_MENU_FAILED');
+    console.log('QV_OWNER_MENU_VERIFIED');
    }
    const testCommit=process.env.TELEGRAM_TEST_COMMIT;
    if(testCommit&&/^[a-f0-9]{40}$/.test(testCommit)&&testCommit===process.env.VERCEL_GIT_COMMIT_SHA&&process.env.VERCEL_ENV==='production'){

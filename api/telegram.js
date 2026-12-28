@@ -1,3 +1,4 @@
+import {ownerPanel} from '../server/telegram-owner.js';
 import {timingSafeEqual} from 'node:crypto';
 import {telegramCall} from '../server/telegram.js';
 import {processInbound} from '../server/telegram-inbound.js';
@@ -37,6 +38,7 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
    if(addressed[1].toLowerCase()!==username.toLowerCase())return reply('ignored');
   }catch{return reply('delivery_pending',503)}
  }
+ if(chat.type==='private')try{if(await ownerPanel({m,callback,chatId,env,send,loadStock,rpc}))return reply('sent')}catch{return reply('delivery_pending',503)}
  try{const inbound=await processInbound({message:m,callback,chatId,manager,loadStock,send,rpc,env});if(inbound)return reply(inbound);}catch{console.warn('QV_TELEGRAM_INBOUND_FAILED');return reply('delivery_pending',503);}
  const command=typeof m?.text==='string'?m.text.match(/^\/(start|help|tonkho)(?:@([A-Za-z0-9_]+))?(?:\s|$)/i):null;
  if(!command)return reply('ignored');
