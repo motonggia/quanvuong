@@ -2,7 +2,6 @@ import {invoiceNumber} from './invoice-number.js';
 import {createHmac,createHash} from 'node:crypto';
 import {createMonthlyWorkbook} from './monthly-xlsx.js';
 import {availableMonths,monthBounds,monthPolicy} from './monthly-archive.js';
-export function googleEnabled(env){return env?.dataBackend==='google'||process.env.QV_DATA_BACKEND==='google'}
 export function orderEnabled(){return process.env.QV_ORDERS_ENABLED!=='false'}
 export async function googleRpc(payload,{url=process.env.QV_BRIDGE_URL,key=process.env.QV_BRIDGE_SECRET,request=fetch,now=Date.now()}={}){
  if(!url||!key)throw Error('BRIDGE_NOT_CONFIGURED');

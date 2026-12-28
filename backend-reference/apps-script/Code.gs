@@ -182,7 +182,7 @@ function inboundCommit(p){
 // These metadata-only writes use the signed RPC's existing script lock, not inventory rows.
 const REPORT_TARGETS=['manager','group','zalo'];
 function reportKey(p){
- if(!/^20\d{6}-([01]\d|2[0-3])([0-5]0)?$/.test(p.slot||''))throw Error('INVALID_REPORT_SLOT');
+ if(!/^20\d{6}-([01]\d|2[0-3])([03]0)?$/.test(p.slot||''))throw Error('INVALID_REPORT_SLOT');
  return 'QV_REPORT_'+p.slot;
 }
 function claimStockReport(p){
@@ -336,7 +336,7 @@ function validMaster(d){
  const code=s=>typeof s==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(s);
  check(d&&JSON.stringify(d).length<45000&&!/secret|password|token|private_key/i.test(JSON.stringify(d)));
  check(Number.isInteger(d.minutes)&&d.minutes>0&&d.minutes<=1440);
- check(unique(d.slots)&&d.slots.every(x=>/^([01]\d|2[0-3]):[0-5]0$/.test(x)));
+ check(unique(d.slots)&&d.slots.every(x=>/^([01]\d|2[0-3]):[03]0$/.test(x)));
  check(unique(d.targets)&&d.targets.every(x=>REPORT_TARGETS.includes(x)));
  for(const k of ['branches','suppliers','employees','categories','promotions']){
   check(Array.isArray(d[k])&&unique(d[k].map(x=>x.id)));

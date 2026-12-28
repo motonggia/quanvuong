@@ -33,7 +33,7 @@
   ],
   "schedules": {
     "qv-stock": {
-      "schedule": "*/10 * * * *",
+      "schedule": "*/30 * * * *",
       "timezone": "Asia/Ho_Chi_Minh",
       "path": "/api/stock-report",
       "requestMethod": "GET"

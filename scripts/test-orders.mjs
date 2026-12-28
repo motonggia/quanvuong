@@ -9,17 +9,15 @@ assert.throws(()=>validateOrder({...body,lines:[...body.lines,...body.lines]}));
 let role='customer',placeCalls=0,seenQuery='';
 const DB={prepare(sql){return {bind(...args){return {first:async()=>{
  if(sql.includes('FROM sessions'))return {role,username:'0900000001'};
- if(sql.includes('qv_place_order')){placeCalls++;assert.equal(args[0],'0900000001');assert.deepEqual(JSON.parse(args[2]),[{sku:'QV01',quantity:2}]);return {result:{id,total:52000,duplicate:false}};}
- if(sql.includes('qv_order_config'))return {enabled:true};
  return null;
  },run:async()=>{seenQuery=sql;return {rows:[]}}}}}}};
-const env={DB,syncOrders:async()=>({status:'pending'})};
+const env={DB,googleRpc:async p=>{if(p.op==='place'){placeCalls++;assert.deepEqual(p.lines,body.lines);return {id,total:52000,duplicate:false}}return [[[]],[[]],[[]],[[]],[[]]]}};
 const get=(action,cookie=true)=>handleOrders(new Request(domain+'/api/orders?action='+action,{headers:cookie?{cookie:'qv_session='+'a'.repeat(64)}:{}}),()=>env);
 const post=(action,payload,origin=domain)=>handleOrders(new Request(domain+'/api/orders?action='+action,{method:'POST',headers:{origin,cookie:'qv_session='+'a'.repeat(64),'content-type':'application/json'},body:JSON.stringify(payload)}),()=>env);
 assert.equal((await get('catalog',false)).status,401);assert.equal((await get('stock')).status,403);assert.equal((await post('sync',{})).status,403);assert.equal((await post('place',body,'https://foreign.invalid')).status,403);
 let r=await post('place',{...body,lines:[{sku:'QV01',quantity:.5}]});assert.equal(r.status,400);assert.equal(placeCalls,0);
-r=await post('place',body);assert.equal(r.status,201);const j=await r.json();assert.equal(j.order.total,52000);assert.equal(j.sheetSync,'pending');assert.equal(placeCalls,1);
-await get('history');assert.match(seenQuery,/WHERE o.customer=\?/);role='admin';assert.equal((await post('place',body)).status,403);assert.equal((await get('stock')).status,200);await get('history');assert.doesNotMatch(seenQuery,/WHERE o.customer=\?/);
+r=await post('place',body);assert.equal(r.status,201);const j=await r.json();assert.equal(j.order.total,52000);assert.equal(j.sheetSync,'ok');assert.equal(placeCalls,1);
+await get('history');assert.equal(seenQuery,'');role='admin';assert.equal((await post('place',body)).status,403);assert.equal((await get('stock')).status,200);await get('history');assert.doesNotMatch(seenQuery,/WHERE o.customer=\?/);
 const tabs={
 DON_HANG:[['Mã đơn hàng','Thời gian đặt','Ngày đặt','Mã khách hàng','Tổng tiền (VND)','Trạng thái','Ghi chú','Mã yêu cầu chống trùng']],
 CHI_TIET_DON_HANG:[['Mã đơn hàng','Mã sản phẩm','Tên sản phẩm','Đơn vị','Số lượng','Đơn giá (VND)','Thành tiền (VND)']],
@@ -48,7 +46,6 @@ assert.equal((await syncOrders(syncDB,{request})).synced,1);assert.equal(tabs.DO
 pending=true;assert.equal((await syncOrders(syncDB,{request})).synced,1);assert.equal(writes,1);assert.equal(tabs.DON_HANG.length,2);
 console.log('PASS: order validation, server price response, customer/admin scope, same-origin, pending mirror, negative/unknown/raw stock, idempotent Sheets retry.');
 
-env.dataBackend='google';
 let op;
 env.googleRpc=async p=>{
  op=p;

@@ -30,17 +30,10 @@ const res=await notifyInvoiceSafely(id,{rpc,env:config,render,request});assert.e
 assert.equal((await notifyInvoiceSafely(id,{rpc,env:config,render,request})).status,'already_claimed');assert.equal(sendCount,3);assert(Object.values(states).every(v=>v==='sent'));
 console.log('PASS invoice permissions, profile, full image upload to 3 configured targets, duplicate suppression');
 
-const raw=[[[],[id,'2026-12-27','2026-12-27','KH-'+user,52000,'Đã xác nhận','Tại cửa hàng']],[[],[id,'QV01','Xôi','kg',2,26000,52000]],[[]],[[]],[[]]];
-const legacyEnv={...env,googleRpc:async p=>{
- if(p.op==='invoice_get')return null;
- if(p.op==='snapshot')return raw;
- if(p.op==='invoice_list')return [];
- throw Error('WRITE_NOT_ALLOWED');
-}};
 let manual=0;
 const check=async(method='GET',format='png')=>handleInvoice(new Request(domain+'/api/invoice?id='+id+'&action=resend&format='+format,{method,headers:{origin:domain,cookie:'qv_session='+'a'.repeat(64),'x-qv-resend':'1'}}),{
- loadEnv:()=>legacyEnv,enabled:()=>true,render:async v=>{assert.equal(v.code,'QV20261227-001');assert.equal(v.total,52000);assert.equal(v.delivery.time,'—');return render()},
- resend:async v=>{manual++;assert.equal(v.code,'QV20261227-001');return {status:'sent'}}
+ loadEnv:()=>env,enabled:()=>true,render:async v=>{assert.equal(v.code,'QV20261228-001');assert.equal(v.total,52000);return render()},
+ resend:async v=>{manual++;assert.equal(v.code,'QV20261228-001');return {status:'sent'}}
 });
 role='customer';owner='0900000002';assert.equal((await check()).status,404);
 owner=user;assert.equal((await check()).status,200);assert.equal((await check('GET','pdf')).status,200);
@@ -49,4 +42,4 @@ role='admin';assert.equal((await check('POST')).status,200);assert.equal(manual,
 const {resendInvoice}=await import('../server/invoice-service.js');
 assert.equal((await resendInvoice(invoice,{env:config,render,request})).status,'sent');
 assert.equal(sendCount,6);
-console.log('PASS legacy order view, owner isolation, admin-only explicit resend, no order or stock writes');
+console.log('PASS stored invoice view, owner isolation, admin-only explicit resend, no order or stock writes');

@@ -17,7 +17,7 @@ function slotOf(request,now){
  if(delta<0||delta>60*60000)return null;
  // Asia/Ho_Chi_Minh has UTC+07:00 and no daylight-saving adjustment.
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(date).map(p=>[p.type,p.value]));
- if(parts.minute[1]!=='0')return null;
+ if(!['00','30'].includes(parts.minute))return null;
  return {id:parts.year+parts.month+parts.day+'-'+parts.hour+(parts.minute==='00'?'':parts.minute),label:parts.hour+':'+parts.minute};
 }
 export async function handleStockReportSchedule(request,{env=process.env,now=new Date(),loadStock=loadCurrentStock,send=telegramCall,sendZalo=sendZaloText,rpc=googleRpc}={}){

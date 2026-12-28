@@ -1,16 +1,9 @@
-import {getEnvironment} from './db.js';
-import {googleEnabled,googleRpc,getStock} from './google-data.js';
+import {googleRpc,getStock} from './google-data.js';
 
 export async function loadCurrentStock(){
- if(googleEnabled()){
   const {rows,items}=await googleRpc({op:'stock'});
   const bySku=new Map(items.map(i=>[i.sku,i]));
   return getStock(rows).filter(s=>bySku.has(s.sku)).map(s=>({...s,...bySku.get(s.sku)}));
- }
- const env=await getEnvironment();
- if(!env)throw Error('STOCK_UNAVAILABLE');
- const rows=(await env.DB.prepare('SELECT sku,name,unit,warehouse,opening,movement,opening+movement AS current FROM qv_private.qv_inventory ORDER BY warehouse,sku').bind().run()).rows;
- return rows.map(r=>({...r,current:r.current===null?null:Number(r.current)}));
 }
 const num=n=>Number(n).toLocaleString('vi-VN',{maximumFractionDigits:3});
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');

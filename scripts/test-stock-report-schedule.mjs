@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {handleStockReportSchedule} from '../api/stock-report.js';
 const cfg=JSON.parse(fs.readFileSync(new URL('../vercel.json',import.meta.url),'utf8'));
-assert.equal(cfg.schedules['qv-stock'].schedule,'*/10 * * * *');
+assert.equal(cfg.schedules['qv-stock'].schedule,'*/30 * * * *');
 assert.ok(cfg.crons.some(c=>c.path==='/api/monthly-archive'));
 const env={CRON_SECRET:'s'.repeat(32),TELEGRAM_MANAGER_CHAT_ID:'123',TELEGRAM_GROUP_CHAT_ID:'-1000',TELEGRAM_BOT_TOKEN:'test-only'};
 const stock=[{sku:'QV08',name:'Hành phi',unit:'kg',warehouse:'KHO_THANH_PHAM',current:8}];

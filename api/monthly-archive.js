@@ -1,7 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { getEnvironment } from '../server/db.js';
-import { runMonthlyArchive } from '../server/monthly-archive.js';
-import {googleEnabled,runGoogleArchive,googleRpc} from '../server/google-data.js';
+import {runGoogleArchive,googleRpc} from '../server/google-data.js';
 const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store'}});
 export function validCronAuth(received,secret){
  if(!secret)return false;const expected=Buffer.from('Bearer '+secret),got=Buffer.from(received||'');return got.length===expected.length&&timingSafeEqual(got,expected);
@@ -13,7 +12,7 @@ export async function handleArchiveCron(request,loadEnv=getEnvironment,secret=pr
   const env=await loadEnv();if(!env)throw Error('ENV');
   const rpc=env.googleRpc||googleRpc;
   if(new URL(request.url).searchParams.get('action')==='google-probe')return json(await rpc({op:'probe'}));
-  const result=googleEnabled(env)?await runGoogleArchive(new Date(),rpc):await runMonthlyArchive(env.DB);
+  const result=await runGoogleArchive(new Date(),rpc);
   if(result.status!=='ok')return json({status:'pending'},503);
   return json(result);
  }catch{console.error('QV_MONTHLY_ARCHIVE_FAILED');return json({status:'failed'},503);}

@@ -17,3 +17,6 @@ assert.equal(payloads.length,1);assert.match(messages.at(-1).text,/Chưa thay đ
 await processInbound({...ctx,callback:{id:'q2',data:cb}});
 assert.equal(payloads[1].op,'inbound_commit');assert.equal(payloads[1].id,payloads[0].id);
 console.log('PASS Telegram inbound: item menu, quick multi-line parsing, counted stock, preview only, explicit confirmation and unit validation.');
+const dynamic=[{sku:'MAT-X',name:'Vật tư',unit:'lít',aliases:['litre'],decimals:2,current:0}];
+assert.equal(parseInbound('Nhập kho\nMAT-X 1,25 litre',dynamic)[0].quantity,1.25);
+assert.throws(()=>parseInbound('Nhập kho\nMAT-X 1,253 litre',dynamic));

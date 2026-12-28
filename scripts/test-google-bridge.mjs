@@ -132,3 +132,17 @@ assert.equal(invoke({...fresh,requestId:randomUUID()}).error,'PRODUCT_UNAVAILABL
 assert.equal(invoke(fresh).result.duplicate,true);
 assert.equal(save(4,{...data,minutes:0}).error,'INVALID_MASTER');
 console.log('PASS master edit, historical price/recipe, audit, stale update, deactivation and replay');
+const backupBatch=c.Sheets.Spreadsheets.batchUpdate;
+const snapshotBefore=JSON.stringify(values);
+c.Sheets.Spreadsheets.batchUpdate=()=>{throw Error('BUSY')};
+assert.equal(save(4,data).error,'BUSY');
+assert.equal(JSON.stringify(values),snapshotBefore);
+c.Sheets.Spreadsheets.batchUpdate=backupBatch;
+data.items.push({...product,sku:'UNUSED',active:true});
+assert.equal(save(4,data).result.version,5);
+data.items.pop();
+assert.equal(save(5,data).result.version,6);
+assert.equal(invoke({op:'stock'}).result.items.some(i=>i.sku==='UNUSED'),false);
+assert.equal(invoke({op:'stock_report_claim',slot:'20261229-0830',targets:['manager']}).result.targets.length,1);
+assert.equal(invoke({op:'stock_report_claim',slot:'20261229-0830',targets:['manager']}).result.targets.length,0);
+console.log('PASS failed batch leaves data unchanged, unused SKU deletion, half-hour schedule replay');

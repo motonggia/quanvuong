@@ -2,7 +2,7 @@ import {invoiceNumber} from './invoice-number.js';
 import { createHash } from 'node:crypto';
 import { paymentConfig } from './invoice-payment.js';
 import { buildInvoiceArtifacts } from './invoice-render.js';
-import { googleRpc,confirmedOrder } from './google-data.js';
+import { googleRpc } from './google-data.js';
 import {zaloEnabled,sendZaloPhoto} from './zalo.js';
 
 export function invoiceEnabled(env=process.env){return env.QV_INVOICE_ENABLED==='true'}
@@ -22,21 +22,7 @@ export async function loadInvoice(rpc,id,user){
  if(!invoice||user.role!=='admin'&&invoice.customer!==user.username)return null;
  return invoice;
 }
-// Rebuild pre-invoice orders on demand without replaying the order or changing stock.
-export async function viewInvoice(rpc,id,user,DB){
- const stored=await loadInvoice(rpc,id,user);
- if(stored)return stored;
- const customer=user.role==='admin'?null:user.username;
- const order=confirmedOrder(await rpc({op:'snapshot'}),id,customer);
- if(!order)return null;
- const code='QV'+order.day.replaceAll('-','')+'-'+order.orderCode.split(' ')[2];
- const invoices=await rpc({op:'invoice_list',customer:null});
- if(invoices.some(v=>v.id===id||v.code===code))return null;
- const profile=await DB.prepare('SELECT display_name FROM accounts WHERE username=? AND role=?').bind(order.customer,'customer').first();
- const name=String(profile?.display_name||'').trim().replace(/\s+/g,' ').slice(0,56)||'—';
- return {id,code,customer:order.customer,day:order.day,lines:order.lines,total:order.amount,legacy:true,
-  delivery:{name,phone:/^0\d{9}$/.test(order.customer)?order.customer:'—',address:order.receiving==='Tại cửa hàng'?'Nhận tại cửa hàng':'—',time:'—'}};
-}
+export const viewInvoice=loadInvoice;
 // A deliberate admin resend is separate from the automatic delivery ledger.
 export async function resendInvoice(invoice,{env=process.env,render=buildInvoiceArtifacts,request=fetch}={}){
  const targets=photoTargets(env);
