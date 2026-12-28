@@ -32,6 +32,7 @@ export async function handleStockReportSchedule(request,{env=process.env,now=new
   if(!slots.includes(slot.label))return json({status:'skipped'});
   // Fetch current stock before reserving either delivery. No stock mutations here.
   const stock=await loadStock();
+  if(Array.isArray(stock)&&!stock.length)return json({status:'skipped',reason:'empty_stock'});
   const text=formatStockReport(stock,now,{slot:slot.label});
   const zalo=zaloEnabled(env);
   let zaloText=null;

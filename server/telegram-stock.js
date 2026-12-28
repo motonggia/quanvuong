@@ -16,7 +16,8 @@ const alertName=shortName;
 export function stockReportMarkup(){return {inline_keyboard:[[{text:'📥 NHẬP KHO',callback_data:'nk:menu'}]]};}
 export function formatStockReport(stock,now=new Date(),{slot,plain=false}={}){
  const escape=plain?String:esc,bold=s=>plain?String(s):'<b>'+esc(s)+'</b>';
- if(!Array.isArray(stock)||!stock.length)throw Error('STOCK_UNAVAILABLE');
+ if(!Array.isArray(stock))throw Error('STOCK_UNAVAILABLE');
+ if(!stock.length)return 'Kho chưa có mặt hàng đang hoạt động.';
  let positive=0,missing=0,negative=0,zero=0;
  const buckets=[['KHO_THANH_PHAM','THÀNH PHẨM'],['KHO_NGUYEN_LIEU','NGUYÊN LIỆU']];
  const seen=new Set(), alerts=[], sections=[];
