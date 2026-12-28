@@ -32,20 +32,8 @@
     }
   ],
   "schedules": {
-    "qv-stock-06": {
-      "schedule": "0 6 * * *",
-      "timezone": "Asia/Ho_Chi_Minh",
-      "path": "/api/stock-report",
-      "requestMethod": "GET"
-    },
-    "qv-stock-14": {
-      "schedule": "0 14 * * *",
-      "timezone": "Asia/Ho_Chi_Minh",
-      "path": "/api/stock-report",
-      "requestMethod": "GET"
-    },
-    "qv-stock-22": {
-      "schedule": "0 22 * * *",
+    "qv-stock": {
+      "schedule": "*/10 * * * *",
       "timezone": "Asia/Ho_Chi_Minh",
       "path": "/api/stock-report",
       "requestMethod": "GET"

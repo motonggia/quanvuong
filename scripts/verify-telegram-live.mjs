@@ -12,7 +12,7 @@ else{
    if(!r.candidates.length)console.log('QV_TELEGRAM_NO_CANDIDATES');
   }else{
    const me=await telegramCall('getMe');
-   if(me?.username?.toLowerCase()!=='quanvuongkhoorderbot')throw Error('TELEGRAM_BOT_MISMATCH');
+   if(!me?.is_bot||String(me.id)!==process.env.TELEGRAM_BOT_TOKEN.split(':')[0])throw Error('TELEGRAM_BOT_MISMATCH');
    for(const [chat_id,type] of [[group,'group'],[manager,'private']]){
     const c=await telegramCall('getChat',{chat_id});
     if(String(c.id)!==String(chat_id)||(type==='group'?!['group','supergroup'].includes(c.type):c.type!=='private'))throw Error('TELEGRAM_RECIPIENT_MISMATCH');

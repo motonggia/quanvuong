@@ -21,7 +21,7 @@ assert.equal(sends,2);assert.equal(loads,1);
 assert.equal((await notifyOrderSafely({id},load,{env,request:async()=>Response.json({ok:false,error_code:403},{status:403})})).status,'partial_or_failed');
 await assert.rejects(()=>telegramCall('getMe',{},{token,request:async()=>{throw Error('secret URL '+token)}}),{message:'TELEGRAM_CONNECTION_ERROR'});
 const probe=await inspectTelegram({token,request:async(url,init)=>{
- if(url.endsWith('/getMe'))return Response.json({ok:true,result:{id:444,is_bot:true,username:'QuanVuongKhoOrderBot'}});
+ if(url.endsWith('/getMe'))return Response.json({ok:true,result:{id:123456,is_bot:true,username:'QuanVuongKhoOrderBot'}});
  assert.equal(JSON.parse(init.body).offset,undefined);
  return Response.json({ok:true,result:[{message:{chat:{id:123,type:'private',first_name:'A'},text:'/start'}}]});
 }});

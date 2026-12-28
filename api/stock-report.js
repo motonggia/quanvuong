@@ -4,7 +4,6 @@ import {zaloEnabled,sendZaloText} from '../server/zalo.js';
 import {telegramCall} from '../server/telegram.js';
 import {loadCurrentStock,formatStockReport,stockReportMarkup} from '../server/telegram-stock.js';
 
-const NAMES={'qv-stock-06':'06','qv-stock-14':'14','qv-stock-22':'22'};
 const json=(v,status=200)=>Response.json(v,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 const auth=(given,secret)=>{
  if(typeof secret!=='string'||secret.length<16||typeof given!=='string')return false;
@@ -12,14 +11,14 @@ const auth=(given,secret)=>{
  return a.length===b.length&&timingSafeEqual(a,b);
 };
 function slotOf(request,now){
- const name=request.headers.get('ce-vssschedulename'),hour=NAMES[name],date=new Date(request.headers.get('ce-vssscheduledat')||'');
- if(!hour||!Number.isFinite(+date)||date.getUTCSeconds()!==0||date.getUTCMilliseconds()!==0)return null;
+ const name=request.headers.get('ce-vssschedulename'),date=new Date(request.headers.get('ce-vssscheduledat')||'');
+ if(name!=='qv-stock'||!Number.isFinite(+date)||date.getUTCSeconds()!==0||date.getUTCMilliseconds()!==0)return null;
  const delta=+now-+date;
  if(delta<0||delta>60*60000)return null;
  // Asia/Ho_Chi_Minh has UTC+07:00 and no daylight-saving adjustment.
  const parts=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(date).map(p=>[p.type,p.value]));
- if(parts.hour!==hour||parts.minute!=='00')return null;
- return {id:parts.year+parts.month+parts.day+'-'+hour,label:hour+':00'};
+ if(parts.minute[1]!=='0')return null;
+ return {id:parts.year+parts.month+parts.day+'-'+parts.hour+(parts.minute==='00'?'':parts.minute),label:parts.hour+':'+parts.minute};
 }
 export async function handleStockReportSchedule(request,{env=process.env,now=new Date(),loadStock=loadCurrentStock,send=telegramCall,sendZalo=sendZaloText,rpc=googleRpc}={}){
  if(request.method!=='GET')return json({status:'method_not_allowed'},405);
@@ -29,6 +28,8 @@ export async function handleStockReportSchedule(request,{env=process.env,now=new
  const ids={manager:String(env.TELEGRAM_MANAGER_CHAT_ID||''),group:String(env.TELEGRAM_GROUP_CHAT_ID||'')};
  if(!/^[1-9]\d{0,18}$/.test(ids.manager)||!/^-[1-9]\d{0,18}$/.test(ids.group)||!env.TELEGRAM_BOT_TOKEN)return json({status:'not_configured'},503);
  try{
+  const {slots,targets}=await rpc({op:'schedule'});
+  if(!slots.includes(slot.label))return json({status:'skipped'});
   // Fetch current stock before reserving either delivery. No stock mutations here.
   const stock=await loadStock();
   const text=formatStockReport(stock,now,{slot:slot.label});
@@ -36,7 +37,9 @@ export async function handleStockReportSchedule(request,{env=process.env,now=new
   let zaloText=null;
   if(zalo){try{zaloText=formatStockReport(stock,now,{slot:slot.label,plain:true})}catch{console.warn('QV_ZALO_REPORT_FORMAT_FAILED')}}
   if(zalo)ids.zalo=env.ZALO_REPORT_CHAT_ID;
-  const claim=await rpc({op:'stock_report_claim',slot:slot.id,...(zalo?{targets:Object.keys(ids)}:{})});
+  for(const key of Object.keys(ids))if(!targets.includes(key))delete ids[key];
+  if(!Object.keys(ids).length)return json({status:'skipped'});
+  const claim=await rpc({op:'stock_report_claim',slot:slot.id,targets:Object.keys(ids)});
   if(!Array.isArray(claim?.targets)||new Set(claim.targets).size!==claim.targets.length||claim.targets.some(t=>!Object.hasOwn(ids,t)))throw Error('REPORT_CLAIM');
   if(!claim.targets.length)return json({status:'duplicate',delivered:0});
   const states={};

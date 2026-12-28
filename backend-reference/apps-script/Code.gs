@@ -31,7 +31,14 @@ if(p.op==='invoice_list')return invoiceList(p);
 if(p.op==='invoice_get')return invoiceGet(p);
 if(p.op==='invoice_claim')return invoiceClaim(p);
 if(p.op==='invoice_finish')return invoiceFinish(p);
-if(p.op==='merge_onion')return mergeOnion(p);
+if(p.op==='master')return master();
+if(p.op==='save_master')return saveMaster(p);
+if(p.op==='catalog')return catalog(master().data);
+if(p.op==='stock'){
+ const items=activeItems(master().data);
+ return {rows:snapshot().rows,items:items.map(({sku,shortName,decimals,aliases})=>({sku,shortName,decimals,aliases}))};
+}
+if(p.op==='schedule'){const {slots,targets}=master().data;return {slots,targets}}
 if(p.op==='inbound_prepare')return inboundPrepare(p);
 if(p.op==='inbound_commit')return inboundCommit(p);
 if(p.op==='inbound_cancel')return inboundCancel(p);
@@ -45,7 +52,15 @@ if(p.op==='inbound_capabilities'){const s=snapshot();importTab(s);return {versio
 if(p.op==='purge')return purge();
 if(p.op==='put'||p.op==='get'){const name=archiveName(p),now=Date.now();if(p.month!==previous(monthNow())||now>=expires(p.month))throw Error('MONTH_EXPIRED');const folder=archiveFolder(),iter=folder.getFilesByName(name),files=[];while(iter.hasNext())files.push(iter.next());if(p.op==='get'){const f=files[0];return f?{base64:Utilities.base64Encode(f.getBlob().getBytes()),hash:f.getDescription()}:null}if(!/^[a-f0-9]{64}$/.test(p.hash||'')||typeof p.base64!=='string'||p.base64.length>7000000)throw Error('INVALID_ARCHIVE');if(files.length===1&&files[0].getDescription()===p.hash)return {changed:false};const bytes=Utilities.base64Decode(p.base64);if(bytes[0]!==80||bytes[1]!==75)throw Error('INVALID_ARCHIVE');const f=folder.createFile(Utilities.newBlob(bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',name));f.setDescription(p.hash);files.forEach(removeFile);return {changed:true}}
 throw Error('UNKNOWN_OP')}
-function place(p){if(typeof p.customer!=='string'||!p.customer||p.customer.length>100||!(/^[a-f0-9-]{36}$/i.test(p.requestId||''))||!['Tại cửa hàng','Giao tận nơi'].includes(p.receiving)||!Array.isArray(p.lines)||p.lines.length<1||p.lines.length>9)throw Error('INVALID_ORDER');const s=snapshot(),r=s.rows,customer='KH-'+p.customer,req=p.requestId.toLowerCase(),delivery=p.invoice===undefined?null:invoiceDelivery(p.invoice),inv=delivery?invoiceTab():null;const old=r[0].slice(1).filter(x=>x[3]===customer&&String(x[7]).toLowerCase()===req);const clean=p.lines.slice().sort((a,b)=>a.sku.localeCompare(b.sku));if(old.length>1)throw Error('DUPLICATE_ROW');if(old.length){const o=old[0],lines=r[1].slice(1).filter(x=>x[0]===o[0]).sort((a,b)=>String(a[1]).localeCompare(String(b[1])));if(o[6]!==p.receiving||JSON.stringify(lines.map(x=>[x[1],x[4]]))!==JSON.stringify(clean.map(x=>[x.sku,x.quantity])))throw Error('REQUEST_CONFLICT');const result={id:o[0],total:o[4],date:o[2],duplicate:true};if(delivery){const m=invoiceRow(inv,o[0]);if(!m||JSON.stringify(m.slice(4,8))!==JSON.stringify([delivery.name,delivery.phone,delivery.address,delivery.time]))throw Error('REQUEST_CONFLICT');result.invoiceCode=m[1]}return result}if(p.lookupOnly===true)return {missing:true};const ids=new Set(),d=new Date(),at=localString(d),day=at.slice(0,10),id=Utilities.getUuid(),details=[],events=[],requests=[];let total=0;for(const l of clean){if(!/^QV0[1-9]$/.test(l.sku)||ids.has(l.sku)||!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>999||!Number.isSafeInteger(l.price)||l.price<1||typeof l.name!=='string'||typeof l.unit!=='string')throw Error('INVALID_ORDER');ids.add(l.sku);const found=[];for(let t=3;t<=4;t++)for(let i=1;i<r[t].length;i++)if(r[t][i][0]===l.sku)found.push({t,i,v:r[t][i]});if(found.length!==1)throw Error('STOCK_UNAVAILABLE');const {t,i,v}=found[0];if(v[1]!==l.name||v[2]!==l.unit)throw Error('STOCK_CONFLICT');if(v[4]!==''&&typeof v[4]!=='number')throw Error('STOCK_CONFLICT');const balance=v[4]===''?'':Math.round((v[4]-l.quantity)*1000)/1000,amount=l.price*l.quantity;total+=amount;details.push([id,l.sku,l.name,l.unit,l.quantity,l.price,amount]);events.push([id+':'+l.sku,at,id,l.sku,'XUẤT ĐƠN',-l.quantity,balance,'']);requests.push({updateCells:{start:{sheetId:s.ids[t],rowIndex:i,columnIndex:4},rows:[row([balance,at])],fields:'userEnteredValue'}})}const append=(t,rows)=>({appendCells:{sheetId:s.ids[t],rows:rows.map(row),fields:'userEnteredValue'}});requests.push(append(0,[[id,at,day,customer,total,'Đã xác nhận',p.receiving,req]]),append(1,details),append(2,events));let invoiceCode=null;if(delivery){invoiceCode=nextInvoiceCode(inv.rows,day);requests.push(appendTo(inv.id,[[id,invoiceCode,day,customer,delivery.name,delivery.phone,delivery.address,delivery.time,total,'pending','pending','pending']]))}const marker='QV_REQ_'+sha(p.customer+':'+req);requests.push({addNamedRange:{namedRange:{name:marker,range:{sheetId:s.ids[0],startRowIndex:0,endRowIndex:1,startColumnIndex:0,endColumnIndex:1}}}});Sheets.Spreadsheets.batchUpdate({requests},s.id);return {id,total,date:day,duplicate:false,...(invoiceCode?{invoiceCode}:{})}}
+function place(p){if(typeof p.customer!=='string'||!p.customer||p.customer.length>100||!(/^[a-f0-9-]{36}$/i.test(p.requestId||''))||!['Tại cửa hàng','Giao tận nơi'].includes(p.receiving)||!Array.isArray(p.lines)||p.lines.length<1||p.lines.length>18)throw Error('INVALID_ORDER');const s=snapshot(),r=s.rows,customer='KH-'+p.customer,req=p.requestId.toLowerCase(),delivery=p.invoice===undefined?null:invoiceDelivery(p.invoice),inv=delivery?invoiceTab():null;const old=r[0].slice(1).filter(x=>x[3]===customer&&String(x[7]).toLowerCase()===req);const clean=p.lines.slice().sort((a,b)=>a.sku.localeCompare(b.sku));if(old.length>1)throw Error('DUPLICATE_ROW');if(old.length){const o=old[0],lines=r[1].slice(1).filter(x=>x[0]===o[0]).sort((a,b)=>String(a[1]).localeCompare(String(b[1])));if(o[6]!==p.receiving||JSON.stringify(lines.map(x=>[x[1],x[4]]))!==JSON.stringify(clean.map(x=>[x.sku,x.quantity])))throw Error('REQUEST_CONFLICT');const result={id:o[0],total:o[4],date:o[2],duplicate:true};if(delivery){const m=invoiceRow(inv,o[0]);if(!m||JSON.stringify(m.slice(4,8))!==JSON.stringify([delivery.name,delivery.phone,delivery.address,delivery.time]))throw Error('REQUEST_CONFLICT');result.invoiceCode=m[1]}return result}if(p.lookupOnly===true)return {missing:true};const ids=new Set(),d=new Date(),at=localString(d),day=at.slice(0,10),id=Utilities.getUuid(),details=[],events=[],requests=[];const {version,data}=master(),items=activeItems(data);
+let total=0;
+for(const l of clean){
+ const item=items.find(i=>i.kind==='product'&&i.sku===l.sku);
+ if(!item)throw Error('PRODUCT_UNAVAILABLE');
+ Object.assign(l,{name:item.name,unit:item.unit,price:item.price});
+ if(ids.has(l.sku)||!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>999||!Number.isSafeInteger(l.price)||l.price<1||typeof l.name!=='string'||typeof l.unit!=='string')throw Error('INVALID_ORDER');ids.add(l.sku);const found=[];for(let t=3;t<=4;t++)for(let i=1;i<r[t].length;i++)if(r[t][i][0]===l.sku)found.push({t,i,v:r[t][i]});if(found.length!==1)throw Error('STOCK_UNAVAILABLE');const {t,i,v}=found[0];if(v[1]!==l.name||v[2]!==l.unit)throw Error('STOCK_CONFLICT');if(v[4]!==''&&typeof v[4]!=='number')throw Error('STOCK_CONFLICT');const balance=v[4]===''?'':Math.round((v[4]-l.quantity)*1000)/1000,amount=l.price*l.quantity;total+=amount;details.push([id,l.sku,l.name,l.unit,l.quantity,l.price,amount]);events.push([id+':'+l.sku,at,id,l.sku,'XUẤT ĐƠN',-l.quantity,balance,'']);requests.push({updateCells:{start:{sheetId:s.ids[t],rowIndex:i,columnIndex:4},rows:[row([balance,at])],fields:'userEnteredValue'}})}const append=(t,rows)=>({appendCells:{sheetId:s.ids[t],rows:rows.map(row),fields:'userEnteredValue'}});requests.push(append(0,[[id,at,day,customer,total,'Đã xác nhận',p.receiving,req]]),append(1,details),append(2,events));let invoiceCode=null;if(delivery){invoiceCode=nextInvoiceCode(inv.rows,day);requests.push(appendTo(inv.id,[[id,invoiceCode,day,customer,delivery.name,delivery.phone,delivery.address,delivery.time,total,'pending','pending','pending']]))}if(!Number.isSafeInteger(total))throw Error('INVALID_ORDER');
+requests.push(audit(p.customer,'website','place',id,null,{version,branch:data.branch,details,total},'order',req));
+const marker='QV_REQ_'+sha(p.customer+':'+req);requests.push({addNamedRange:{namedRange:{name:marker,range:{sheetId:s.ids[0],startRowIndex:0,endRowIndex:1,startColumnIndex:0,endColumnIndex:1}}}});Sheets.Spreadsheets.batchUpdate({requests},s.id);return {id,total,date:day,duplicate:false,...(invoiceCode?{invoiceCode}:{})}}
 
 function selfTest(){setup();const s=snapshot();const check=Sheets.Spreadsheets.get(s.id,{fields:"spreadsheetId"});if(check.spreadsheetId!==s.id)throw Error("SHEETS_API_FAILED");const f=archiveFolder().createFile("QV_BRIDGE_TEST_"+Utilities.getUuid(),"test",MimeType.PLAIN_TEXT);try{if(f.getBlob().getDataAsString()!=="test")throw Error("DRIVE_READ_FAILED")}finally{removeFile(f)}console.log("PASS Sheets and Drive create/read/delete; tab counts: "+JSON.stringify(s.rows.map(r=>r.slice(1).filter(x=>x[0]!=="").length)));}
 
@@ -63,33 +78,14 @@ function findStock(s,sku){
  for(let t=3;t<=4;t++)for(let i=1;i<s.rows[t].length;i++)if(s.rows[t][i][0]===sku)found.push({t,i,v:s.rows[t][i]});
  if(found.length!==1)throw Error('STOCK_UNAVAILABLE');
  const a=found[0];
- if(!['kg','quả','miếng'].includes(a.v[2])||!(a.v[4]===''||typeof a.v[4]==='number'&&Number.isFinite(a.v[4])))throw Error('STOCK_CONFLICT');
+ if(!a.v[2]||!(a.v[4]===''||typeof a.v[4]==='number'&&Number.isFinite(a.v[4])))throw Error('STOCK_CONFLICT');
  return a;
 }
 function updateBalance(s,a,balance,at){return {updateCells:{start:{sheetId:s.ids[a.t],rowIndex:a.i,columnIndex:4},rows:[row([balance,at])],fields:'userEnteredValue'}}}
 function appendTo(id,rows){return {appendCells:{sheetId:id,rows:rows.map(row),fields:'userEnteredValue'}}}
 function requestMarker(s,name){return {addNamedRange:{namedRange:{name,range:{sheetId:s.ids[2],startRowIndex:0,endRowIndex:1,startColumnIndex:0,endColumnIndex:1}}}}}
 function roundStock(n){return Math.round(n*1000)/1000}
-function mergeOnion(p){
- if(p.actual!==8)throw Error('MERGE_CONFIRMATION_REQUIRED');
- const s=snapshot(),id='QV-MERGE-HANH-PHI-20261228',canonical=findStock(s,'QV08');
- const old=s.rows[2].slice(1).filter(e=>e[2]===id);
- if(old.length){
-  if(old.length!==2||s.rows[4].some(r=>r[0]==='NL02'))throw Error('MERGE_CONFLICT');
-  return {merged:true,duplicate:true,sku:'QV08',current:canonical.v[4]};
- }
- const legacy=findStock(s,'NL02');
- if(canonical.v[1]!=='Hành phi'||canonical.v[2]!=='kg'||canonical.v[4]!==''||legacy.t!==4||legacy.v[1]!=='Hành khô'||legacy.v[2]!=='kg'||legacy.v[4]!==8)throw Error('MERGE_STOCK_CHANGED');
- const at=localString(new Date());
- const events=[
-  [id+':NL02',at,id,'NL02','HỢP NHẤT MÃ',-8,0,'Ngừng mã NL02; dữ liệu nguồn trước hợp nhất: '+JSON.stringify(legacy.v)],
-  [id+':QV08',at,id,'QV08','KIỂM KÊ HỢP NHẤT',0,8,'Quản lý xác nhận toàn bộ Hành phi thực tế 8 kg; dữ liệu QV08 trước hợp nhất: '+JSON.stringify(canonical.v)]
- ];
- const clear={updateCells:{start:{sheetId:s.ids[legacy.t],rowIndex:legacy.i,columnIndex:0},rows:[row(['','','','','',''])],fields:'userEnteredValue'}};
- Sheets.Spreadsheets.batchUpdate({requests:[updateBalance(s,canonical,8,at),clear,appendTo(s.ids[2],events),requestMarker(s,'QV_MERGE_HANH_PHI_20261228')]},s.id);
- return {merged:true,duplicate:false,sku:'QV08',current:8};
-}
-function quantityOK(v,unit,zero){return typeof v==='number'&&Number.isFinite(v)&&v>=(zero?0:0.001)&&v<=1000000&&roundStock(v)===v&&(unit==='kg'||Number.isInteger(v))}
+function quantityOK(v,unit,zero){return typeof v==='number'&&Number.isFinite(v)&&v>=(zero?0:0.001)&&v<=1000000&&roundStock(v)===v&&(Number(v.toFixed(unit))===v)}
 function draftKey(p){
  if(!/^[a-f0-9]{32}$/.test(p.id||'')||!/^\d+$/.test(p.actor||'')||!(/^-?\d+$/.test(p.chat||'')))throw Error('INVALID_INBOUND');
  return 'QV_IN_'+p.id;
@@ -105,18 +101,19 @@ function pruneDrafts(){
 }
 function inboundPrepare(p){
  const key=draftKey(p);
- if(!Array.isArray(p.lines)||!p.lines.length||p.lines.length>11)throw Error('INVALID_INBOUND');
- const s=snapshot();importTab(s);
+ if(!Array.isArray(p.lines)||!p.lines.length||p.lines.length>100)throw Error('INVALID_INBOUND');
+ const s=snapshot(),{version,data}=master(),items=activeItems(data);importTab(s);
  const clean=p.lines.slice().sort((a,b)=>String(a.sku).localeCompare(String(b.sku))),seen=new Set(),lines=[];
  for(const l of clean){
-  if(!l||!(/^(QV0[1-9]|NL01|NL02)$/.test(l.sku||''))||seen.has(l.sku))throw Error('INVALID_INBOUND');
+  const item=items.find(i=>i.sku===l?.sku);
+  if(!item||seen.has(l.sku))throw Error('INVALID_INBOUND');
   seen.add(l.sku);
   const a=findStock(s,l.sku),v=a.v,known=v[4]!=='';
-  if(!quantityOK(l.quantity,v[2],false))throw Error('INVALID_INBOUND');
+  if(!quantityOK(l.quantity,item.decimals,false))throw Error('INVALID_INBOUND');
   const provided=l.counted!==undefined&&l.counted!==null;
   if(!known&&!provided)throw Error('COUNT_REQUIRED');
   if(known&&provided)throw Error('COUNT_NOT_ALLOWED');
-  if(!known&&!quantityOK(l.counted,v[2],true))throw Error('INVALID_COUNT');
+  if(!known&&!quantityOK(l.counted,item.decimals,true))throw Error('INVALID_COUNT');
   const before=known?v[4]:l.counted,after=roundStock(before+l.quantity);
   lines.push({sku:l.sku,name:v[1],unit:v[2],quantity:l.quantity,counted:known?null:l.counted,before,after,expected:v[4],updated:String(v[5])});
  }
@@ -124,7 +121,7 @@ function inboundPrepare(p){
  const prior=props().getProperty(key);
  if(prior){const d=JSON.parse(prior);if(d.signature!==signature||d.actor!==p.actor||d.chat!==p.chat)throw Error('REQUEST_CONFLICT');if(d.expires<Date.now())throw Error('DRAFT_EXPIRED');return {id:p.id,lines:d.lines,expires:d.expires};}
  pruneDrafts();
- const d={actor:p.actor,chat:p.chat,signature,lines,expires:Date.now()+20*60000};props().setProperty(key,JSON.stringify(d));
+ const d={actor:p.actor,chat:p.chat,signature,lines,version,expires:Date.now()+data.minutes*60000};props().setProperty(key,JSON.stringify(d));
  return {id:p.id,lines,expires:d.expires};
 }
 // The opaque request ID stays in ledger event IDs and the atomic named-range marker.
@@ -164,6 +161,8 @@ function inboundCommit(p){
  const d=JSON.parse(raw);
  if(d.actor!==p.actor||d.chat!==p.chat)throw Error('REQUEST_CONFLICT');
  if(d.expires<Date.now())throw Error('DRAFT_EXPIRED');
+ const {version,data}=master();
+ if(version!==d.version)throw Error('STOCK_CHANGED');
  const at=localString(new Date()),receipt=nextInboundReceipt(s,at),requests=[],events=[],receipts=[];
  for(const l of d.lines){
   const a=findStock(s,l.sku),v=a.v;
@@ -173,7 +172,7 @@ function inboundCommit(p){
   receipts.push([receipt,at,l.sku,l.quantity,l.unit,'Quản lý Telegram',l.counted===null?'':'Kiểm kê trước nhập: '+l.counted+' '+l.unit]);
   requests.push(updateBalance(s,a,l.after,at));
  }
- requests.push(appendTo(tab,receipts),appendTo(s.ids[2],events),requestMarker(s,'QV_IN_'+p.id));
+ requests.push(audit(p.actor,"telegram","inbound",receipt,null,{version,branch:data.branch,lines:d.lines},"confirm",request),appendTo(tab,receipts),appendTo(s.ids[2],events),requestMarker(s,'QV_IN_'+p.id));
  Sheets.Spreadsheets.batchUpdate({requests},s.id);
  props().deleteProperty(key);
  return {id:receipt,duplicate:false,lines:d.lines.map(l=>({sku:l.sku,name:l.name,unit:l.unit,quantity:l.quantity,before:l.before,after:l.after}))};
@@ -183,7 +182,7 @@ function inboundCommit(p){
 // These metadata-only writes use the signed RPC's existing script lock, not inventory rows.
 const REPORT_TARGETS=['manager','group','zalo'];
 function reportKey(p){
- if(!/^20\d{6}-(06|14|22)$/.test(p.slot||''))throw Error('INVALID_REPORT_SLOT');
+ if(!/^20\d{6}-([01]\d|2[0-3])([0-5]0)?$/.test(p.slot||''))throw Error('INVALID_REPORT_SLOT');
  return 'QV_REPORT_'+p.slot;
 }
 function claimStockReport(p){
@@ -304,4 +303,87 @@ function invoiceWriteStates(inv,row){
  const i=inv.rows.findIndex(r=>r[0]===row[0]);
  if(i<1)throw Error('INVOICE_CONFLICT');
  inv.sheet.getRange(i+1,10,1,3).setValues([row.slice(9,12)]);SpreadsheetApp.flush();
+}
+
+// Run manually on a verified clean workbook only. Never called by doPost.
+function initializeDynamic(){
+ const s=snapshot(), book=SpreadsheetApp.openById(s.id);
+ if(book.getSheetByName('QV_MASTER')||book.getSheetByName('QV_AUDIT')||
+   s.rows.some(rows=>rows.length!==1)||invoiceTab().rows.length!==1||
+   book.getSheetByName('NHAP_KHO').getLastRow()!==1)throw Error('NOT_EMPTY');
+ const initial={units:[],items:[],branches:[],suppliers:[],employees:[],categories:[],promotions:[],
+   branch:null,minutes:20,slots:['06:00','14:00','22:00'],targets:['manager','group','zalo']};
+ book.insertSheet('QV_MASTER').appendRow(['version','data']).appendRow([1,JSON.stringify(initial)]);
+ book.insertSheet('QV_AUDIT').appendRow(['at','actor','source','action','id','before','after','reason','transaction']);
+}
+function dynamicTab(name){
+ const tab=SpreadsheetApp.openById(props().getProperty('QV_SHEETS_ID')).getSheetByName(name);
+ if(!tab)throw Error('MASTER_NOT_READY');
+ return tab;
+}
+function master(){
+ const tab=dynamicTab('QV_MASTER'),[version,json]=tab.getRange(tab.getLastRow(),1,1,2).getValues()[0];
+ return {version,data:JSON.parse(json)};
+}
+function audit(actor,source,action,id,before,after,reason,tx){
+ return appendTo(dynamicTab('QV_AUDIT').getSheetId(),[[localString(new Date()),JSON.stringify(actor),source,action,id,
+ JSON.stringify(before),JSON.stringify(after),JSON.stringify(reason),tx]]);
+}
+function validMaster(d){
+ const check=ok=>{if(!ok)throw Error('INVALID_MASTER')};
+ const unique=a=>Array.isArray(a)&&new Set(a).size===a.length;
+ const label=s=>typeof s==='string'&&s.trim()===s&&s.length>0&&s.length<=100&&!/[<>\r\n]/.test(s);
+ const code=s=>typeof s==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(s);
+ check(d&&JSON.stringify(d).length<45000&&!/secret|password|token|private_key/i.test(JSON.stringify(d)));
+ check(Number.isInteger(d.minutes)&&d.minutes>0&&d.minutes<=1440);
+ check(unique(d.slots)&&d.slots.every(x=>/^([01]\d|2[0-3]):[0-5]0$/.test(x)));
+ check(unique(d.targets)&&d.targets.every(x=>REPORT_TARGETS.includes(x)));
+ for(const k of ['branches','suppliers','employees','categories','promotions']){
+  check(Array.isArray(d[k])&&unique(d[k].map(x=>x.id)));
+  for(const x of d[k])check(code(x.id)&&label(x.name)&&typeof x.active==='boolean');
+ }
+ check(d.branch===null||d.branches.some(x=>x.id===d.branch&&x.active));
+ check(Array.isArray(d.units)&&unique(d.units.map(u=>u.name)));
+ for(const u of d.units)check(label(u.name)&&u.name.length<=12&&Number.isInteger(u.decimals)&&u.decimals>=0&&u.decimals<=3&&Array.isArray(u.aliases)&&u.aliases.every(label));
+ check(Array.isArray(d.items)&&unique(d.items.map(i=>i.sku.toUpperCase())));
+ for(const i of d.items){
+  check(code(i.sku)&&label(i.name)&&i.name.length<=64&&(!i.shortName||label(i.shortName))&&typeof i.active==='boolean'&&d.units.some(u=>u.name===i.unit));
+  check(['product','material'].includes(i.kind)&&(!i.menu||['chao','xoi'].includes(i.menu)));
+  if(i.kind==='product')check(Number.isSafeInteger(i.price)&&i.price>0&&i.price<=1e8);
+  if(i.cost!=null)check(Number.isFinite(i.cost)&&i.cost>=0);
+  if(i.promotion)check(d.promotions.some(x=>x.id===i.promotion&&x.active));
+  if(i.recipe)check(Array.isArray(i.recipe)&&i.recipe.every(l=>d.items.some(m=>m.sku===l.sku&&m.kind==='material'&&m.active&&quantityOK(l.quantity,d.units.find(u=>u.name===m.unit).decimals,false))));
+ }
+}
+function activeItems(d){
+ return d.items.filter(i=>i.active).map(i=>{
+  const u=d.units.find(u=>u.name===i.unit);
+  return {...i,decimals:u.decimals,aliases:u.aliases};
+ });
+}
+function catalog(d){
+ return activeItems(d).filter(i=>i.kind==='product').map(({sku,name,unit,price,menu,active})=>({sku,name,unit,price,menu,active}));
+}
+function saveMaster(p){
+ const old=master(),d=p.data;
+ if(old.version!==p.version)throw Error('VERSION_CONFLICT');
+ if(!p.actor||typeof p.reason!=='string'||!p.reason.trim()||p.reason.length>200)throw Error('INVALID_MASTER');
+ validMaster(d);
+ const s=snapshot(),requests=[],at=localString(new Date()),version=old.version+1;
+ for(const prev of old.data.items){
+  const i=d.items.find(x=>x.sku===prev.sku),a=findStock(s,prev.sku);
+  if(!i){
+   if(s.rows[2].some(r=>r[3]===prev.sku)||s.rows[1].some(r=>r[1]===prev.sku))throw Error('ITEM_USED');
+  }else if(i.kind!==prev.kind||i.unit!==prev.unit)throw Error('IMMUTABLE_UNIT');
+  if(!i||i.name!==prev.name)requests.push({updateCells:{start:{sheetId:s.ids[a.t],rowIndex:a.i,columnIndex:0},
+   rows:[row(i?[i.sku,i.name,i.unit,...a.v.slice(3,5),at]:['','','','','',''])],fields:'userEnteredValue'}});
+ }
+ for(const i of d.items)if(!old.data.items.some(x=>x.sku===i.sku)){
+  if(s.rows.slice(3).some(rows=>rows.some(r=>r[0]===i.sku)))throw Error('STOCK_CONFLICT');
+  requests.push(appendTo(s.ids[i.kind==='product'?3:4],[[i.sku,i.name,i.unit,'','',at]]));
+ }
+ requests.push(appendTo(dynamicTab('QV_MASTER').getSheetId(),[[version,JSON.stringify(d)]]),
+  audit(p.actor,'portal','master',String(version),old.data,d,p.reason,Utilities.getUuid()));
+ Sheets.Spreadsheets.batchUpdate({requests},s.id);
+ return {version};
 }

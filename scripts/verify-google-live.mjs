@@ -1,18 +1,15 @@
 import assert from 'node:assert/strict';
 import {getEnvironment} from '../server/db.js';
-import {googleRpc,googleEnabled,getStock,getHistory,products} from '../server/google-data.js';
+import {googleRpc,googleEnabled,getStock,getHistory} from '../server/google-data.js';
 async function verify(){
  if(!process.env.QV_BRIDGE_URL&&!process.env.QV_BRIDGE_SECRET){console.log('Google live verification skipped: not configured');return}
- const mergeCommit=process.env.QV_ONION_MERGE_COMMIT;
- if(mergeCommit&&mergeCommit===process.env.VERCEL_GIT_COMMIT_SHA&&process.env.VERCEL_ENV==='production'){
-  const m=await googleRpc({op:'merge_onion',actual:8});assert.equal(m.merged,true);console.log('QV_ONION_MERGE_OK');
- }
+ const products=await googleRpc({op:'catalog'});
  const probe=await googleRpc({op:'probe'}),raw=await googleRpc({op:'snapshot'});
  const stock=getStock(raw),history=getHistory(raw);
  assert(history.every(o=>/^QV \d{6} \d{3,}$/.test(o.orderCode)));
  assert.equal(new Set(history.map(o=>o.orderCode)).size,history.length);
  console.log('PASS live order codes, unique and formatted',history.length);
- assert.equal(probe.driveReady,true);assert.equal(stock.length,stock.some(s=>s.sku==='NL02')?11:10);
+ assert.equal(probe.driveReady,true);assert.equal(stock.length,new Set(stock.map(i=>i.sku)).size);
  if(googleEnabled()){const capability=await googleRpc({op:'inbound_capabilities'});assert.equal(capability.version,1);console.log('PASS Live stock inbound capability');const report=await googleRpc({op:'stock_report_capabilities'});assert.equal(report.version,1);console.log('PASS Live stock report delivery ledger');}
  for(const p of products){const s=stock.find(x=>x.sku===p.sku);assert.ok(s&&s.name===p.name&&s.unit===p.unit)}
  if(!googleEnabled()){

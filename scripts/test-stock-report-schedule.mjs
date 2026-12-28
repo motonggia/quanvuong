@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {handleStockReportSchedule} from '../api/stock-report.js';
 const cfg=JSON.parse(fs.readFileSync(new URL('../vercel.json',import.meta.url),'utf8'));
-for(const h of ['06','14','22'])assert.deepEqual(cfg.schedules['qv-stock-'+h],{schedule:'0 '+Number(h)+' * * *',timezone:'Asia/Ho_Chi_Minh',path:'/api/stock-report',requestMethod:'GET'});
+assert.equal(cfg.schedules['qv-stock'].schedule,'*/10 * * * *');
 assert.ok(cfg.crons.some(c=>c.path==='/api/monthly-archive'));
 const env={CRON_SECRET:'s'.repeat(32),TELEGRAM_MANAGER_CHAT_ID:'123',TELEGRAM_GROUP_CHAT_ID:'-1000',TELEGRAM_BOT_TOKEN:'test-only'};
 const stock=[{sku:'QV08',name:'Hành phi',unit:'kg',warehouse:'KHO_THANH_PHAM',current:8}];
 const calls=[],sent=[],claims=new Map();
 let loads=0,fail='';
 const rpc=async p=>{
+ if(p.op==='schedule')return {slots:['06:00','14:00','22:00'],targets:['manager','group','zalo']};
  calls.push(p);const s=claims.get(p.slot)||{};
  if(p.op==='stock_report_claim'){
   const targets=(p.targets||['manager','group']).filter(t=>!s[t]||s[t]==='retry');for(const t of targets)s[t]='claimed';claims.set(p.slot,s);return {targets};
@@ -17,11 +18,11 @@ const rpc=async p=>{
  throw Error('unexpected mutation');
 };
 const opts={env,loadStock:async()=>{loads++;return stock},send:async(m,p)=>{assert.equal(m,'sendMessage');sent.push(p);if(fail&&p.chat_id==='-1000')throw Error(fail);return {message_id:2};},rpc};
-const req=(name='qv-stock-06',at='2026-12-27T23:00:00Z',secret=env.CRON_SECRET,method='GET')=>new Request('https://quanvuong.online/api/stock-report',{method,headers:{authorization:'Bearer '+secret,'ce-vssschedulename':name,'ce-vssscheduledat':at}});
+const req=(name='qv-stock',at='2026-12-27T23:00:00Z',secret=env.CRON_SECRET,method='GET')=>new Request('https://quanvuong.online/api/stock-report',{method,headers:{authorization:'Bearer '+secret,'ce-vssschedulename':name,'ce-vssscheduledat':at}});
 const call=(request,now='2026-12-27T23:10:00Z')=>handleStockReportSchedule(request,{...opts,now:new Date(now)});
 assert.equal((await call(req(undefined,undefined,'wrong'))).status,401);
 assert.equal((await call(req(undefined,undefined,undefined,'POST'))).status,405);
-for(const bad of [req('bad'),req('qv-stock-14'),req('qv-stock-06','2026-12-27T23:01:00Z')]){
+for(const bad of [req('bad'),req('qv-stock','2026-12-27T23:01:00Z')]){
  assert.equal((await(await call(bad)).json()).status,'skipped');
 }
 assert.equal((await(await call(req(),'2026-12-28T01:00:00Z')).json()).status,'skipped');assert.equal(loads,0);assert.equal(calls.length,0);
@@ -30,20 +31,20 @@ assert.deepEqual(sent.map(x=>x.chat_id).sort(),['-1000','123']);
 for(const p of sent){assert.match(p.text,/28\/12\/2026 · 06:10:00/);assert.match(p.text,/Báo cáo tự động · Khung 06:00/);assert.equal(p.parse_mode,'HTML');assert.equal(p.reply_markup.inline_keyboard[0][0].callback_data,'nk:menu');}
 assert.equal(calls[0].slot,'20261228-06');assert.equal((await(await call(req())).json()).status,'duplicate');assert.equal(sent.length,2);
 fail='TELEGRAM_HTTP_429';
-const afternoon=req('qv-stock-14','2026-12-28T07:00:00Z');
+const afternoon=req('qv-stock','2026-12-28T07:00:00Z');
 assert.equal((await call(afternoon,'2026-12-28T07:08:00Z')).status,503);
 fail='';
 assert.equal((await(await call(afternoon,'2026-12-28T07:09:00Z')).json()).delivered,1);assert.equal(sent.at(-1).chat_id,'-1000');
 assert.equal((await(await call(afternoon,'2026-12-28T07:10:00Z')).json()).status,'duplicate');
 fail='TELEGRAM_CONNECTION_ERROR';
-const evening=req('qv-stock-22','2026-12-28T15:00:00Z');
+const evening=req('qv-stock','2026-12-28T15:00:00Z');
 assert.equal((await(await call(evening,'2026-12-28T15:10:00Z')).json()).status,'partial_or_failed');
 assert.equal((await(await call(evening,'2026-12-28T15:11:00Z')).json()).status,'duplicate');
 console.log('PASS Scheduled Telegram stock: Vietnam schedule/time, both recipients, report button, authenticated slot only, duplicate and per-recipient retry guards; no inventory mutations.');
 
 const zEnv={...env,QV_ZALO_ENABLED:'true',ZALO_BOT_TOKEN:'1234:fake-zalo-token',ZALO_REPORT_CHAT_ID:'zgr-test-report'};
 let zCalls=0;
-const zReq=req('qv-stock-06','2026-12-28T23:00:00Z');
+const zReq=req('qv-stock','2026-12-28T23:00:00Z');
 const runZ=()=>handleStockReportSchedule(zReq.clone(),{...opts,env:zEnv,now:new Date('2026-12-28T23:10:00Z'),sendZalo:async(text,{env})=>{
  assert.equal(env.ZALO_REPORT_CHAT_ID,'zgr-test-report');assert.match(text,/Khung 06:00/);assert(!text.includes('<b>'));zCalls++;return zCalls===1?'retry':'sent';
 }});

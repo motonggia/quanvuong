@@ -5,15 +5,15 @@ import {validateInvoiceDelivery} from '../server/invoice-v1_16.js';
 import { getEnvironment } from '../server/db.js';
 import { syncOrdersSafely } from '../server/order-sheet-sync.js';
 import {notifyOrderSafely,fromGoogleSnapshot,fromDatabase} from '../server/telegram.js';
-import {googleEnabled,googleRpc,products,orderEnabled,getHistory,getStock,placeGoogle} from '../server/google-data.js';
+import {googleEnabled,googleRpc,orderEnabled,getHistory,getStock,placeGoogle} from '../server/google-data.js';
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
 const fail=(error,status)=>json({error},status);
 const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function validateOrder(body){
- if(!body||typeof body!=='object'||!idPattern.test(body.requestId||'')||!['Tại cửa hàng','Giao tận nơi'].includes(body.receiving)||!Array.isArray(body.lines)||body.lines.length<1||body.lines.length>9)throw Error('INVALID_ORDER');
+ if(!body||typeof body!=='object'||!idPattern.test(body.requestId||'')||!['Tại cửa hàng','Giao tận nơi'].includes(body.receiving)||!Array.isArray(body.lines)||body.lines.length<1||body.lines.length>18)throw Error('INVALID_ORDER');
  const seen=new Set();
  const lines=body.lines.map(l=>{
-  if(!l||typeof l.sku!=='string'||!/^QV[0-9]{2}$/.test(l.sku)||seen.has(l.sku)||!Number.isInteger(l.quantity)||l.quantity<1||l.quantity>999)throw Error('INVALID_ORDER');
+  if(!l||typeof l.sku!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(l.sku)||seen.has(l.sku)||!Number.isInteger(l.quantity)||l.quantity<1||l.quantity>999)throw Error('INVALID_ORDER');
   seen.add(l.sku);return {sku:l.sku,quantity:l.quantity};
  });
  return {requestId:body.requestId,receiving:body.receiving,lines,...(body.delivery!==undefined?{delivery:validateInvoiceDelivery(body.delivery)}:{})};
@@ -28,13 +28,35 @@ export async function handleOrders(request,loadEnv=getEnvironment){
  const u=new URL(request.url),action=u.searchParams.get('action')||'catalog';
  if(!['GET','POST'].includes(request.method))return fail('Phương thức không hợp lệ.',405);
  if(request.method==='POST'&&(request.headers.get('origin')!==u.origin))return fail('Yêu cầu không hợp lệ.',403);
+ if(request.method==='GET'&&action==='menu'){
+  try{
+   const env=await loadEnv();
+   if(!googleEnabled(env))return fail('Chưa có thực đơn.',503);
+   const items=await (env.googleRpc||googleRpc)({op:'catalog'});
+   return json({items:items.filter(i=>i.menu).map(({menu,name,price})=>({menu,name,price}))});
+  }catch{return fail('Chưa tải được thực đơn.',503)}
+ }
  if(!(request.headers.get('cookie')||'').includes('qv_session='))return fail('Vui lòng đăng nhập.',401);
  try{
   const env=await loadEnv();if(!env)return fail('Chưa kết nối được cơ sở dữ liệu.',503);
   const DB=env.DB,user=await session(request,DB);if(!user)return fail('Vui lòng đăng nhập.',401);
   if(googleEnabled(env)){
    const rpc=env.googleRpc||googleRpc;
-   if(request.method==='GET'&&action==='catalog'){const active=invoiceEnabled();return json({products,enabled:orderEnabled(),invoiceEnabled:active,...(active?{profile:await customerDeliveryProfile(DB,user)}:{})})}
+   if(action==='master'){
+    if(user.role!=='admin')return fail('Không có quyền truy cập.',403);
+    if(request.method==='GET')return json(await rpc({op:'master'}));
+    try{
+     const raw=await request.text();
+     if(raw.length>50000)return fail('Dữ liệu quá lớn.',413);
+     const {version,data,reason}=JSON.parse(raw);
+     return json(await rpc({op:'save_master',actor:user.username,version,data,reason}));
+    }catch(e){
+     if(e.message==='VERSION_CONFLICT')return fail('Dữ liệu đã thay đổi. Tải lại trang.',409);
+     if(e.message==='ITEM_USED')return fail('Mặt hàng đã giao dịch. Hãy ngừng bán.',409);
+     return fail('Không lưu được. Kiểm tra dữ liệu và kết nối.',400);
+    }
+   }
+   if(request.method==='GET'&&action==='catalog'){const active=invoiceEnabled();return json({products:await rpc({op:"catalog"}),enabled:orderEnabled(),invoiceEnabled:active,...(active?{profile:await customerDeliveryProfile(DB,user)}:{})})}
    if(request.method==='GET'&&action==='history'){const customer=user.role==='admin'?null:user.username,orders=getHistory(await rpc({op:'snapshot'}),customer??undefined);if(invoiceEnabled()){const list=await rpc({op:'invoice_list',customer}),by=new Map(list.map(v=>[v.id,v]));for(const o of orders){const v=by.get(o.id);if(v){o.orderCode=o.invoiceCode=invoiceNumber(v.code);if(user.role==='admin')o.invoiceDelivery=v.states}}}return json({orders,invoiceEnabled:invoiceEnabled()})}
    if(request.method==='GET'&&action==='stock'){
     if(user.role!=='admin')return fail('Không có quyền truy cập.',403);

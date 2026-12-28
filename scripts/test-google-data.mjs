@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
-import {googleRpc,products,getHistory,getStock,monthRows,downloadGoogleMonth,runGoogleArchive,placeGoogle} from '../server/google-data.js';
+import {googleRpc,getHistory,getStock,monthRows,downloadGoogleMonth,runGoogleArchive,placeGoogle} from '../server/google-data.js';
 import {handleOrders} from '../api/orders.js';
 const row=['id','2026-12-28T08:00:00+07:00','2026-12-28','KH-test-a',52000,'Đã xác nhận','Tại cửa hàng','uuid'];
 const raw=[[['h'],row,['id2','2026-12-28T09:00:00+07:00','2026-12-28','KH-test-b',26000,'Đã xác nhận','Tại cửa hàng','uuid2']],[['h'],['id','QV01','Xôi chín (gạo nếp cái)','kg',2,26000,52000],['id2','QV01','Xôi chín (gạo nếp cái)','kg',1,26000,26000]],[['h'],['id:QV01','','id','QV01','XUẤT ĐƠN',-2,-2,'']],[['h'],['QV01','Xôi chín (gạo nếp cái)','kg',0,-2,''],['QV08','Hành phi','kg','','','']],[['h']]];
 assert.equal(getHistory(raw,'test-a').length,1);assert.equal(getHistory(raw).length,2);
 assert.equal(getStock(raw).find(x=>x.sku==='QV01').movement,-2);assert.equal(getStock(raw).find(x=>x.sku==='QV08').current,null);
-assert.equal(monthRows(raw,'2026-12','test-a')[0].amount,52000);assert.equal(products.length,9);
+assert.equal(monthRows(raw,'2026-12','test-a')[0].amount,52000);
 let put=0,seen;
-const rpc=async p=>{seen=p;if(p.op==='snapshot')return raw;if(p.op==='purge')return{purged:0};if(p.op==='put'){put++;assert(p.base64.startsWith('UEs'));return{changed:true}}if(p.op==='place')return {id:'test',total:p.lines[0].price*p.lines[0].quantity,duplicate:false};throw Error('TEST_RPC')};
+const rpc=async p=>{seen=p;if(p.op==='snapshot')return raw;if(p.op==='purge')return{purged:0};if(p.op==='put'){put++;assert(p.base64.startsWith('UEs'));return{changed:true}}if(p.op==='place')return {id:'test',total:26000*p.lines[0].quantity,duplicate:false};throw Error('TEST_RPC')};
 const order=await placeGoogle('test-a',{requestId:'22222222-2222-4222-8222-222222222222',receiving:'Tại cửa hàng',lines:[{sku:'QV01',quantity:2}]},rpc);
 assert.equal(order.total,52000);assert.equal(seen.customer,'test-a');
 assert.equal((await downloadGoogleMonth('test-a','2026-12',new Date('2026-12-28T00:00:00Z'),rpc)).subarray(0,2).toString(),'PK');

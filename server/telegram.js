@@ -1,5 +1,4 @@
 const apiBase='https://api.telegram.org';
-const expectedUsername='QuanVuongKhoOrderBot';
 const chatIdPattern=/^-?[1-9]\d{0,18}$/;
 const money=n=>Number(n).toLocaleString('vi-VN')+'đ';
 const number=n=>Number(n).toLocaleString('vi-VN',{maximumFractionDigits:3});
@@ -29,7 +28,7 @@ export function discoverChats(updates,botId){
  const chats=new Map();
  for(const u of updates){
   const m=u?.message,member=u?.my_chat_member;
-  const isStart=typeof m?.text==='string'&&/^\/start(?:@QuanVuongKhoOrderBot)?(?:\s|$)/i.test(m.text);
+  const isStart=typeof m?.text==='string'&&/^\/start(?:@[a-z0-9_]+)?(?:\s|$)/i.test(m.text);
   const isAdded=member?.new_chat_member?.user?.id===botId&&['member','administrator'].includes(member?.new_chat_member?.status);
   const c=isStart?m.chat:isAdded?member.chat:null;
   if(!c||!['private','group','supergroup'].includes(c.type)||!chatIdPattern.test(String(c.id)))continue;
@@ -41,7 +40,7 @@ export function discoverChats(updates,botId){
 }
 export async function inspectTelegram(options={}){
  const me=await telegramCall('getMe',{},options);
- if(me?.is_bot!==true||String(me.username).toLowerCase()!==expectedUsername.toLowerCase())throw Error('TELEGRAM_BOT_MISMATCH');
+ if(me?.is_bot!==true||String(me.id)!==String(options.token||process.env.TELEGRAM_BOT_TOKEN).split(':')[0])throw Error('TELEGRAM_BOT_MISMATCH');
  // No offset is supplied: setup discovery does not acknowledge or consume updates.
  const updates=await telegramCall('getUpdates',{limit:100,timeout:0},options);
  return {username:me.username,candidates:discoverChats(updates,me.id)};

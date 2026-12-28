@@ -47,3 +47,20 @@ const syncDB={withCustomerSyncLock:fn=>fn(tx)};
 assert.equal((await syncOrders(syncDB,{request})).synced,1);assert.equal(tabs.DON_HANG.length,2);assert.equal(tabs.CHI_TIET_DON_HANG.length,4);assert.equal(tabs.NHAT_KY_KHO.length,4);assert.equal(tabs.KHO_THANH_PHAM[1][4],-2);assert.equal(tabs.KHO_THANH_PHAM[2][4],'');assert.equal(tabs.KHO_NGUYEN_LIEU[1][4],2);
 pending=true;assert.equal((await syncOrders(syncDB,{request})).synced,1);assert.equal(writes,1);assert.equal(tabs.DON_HANG.length,2);
 console.log('PASS: order validation, server price response, customer/admin scope, same-origin, pending mirror, negative/unknown/raw stock, idempotent Sheets retry.');
+
+env.dataBackend='google';
+let op;
+env.googleRpc=async p=>{
+ op=p;
+ if(p.op==='catalog')return [{menu:'xoi',name:'Món',price:123,cost:42},{name:'Private',price:321}];
+ return {version:2};
+};
+role='customer';
+assert.equal((await get('master')).status,403);
+assert.equal((await post('master',{})).status,403);
+assert.deepEqual(await (await get('menu',false)).json(),{items:[{name:'Món',menu:'xoi',price:123}]});
+role='admin';
+assert.equal((await post('master',{version:1,actor:'fake',reason:'edit',data:{}})).status,200);
+assert.equal(op.actor,'0900000001');
+assert.equal(op.op,'save_master');
+console.log('PASS admin master access, trusted actor, public menu projection');

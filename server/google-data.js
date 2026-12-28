@@ -2,17 +2,6 @@ import {invoiceNumber} from './invoice-number.js';
 import {createHmac,createHash} from 'node:crypto';
 import {createMonthlyWorkbook} from './monthly-xlsx.js';
 import {availableMonths,monthBounds,monthPolicy} from './monthly-archive.js';
-export const products=Object.freeze([
- ['QV01','Xôi chín (gạo nếp cái)','kg',26000],
- ['QV02','Thịt kho (miếng 50g chín)','miếng',13000],
- ['QV03','Trứng ốp','quả',4000],
- ['QV04','Trứng kho','quả',4000],
- ['QV05','Nước thịt (túi 1kg)','kg',18000],
- ['QV06','Chả lợn','kg',115000],
- ['QV07','Ruốc','kg',250000],
- ['QV08','Hành phi','kg',135000],
- ['QV09','Xúc xích','kg',94000]
-].map(([sku,name,unit,price])=>Object.freeze({sku,name,unit,price,active:true})));
 export function googleEnabled(env){return env?.dataBackend==='google'||process.env.QV_DATA_BACKEND==='google'}
 export function orderEnabled(){return process.env.QV_ORDERS_ENABLED!=='false'}
 export async function googleRpc(payload,{url=process.env.QV_BRIDGE_URL,key=process.env.QV_BRIDGE_SECRET,request=fetch,now=Date.now()}={}){
@@ -71,7 +60,7 @@ export function monthRows(raw,month,customer){
 }
 export async function placeGoogle(user,body,rpc=googleRpc){
  if(!orderEnabled())throw Error('ORDERS_DISABLED');
- const lines=body.lines.map(l=>{const p=products.find(p=>p.sku===l.sku&&p.active);if(!p)throw Error('PRODUCT_UNAVAILABLE');return {...p,quantity:l.quantity}});
+ const lines=body.lines.map(({sku,quantity})=>({sku,quantity}));
  return rpc({op:'place',customer:user,requestId:body.requestId,receiving:body.receiving,lines,...(body.delivery?{invoice:body.delivery}:{}),...(body.lookupOnly?{lookupOnly:true}:{})});
 }
 async function saveMonth(rpc,customer,month,rows){

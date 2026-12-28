@@ -10,30 +10,31 @@ const find=(stock,name)=>{
  if(candidates.length!==1)throw Error('PRODUCT_NOT_UNIQUE');
  return candidates[0];
 };
+const matchesUnit=(item,u)=>[item.unit,...(item.aliases||[])].some(a=>normalize(a)===normalize(u));
 function validateLine(item,quantity,counted,unit){
- if(unit&&normalize(unit)!==normalize(item.unit))throw Error('UNIT_MISMATCH');
- if(!Number.isFinite(quantity)||quantity<=0||quantity>1000000||item.unit!=='kg'&&!Number.isInteger(quantity))throw Error('INVALID_INBOUND');
+ if(unit&&!matchesUnit(item,unit))throw Error('UNIT_MISMATCH');
+ if(!Number.isFinite(quantity)||quantity<=0||quantity>1000000||Number(quantity.toFixed(item.decimals))!==quantity)throw Error('INVALID_INBOUND');
  if(item.current===null||item.current===undefined||item.current===''){
   if(counted===null)throw Error('COUNT_REQUIRED');
-  if(!Number.isFinite(counted)||counted<0||counted>1000000||item.unit!=='kg'&&!Number.isInteger(counted))throw Error('INVALID_COUNT');
+  if(!Number.isFinite(counted)||counted<0||counted>1000000||Number(counted.toFixed(item.decimals))!==counted)throw Error('INVALID_COUNT');
  }else if(counted!==null)throw Error('COUNT_NOT_ALLOWED');
  return {sku:item.sku,quantity,counted};
 }
-const unitRe='kg|quả|qua|miếng|mieng';
+const unitRe='[^0-9| ]+';
 const amountRe=new RegExp('^(\\d{1,7}(?:[.,]\\d{1,3})?)\\s*('+unitRe+')?\\s*(?:\\|\\s*(?:tồn trước|ton truoc)\\s*(\\d{1,7}(?:[.,]\\d{1,3})?)\\s*('+unitRe+')?)?$','i');
 export function parseAmount(text,item){
  const m=String(text||'').trim().match(amountRe);
  if(!m)throw Error('INVALID_INBOUND');
- if(m[4]&&normalize(m[4])!==normalize(item.unit))throw Error('UNIT_MISMATCH');
+ if(m[4]&&!matchesUnit(item,m[4]))throw Error('UNIT_MISMATCH');
  return validateLine(item,qnum(m[1]),m[3]?qnum(m[3]):null,m[2]);
 }
 export function parseInbound(text,stock){
  const input=String(text||'').trim().split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
- if(!input.length||!(/^\/nhapkho(?:@QuanVuongKhoOrderBot)?$/i.test(input[0])||normalize(input[0])==='nhap kho'))throw Error('INVALID_INBOUND');
- const lines=input.slice(1);if(!lines.length||lines.length>11)throw Error('INVALID_INBOUND');
+ if(!input.length||!(/^\/nhapkho(?:@[a-z0-9_]+)?$/i.test(input[0])||normalize(input[0])==='nhap kho'))throw Error('INVALID_INBOUND');
+ const lines=input.slice(1);if(!lines.length||lines.length>100)throw Error('INVALID_INBOUND');
  const results=[],seen=new Set();
  for(const l of lines){
-  const m=l.match(/^(.*?)\s+(\d{1,7}(?:[.,]\d{1,3})?\s*(?:kg|quả|qua|miếng|mieng)?\s*(?:\|\s*(?:tồn trước|ton truoc)\s*\d{1,7}(?:[.,]\d{1,3})?\s*(?:kg|quả|qua|miếng|mieng)?)?)$/i);
+  const m=l.match(/^(.*?)\s+(\d{1,7}(?:[.,]\d{1,3})?\s*(?:[^0-9| ]+)?\s*(?:\|\s*(?:tồn trước|ton truoc)\s*\d{1,7}(?:[.,]\d{1,3})?\s*(?:[^0-9| ]+)?)?)$/i);
   if(!m)throw Error('INVALID_INBOUND');
   const item=find(stock,m[1]);if(seen.has(item.sku))throw Error('DUPLICATE_PRODUCT');seen.add(item.sku);
   results.push(parseAmount(m[2],item));
@@ -41,11 +42,11 @@ export function parseInbound(text,stock){
  return results;
 }
 const errors={
- INVALID_INBOUND:'Nội dung chưa đúng. Ví dụ: Nhập kho\nHành phi 2 kg',
+ INVALID_INBOUND:'Nội dung chưa đúng.',
  PRODUCT_NOT_UNIQUE:'Không xác định đúng mặt hàng. Anh dùng mã trên /tonkho hoặc chọn /nhapkho.',
  DUPLICATE_PRODUCT:'Một mặt hàng xuất hiện nhiều lần. Anh gộp số lượng thành một dòng.',
- UNIT_MISMATCH:'Sai đơn vị mặt hàng. Anh kiểm tra kg, quả hoặc miếng.',
- COUNT_REQUIRED:'Mặt hàng chưa có tồn xác định. Hãy kiểm kê thực tế trước khi nhập. Ví dụ: Xúc xích 2 kg | tồn trước 5 kg.',
+ UNIT_MISMATCH:'Sai đơn vị mặt hàng.',
+ COUNT_REQUIRED:'Mặt hàng chưa có tồn xác định. Hãy kiểm kê thực tế trước khi nhập.',
  COUNT_NOT_ALLOWED:'Mặt hàng đã có tồn xác định, không nhập thêm tồn kiểm kê.',
  INVALID_COUNT:'Số kiểm kê không hợp lệ.',
  STOCK_CHANGED:'Tồn kho đã thay đổi kể từ lúc xem trước. Không ghi nhập. Anh tạo phiếu mới để kiểm tra lại.',
@@ -55,8 +56,8 @@ const errors={
  REQUEST_CONFLICT:'Phiếu không khớp với phiên hiện tại. Anh tạo lại phiếu.'
 };
 export async function processInbound({message,callback,chatId,manager,loadStock,send,rpc=googleRpc,mirror=notifyZaloInbound,env=process.env}){
- const data=callback?.data||'',text=String(message?.text||'').trim(),isImport=/^\/nhapkho(?:@QuanVuongKhoOrderBot)?(?:\s|$)/i.test(text)||normalize(text.split(/\r?\n/)[0])==='nhap kho';
- const prompt=message?.reply_to_message,matchPrompt=prompt?.from?.is_bot===true&&String(prompt.from.username||'').toLowerCase()==='quanvuongkhoorderbot'&&String(prompt.text||'').match(/^NHẬP KHO \[(QV0[1-9]|NL01|NL02)\]/);
+ const data=callback?.data||'',text=String(message?.text||'').trim(),isImport=/^\/nhapkho(?:@[a-z0-9_]+)?(?:\s|$)/i.test(text)||normalize(text.split(/\r?\n/)[0])==='nhap kho';
+ const prompt=message?.reply_to_message,matchPrompt=prompt?.from?.is_bot===true&&String(prompt.from.id||'')===env.TELEGRAM_BOT_TOKEN?.split(':')[0]&&String(prompt.text||'').match(/^NHẬP KHO \[([A-Za-z0-9_-]{1,40})\]/);
  if(!isImport&&!matchPrompt&&!data.startsWith('nk:'))return null;
  const sendText=async(message,reply_markup)=>{const r=await send('sendMessage',{chat_id:chatId,text:message,...(reply_markup?{reply_markup}:{})});if(!r?.message_id)throw Error('TELEGRAM_NO_MESSAGE_ID')};
  const base={actor:manager,chat:chatId};
@@ -65,7 +66,7 @@ export async function processInbound({message,callback,chatId,manager,loadStock,
   if(callback){
    await send('answerCallbackQuery',{callback_query_id:callback.id});
    if(data==='nk:menu'){await showMenu(await loadStock());return 'sent';}
-   if(/^nk:p:(QV0[1-9]|NL01|NL02)$/.test(data)){
+   if(/^nk:p:([A-Za-z0-9_-]{1,40})$/.test(data)){
     const sku=data.split(':')[2],stock=await loadStock(),item=stock.find(x=>x.sku===sku);
     if(!item)throw Error('STOCK_UNAVAILABLE');
     const missing=item.current===null||item.current===undefined||item.current==='';
@@ -93,7 +94,7 @@ export async function processInbound({message,callback,chatId,manager,loadStock,
   const id=createHash('sha256').update('inbound:'+manager+':'+chatId+':'+String(message.message_id)).digest('hex').slice(0,32);
   if(!Number.isSafeInteger(message.message_id))throw Error('INVALID_INBOUND');
   const d=await rpc({op:'inbound_prepare',...base,id,lines});
-  await sendText('📋 XÁC NHẬN PHIẾU NHẬP KHO\n'+d.lines.map(l=>'• '+l.name+': '+n(l.before)+' + '+n(l.quantity)+' = '+n(l.after)+' '+l.unit+(l.counted!==null?' (đã nhập số kiểm kê)':'')).join('\n')+'\nChưa thay đổi kho. Phiếu có hiệu lực 20 phút.',{inline_keyboard:[[{text:'✅ Xác nhận nhập kho',callback_data:'nk:ok:'+id},{text:'Hủy',callback_data:'nk:no:'+id}]]});
+  await sendText('📋 XÁC NHẬN PHIẾU NHẬP KHO\n'+d.lines.map(l=>'• '+l.name+': '+n(l.before)+' + '+n(l.quantity)+' = '+n(l.after)+' '+l.unit+(l.counted!==null?' (đã nhập số kiểm kê)':'')).join('\n')+'\nChưa thay đổi kho. Phiếu hết hạn lúc '+new Date(d.expires).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})+'.',{inline_keyboard:[[{text:'✅ Xác nhận nhập kho',callback_data:'nk:ok:'+id},{text:'Hủy',callback_data:'nk:no:'+id}]]});
   return 'sent';
  }catch(e){
   const message=errors[e?.message]||'Chưa hoàn tất thao tác nhập kho. Nếu đã xác nhận, anh bấm lại đúng nút để kiểm tra phiếu; hệ thống chống ghi trùng.';
