@@ -48,7 +48,7 @@ export function requestFingerprint(user,{revision,...payload}){
 export function command(db,user,input,source,now=Date.now()){
  const {id,type,branch}=input;
  check(/^[a-f0-9-]{32,36}$/.test(id)&&input.confirmed===true&&text(user.id));
- const permission=['reportConfig','policy','fund','grant','rule','categories'].includes(type)?'configure':['accept','approve','extend','close','resolve'].includes(type)?'approve':'write';
+ const permission=['policyDraft','reportConfig','policy','fund','grant','rule','categories'].includes(type)?'configure':['accept','approve','extend','close','resolve'].includes(type)?'approve':'write';
  const rows=scope(db,user,branch,permission);
  const fingerprint=requestFingerprint(user,input);
  const old=db.journal.find(e=>e.id===id);
@@ -81,6 +81,14 @@ export function command(db,user,input,source,now=Date.now()){
   const list=input.categories;
   check(Array.isArray(list)&&list.length&&list.every(c=>text(c.id)&&text(c.name))&&new Set(list.map(c=>c.id)).size===list.length);
   return {...e,categories:list.map(({id,name})=>({id,name}))};
+ }
+ if(type==='policyDraft'){
+  const {zone,cutoff,bps,kitchen,ownership,costSource}=input;
+  check(user.owner&&source==='portal'&&!last(rows,'policy'),'FORBIDDEN');
+  businessDay(now,input);
+  check(integer(bps)&&bps<=10000&&branch!==kitchen&&db.branches.some(b=>b.active&&b.id===kitchen));
+  check(['own','partner'].includes(ownership)&&['kitchen','outlet'].includes(costSource));
+  return {...e,zone,cutoff,bps,kitchen,ownership,costSource};
  }
  if(type==='policy'){
   const {zone,cutoff,bps,kitchen,effective,limit,allowDebt}=input;

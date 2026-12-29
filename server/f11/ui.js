@@ -56,12 +56,12 @@ async function center11(){
      if(type==='adjust')select('ref','Phiếu gốc',v.reversible.map(r=>[r.id,r.note+' · '+fmt(r.amount)]));
      if(type==='fund'){str('name','Tên quỹ');select('kind','Loại',[['cash','Tiền mặt'],['bank','Ngân hàng']]);num('opening','Số dư đầu kỳ')}
      if(type==='policy'){
-      const p=v.policy||approved11;
+      const p=v.policy||v.policyDraft||approved11;
       str('zone','Múi giờ',p.zone);str('cutoff','Bắt đầu ngày',p.cutoff);
-      select('kitchen','Bếp',branches.filter(b=>b.id!==pick.value).map(b=>[b.id,b.name]));
-      select('ownership','Loại điểm bán',[['own','Bếp đầu tư'],['partner','Đối tác']]);
-      select('costSource','Nguồn nguyên liệu chịu giá vốn',[['kitchen','Bếp trung tâm cung cấp'],['outlet','Điểm bán tự mua']]);
-      num('bps','Tỷ lệ bếp (đơn vị 0,01%)',p.bps);num('limit','Hạn mức nợ',p.limit);
+      select('kitchen','Bếp',branches.filter(b=>b.id!==pick.value).map(b=>[b.id,b.name])).value=p.kitchen||'';
+      select('ownership','Loại điểm bán',[['own','Bếp đầu tư'],['partner','Đối tác']]).value=p.ownership||'';
+      select('costSource','Nguồn nguyên liệu chịu giá vốn',[['kitchen','Bếp trung tâm cung cấp'],['outlet','Điểm bán tự mua']]).value=p.costSource||'';
+      num('bps','Tỷ lệ bếp (đơn vị 0,01%)',p.bps);add('limit','Hạn mức nợ (đ)',input('number',p.limit??''),i=>i.value===''?null:Number(i.value));
       add('effective','Hiệu lực từ',input('date'));add('allowDebt','Cho chốt khi còn nợ',selection([['','Chọn…'],['yes','Có'],['no','Không']]),i=>i.value?i.value==='yes':null);
      }
      if(type==='rule'){

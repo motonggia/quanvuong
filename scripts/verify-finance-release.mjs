@@ -1,3 +1,4 @@
+import {setup} from './setup-finance11.mjs';
 import assert from 'node:assert/strict';
 import {googleRpc} from '../server/google-data.js';
 import {view} from '../server/f11/service.js';
@@ -5,6 +6,7 @@ import {metrics} from '../server/reports/metrics.js';
 import {project} from '../server/f11/ledger.js';
 
 export async function verifyFinance(rpc=googleRpc){
+ await setup(rpc);
  const {data}=await rpc({op:'master'});
  const db=await rpc({op:'f11_read'});
  assert.ok(Number.isInteger(db.revision)&&Array.isArray(db.journal));
