@@ -16,7 +16,7 @@ export function view(db,user,{branch,start,end},now){
  const allowed=db.branches.filter(b=>{
   try{scope(db,user,b.id);return true}catch{return false}
  }).map(({id,name})=>({id,name}));
- if(!branch)return {branches:allowed};
+ if(!branch)return {branches:allowed,legacy:!!user.owner&&!db.journal.some(e=>e.type==='policy')};
  const rows=scope(db,user,branch),cfg=settings(rows);
  const today=calendar(db,branch,now);
  const {funds,obligations}=project(db,branch);

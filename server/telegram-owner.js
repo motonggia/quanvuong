@@ -88,7 +88,9 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
  const clear=()=>send('editMessageReplyMarkup',{chat_id:chatId,message_id:callback.message.message_id,reply_markup:{inline_keyboard:[]}});
  try{
   if(['start','menu','help'].includes(action))return await say('🟩 QUÁN VUÔNG · Chủ quán\n'+(action==='help'?'Chọn tác vụ, trả lời trực tiếp câu hỏi của bot rồi kiểm tra trước khi xác nhận.\nNhập kho cộng thêm hàng. Kiểm kê đặt lại số tồn thực tế.\n/menu mở lại các nút.':'Chọn việc cần làm.'),[],{reply_markup:{inline_keyboard:main}});
-  if(env.QV_FINANCE11==='true'&&financeActions.includes(action)){
+  const legacy=env.QV_FINANCE11==='true'&&!arg&&['congno','taichinh'].includes(action)&&
+   !(await rpc({op:'f11_read'})).journal.some(x=>x.type==='policy');
+  if(!legacy&&env.QV_FINANCE11==='true'&&financeActions.includes(action)){
    try{return await financePanel({loadStock,action,arg,part,prompt,m,callback,chatId,env,rpc,say,ask,clear,btn})}
    catch(e){return say(e.message==='STILL_OPEN'?'Nghĩa vụ vẫn còn. Chưa thể đóng.':'Kiểm tra cấu hình, dữ liệu và nhật ký trước khi thử lại.')}
   }

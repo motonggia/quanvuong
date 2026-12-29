@@ -222,3 +222,10 @@ const pageTwo=await tap(await tap(await msg('/congno')));
 assert.match(pageTwo.text,/PAGE10/);
 assert.match((await tap(pageTwo,1)).text,/PAGE10/);
 console.log('PASS paginated debt list reaches later orders');
+{
+ const empty={branches:[],journal:[],ledger:{sales:[],events:[]}};
+ assert.equal((await finance11(async()=>empty,{owner:true,id:'admin'},'portal',{})).legacy,true);
+ assert.equal((await finance11(async()=>empty,{owner:false,id:'staff'},'portal',{})).legacy,false);
+ assert.equal((await finance11(async()=>({...empty,journal:[{type:'policy'}]}),{owner:true,id:'admin'},'portal',{})).legacy,false);
+ console.log('PASS transition from legacy finance without duplicate ledgers');
+}

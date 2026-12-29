@@ -35,7 +35,7 @@ async function center11(){
     status.onchange();alerts.append(status,list);
     section('Quỹ và tài khoản',true).append(table(['Tên','Loại','Số dư'],v.funds.map(f=>[f.name,f.kind==='cash'?'Tiền mặt':'Ngân hàng',money(f.balance)])));
     section('Công nợ và quyết toán',true).append(table(['Nguồn','Ngày','Phải thanh toán','Đã xác nhận','Còn thiếu','Thừa'],v.obligations.map(o=>[o.code||o.id,o.day,money(o.amount),money(o.paid),money(o.due),money(o.excess)])));
-    const actions={fund:'Tạo quỹ',adjust:'Điều chỉnh đảo phiếu',categories:'Danh mục thu chi',policy:'Cấu hình quyết toán',income:'Thu khác',expense:'Chi phí',purchase:'Mua hàng',bill:'Phải trả',receivable:'Phải thu',payment:'Thanh toán công nợ',transfer:'Chuyển quỹ',count:'Đối soát',close:'Chốt doanh thu',remit:'Chuyển về bếp',accept:'Bếp xác nhận',rule:'Cấu hình quy tắc',evidence:'Chứng từ',explain:'Giải trình',extend:'Duyệt gia hạn',resolve:'Duyệt đóng'};
+    const actions={...(v.audit?{grant:'Phân quyền cơ sở'}:{}),fund:'Tạo quỹ',adjust:'Điều chỉnh đảo phiếu',categories:'Danh mục thu chi',policy:'Cấu hình quyết toán',income:'Thu khác',expense:'Chi phí',purchase:'Mua hàng',bill:'Phải trả',receivable:'Phải thu',payment:'Thanh toán công nợ',transfer:'Chuyển quỹ',count:'Đối soát',close:'Chốt doanh thu',remit:'Chuyển về bếp',accept:'Bếp xác nhận',rule:'Cấu hình quy tắc',evidence:'Chứng từ',explain:'Giải trình',extend:'Duyệt gia hạn',resolve:'Duyệt đóng'};
     const form=section('Tạo phiếu và cấu hình',true),kind=selection(Object.entries(actions)),fields=grid(),feedback=e('p');
     let values={};
     const redraw=()=>{
@@ -47,6 +47,11 @@ async function center11(){
      const json=(k,label,data)=>{const t=e('textarea');t.rows=8;t.value=JSON.stringify(data,null,2);return add(k,label,t,i=>JSON.parse(i.value))};
      const funds=v.funds.map(f=>[f.id,f.name+' · '+fmt(f.balance)]);
      const categories=v.categories||[];
+     if(type==='grant'){
+      add('member','Tên tài khoản quản trị trên web',input('text'),i=>'web:'+i.value.trim());
+      json('rights','Quyền read, write, approve, configure · [] để thu hồi',[]);
+      json('funds','Mã quỹ được phép dùng · [] để không cấp quyền quỹ',[]);
+     }
      if(type==='categories')json('categories','Danh mục',categories.length?categories:approved11.categories);
      if(type==='adjust')select('ref','Phiếu gốc',v.reversible.map(r=>[r.id,r.note+' · '+fmt(r.amount)]));
      if(type==='fund'){str('name','Tên quỹ');select('kind','Loại',[['cash','Tiền mặt'],['bank','Ngân hàng']]);num('opening','Số dư đầu kỳ')}
@@ -89,7 +94,7 @@ async function center11(){
      const drafts=v.proposals.filter(r=>r.type===type);
      if(drafts.length)select('proposal','Duyệt đề nghị',drafts.map(r=>[r.id,r.note+' · '+fmt(r.amount)]));
      if(type==='extend'||['bill','receivable'].includes(type))add(type==='extend'?'deadline':'dueAt','Hạn theo giờ máy',input('datetime-local'),i=>i.value?Date.parse(i.value):undefined);
-     if(!['categories','policy','fund','rule','close','accept'].includes(type)){
+     if(!['grant','categories','policy','fund','rule','close','accept'].includes(type)){
       if(!['evidence','explain','extend','resolve'].includes(type)){
        num('amount','Số tiền (đ)');str('bankRef','Mã giao dịch nếu qua ngân hàng');
       }

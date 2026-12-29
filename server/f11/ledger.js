@@ -73,6 +73,8 @@ export function command(db,user,input,source,now=Date.now()){
  }
  if(type==='grant'){
   check(user.owner&&text(input.member)&&Array.isArray(input.rights)&&input.rights.every(x=>['read','approve','write','configure'].includes(x))&&Array.isArray(input.funds)&&input.funds.every(text),'FORBIDDEN');
+  check(!input.member.endsWith(':')&&(!input.rights.length||input.rights.includes('read'))&&
+   input.funds.every(id=>rows.some(f=>f.type==='fund'&&f.id===id)),'INVALID_GRANT');
   return {...e,member:input.member,rights:input.rights,funds:input.funds};
  }
  if(type==='categories'){

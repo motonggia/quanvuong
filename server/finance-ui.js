@@ -27,8 +27,9 @@ async function financePage(){
  x.append(title('THU CHI & CÔNG NỢ','Chỉ ghi sổ sau khi kiểm tra thực tế. Mã QR không xác nhận thanh toán.'),status);mount(x);
  if(typeof center11==='function')x.prepend(button('Trung tâm tài chính V1.1',center11));
  try{
- const [j,master]=await Promise.all([typeof center11==='function'?null:orderApi('finance'),orderApi('master')]);
- if(typeof center11==='function'){
+ const [initial,master]=await Promise.all([orderApi(typeof center11==='function'?'finance11':'finance'),orderApi('master')]);
+ const j=initial.legacy?await orderApi('finance'):initial;
+ if(typeof center11==='function'&&!initial.legacy){
   status.textContent='Mở trung tâm V1.1 để xem sổ theo cơ sở, thu chi và quyết toán.';
   productionForm(x,master.data.items||[]);return;
  }
