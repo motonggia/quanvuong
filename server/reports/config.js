@@ -16,7 +16,7 @@ export function validate(c){
   object(r,['ai','enabled','slots','weekdays','targets']);
   require(!Object.hasOwn(r,'ai')||typeof r.ai==='boolean');
   require(typeof r.enabled==='boolean'&&(!r.enabled||catalog[code].approved));
-  for(const [items,test] of [[r.slots,x=>typeof x==='string'&&/^([01]\d|2[0-3]):[0-5][05]$/.test(x)],
+  for(const [items,test] of [[r.slots,x=>typeof x==='string'&&/^([01]\d|2[0-3]):(00|30)$/.test(x)],
     [r.weekdays,x=>Number.isInteger(x)&&x>=1&&x<=7],[r.targets,x=>['owner','stock-group'].includes(x)]]){
    require(Array.isArray(items)&&(!r.enabled||items.length)&&items.every(test)&&new Set(items).size===items.length);
   }

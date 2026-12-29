@@ -30,7 +30,7 @@ Chủ quán lưu cấu hình toàn hệ thống qua màn hình xem trước. Cá
 {"thresholds":{},"reports":{"BC14":{"enabled":false,"ai":false,"slots":[],"weekdays":[],"targets":[]}}}
 ```
 
-- slots theo HH:mm, bội 5 phút theo lịch gọi nền. weekdays từ 1 đến 7, bắt đầu thứ Hai.
+- slots theo HH:mm, bội 30 phút theo lịch gọi nền. weekdays từ 1 đến 7, bắt đầu thứ Hai.
 - targets nhận owner cho Telegram riêng và stock-group cho nhóm Zalo đã ghép. Zalo cần quyền gửi tài chính của hệ thống.
 - thresholds cho loss, short, pending, cashGap, bankGap dùng warning và critical theo đồng nguyên dương. Chưa có ngưỡng thì giá trị dương hiện ⚪.
 - ai chỉ dùng khi gửi lịch BC14 và được bật riêng. DeepSeek nhận khóa cảnh báo và màu. Hệ thống kiểm tra danh sách trả về và tự ghép lời đề xuất. Giữ hạn mức AI hiện tại.

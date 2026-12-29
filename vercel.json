@@ -39,8 +39,7 @@
       "requestMethod": "GET"
     },
     "qv-finance11": {
-      "jitter": 1,
-      "schedule": "*/5 * * * *",
+      "schedule": "*/30 * * * *",
       "timezone": "Asia/Ho_Chi_Minh",
       "path": "/api/stock-report",
       "requestMethod": "GET"

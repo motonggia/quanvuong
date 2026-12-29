@@ -125,7 +125,7 @@ async function center11(){
       const code=choose.value;
       try{const r=await call('&reportCode='+code);if(choose.value===code)out.textContent=r.text}catch{out.textContent='Không thể đối chiếu dữ liệu'}
      }),out,field('Cấu hình chung · giờ Việt Nam, thứ Hai = 1, Chủ nhật = 7',cfg),
-     e('p','Chỉ BC14 được phép bật. slots theo HH:mm mỗi 5 phút. targets gồm owner (Telegram) và stock-group (Zalo).'),
+     e('p','Chỉ BC14 được phép bật. slots theo HH:mm mỗi 30 phút. targets gồm owner (Telegram) và stock-group (Zalo).'),
      button('Lưu cấu hình báo cáo',async()=>{
       try{
        const config=JSON.parse(cfg.value);
