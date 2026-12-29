@@ -8,6 +8,7 @@ process.env.QV_FINANCE11='true';process.env.QV_FINANCE11_OWNER='admin';
 const {handleTelegram}=await import('../api/telegram.js');
 const db={branches:[{id:'A',active:true,name:'A'},{id:'B',active:true,name:'B'}],journal:[],ledger:{sales:[],events:[]},categories:[],inbound:[]};
 const rpc=async p=>{
+ if(p.op==='master')return {data:{branch:'A',items:[{sku:'X1',name:'Gạo',active:true,kind:'product',unit:'kg',step:0.5,price:25000}],units:[{name:'kg',aliases:[],decimals:1}]}};
  if(p.op==='f11_read')return structuredClone({...db,revision:db.journal.length});
  assert.equal(p.op,'f11_append');
  assert.equal(p.revision,db.journal.length);
@@ -99,7 +100,7 @@ try{
   assert.equal(url,'https://api.deepseek.com/chat/completions');
   assert.equal(opts.headers.Authorization,'Bearer fixture-only');
   assert.deepEqual(JSON.parse(opts.body).messages.slice(1),[{role:'user',content:aiText.slice(3)}]);
-  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(answer)}}]});
+  return Response.json({usage:{prompt_tokens:90,completion_tokens:10},choices:[{finish_reason:'stop',message:{content:JSON.stringify(answer)}}]});
  };
  const askAI=async text=>msg(text,await tap(await tap(await msg('/soquy')),2));
  assert.match((await askAI('Chi 50k điện')).text,/Phiếu nháp/);
@@ -117,10 +118,22 @@ try{
   assert.match(result.text,match);
   assert.match(result.text,type==="stock"?/^Toàn hệ thống/:/^Cơ sở A/);
  }
- assert.deepEqual(db,before);
+ const business=state=>state.journal.filter(e=>!['aiReserve','aiUsage'].includes(e.type));
+
+ assert.match((await tap(await tap(await msg('/soquy')),3)).text,/600 token/);
  console.log("PASS five read routes ignore injected writes and branch changes");
  answer={type:"expense",note:"test",amount:1};
- for(answer of [{...answer,type:'payment'},{...answer,amount:-1},{}]){
+ for(const type of ['order','inbound','outbound']){
+  answer={type,confirmed:true,lines:[{name:'Gạo',quantity:1.5,unit:'kg',price:1}]};
+  const result=await askAI(aiText);
+  assert.match(result.text,type==='order'?/37.500đ/:/Chưa thay đổi tồn kho/);
+  assert.doesNotMatch(JSON.stringify(result.reply_markup),/fconfirm/);
+ }
+ answer={type:'analysis'};
+ assert.match((await askAI(aiText)).text,/Thực nhận trừ doanh thu/);
+ assert.deepEqual(business(db),business(before));
+ console.log('PASS Telegram review-only drafts and local reconciliation');
+ for(answer of [{type:'expense',amount:-1,note:'test'},{...answer,type:'payment'},{type:'expense',amount:1.5,note:'test'},{}]){
   assert.match((await askAI(aiText)).text,/Chưa tạo/);
  }
  globalThis.fetch=async()=>new Response('fixture-only',{status:402});

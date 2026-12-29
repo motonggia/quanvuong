@@ -47,3 +47,9 @@ Dừng job và ghi mới, lưu bản sao sổ và giao dịch phát sinh. Tắt 
 - server/maintenance.js
 - server/telegram-owner.js
 - vercel.json
+
+## Trợ lý DeepSeek trên Telegram
+
+Chủ quán mở /soquy, chọn cơ sở, chọn Nhập nhanh / Hỏi AI. Chỉ tin nhắn bắt đầu bằng AI và khoảng trắng mới gửi phần văn bản tiếp theo đến DeepSeek. Không đưa thông tin cá nhân vào yêu cầu. Đơn hàng và phiếu nhập/xuất là bản xem trước trong chat. Không có nút ghi sổ cho các bản này. Báo cáo chênh lệch sử dụng số liệu từ API nội bộ. Chênh lệch giữa tiền thu hôm nay và doanh thu hôm nay có thể do thu nợ khác kỳ.
+
+Chi phí AI hiển thị theo ngày và tháng giờ Việt Nam, tổng hợp toàn hệ thống. Cấu hình QV_AI_INPUT_VND_PER_M và QV_AI_OUTPUT_VND_PER_M theo đồng trên một triệu token, QV_AI_MONTHLY_VND theo đồng mỗi tháng. Đây là dự toán theo đơn giá cấu hình, chưa tính chiết khấu cache. Khi có hạn mức, hệ thống dự phòng 6000 token đầu vào và 512 đầu ra trước mỗi yêu cầu. Thiếu số liệu phản hồi thì giữ phần dự phòng. Thiếu đơn giá khi đã đặt hạn mức thì ngừng gọi. Chưa đặt hạn mức thì chi phí không bị giới hạn. Nhật ký chỉ lưu thông tin sử dụng, không lưu câu lệnh trong sự kiện đo token. Các phép thử trực tiếp trên Preview nằm ngoài bộ đếm của bot.

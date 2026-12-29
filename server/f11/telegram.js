@@ -1,4 +1,4 @@
-import {deepseekIntent} from './deepseek.js';
+import {askModel,usageText,draftLines,analysisText} from './assistant.js';
 import {formatStockReport} from '../telegram-stock.js';
 import {extractDraft} from './intake.js';
 import {createHmac} from 'node:crypto';
@@ -6,7 +6,7 @@ import {messageId,foldPayload} from '../telegram-finance.js';
 import {finance11,view} from './service.js';
 import {card,buttons} from './worker.js';
 
-export const actions=['collect','payvia','paidin','taichinh','congno','canhbao','info','evidence','explain','requestExtension','resolve','payment','finput','fconfirm','quyettoan','quytien','caubinhtc','soquy'];
+export const actions=['aiusage','collect','payvia','paidin','taichinh','congno','canhbao','info','evidence','explain','requestExtension','resolve','payment','finput','fconfirm','quyettoan','quytien','caubinhtc','soquy'];
 const usage={
  settle:'Mã nghĩa vụ | số đồng | mã quỹ | nội dung | mã ngân hàng nếu có',
  accept:'Mã chuyển | mã quỹ nhận',
@@ -44,6 +44,9 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
   return say(res.duplicate?'Đã ghi trước đó.':'Đã ghi · '+res.id);
  }
  const db=await rpc({op:'f11_read'});
+ if(action==='aiusage'){
+  try{return say(usageText(db))}catch{return say('Cần kiểm tra cấu hình đơn giá và hạn mức DeepSeek.')}
+ }
  const token=(branch,o,f)=>sign('collect',[branch,o.id,o.due,f?.id]).slice(0,16);
  const unpaid=v=>v.obligations.filter(o=>o.type==='sale'&&o.due>0);
  if(['collect','payvia','paidin'].includes(action)){
@@ -81,7 +84,7 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
  if(['taichinh','congno','quyettoan','quytien','caubinhtc','soquy','canhbao'].includes(action)&&!arg){
   return say(branches.length?'Chọn cơ sở':'Cần cấu hình cơ sở.',branches.map(b=>[btn(action+':'+b.id,b.name)]));
  }
- if(action==='finput'&&arg)return ask('finput',arg,usage[part]+(part==='proposal'&&process.env.DEEPSEEK_API_KEY?'\nGõ AI trước câu hỏi về doanh thu hôm nay, công nợ, quỹ, cảnh báo, tồn kho toàn hệ thống hoặc khoản thu chi để gửi nội dung cho DeepSeek (tốn phí API). Không gửi dữ liệu cá nhân.':'')+'\n'+part);
+ if(action==='finput'&&arg)return ask('finput',arg,usage[part]+(part==='proposal'&&process.env.DEEPSEEK_API_KEY?'\nGõ AI trước yêu cầu soạn đơn, nhập/xuất kho (ghi rõ tên, số lượng và đơn vị), phân tích chênh lệch hoặc câu hỏi về doanh thu hôm nay, công nợ, quỹ, cảnh báo, tồn kho toàn hệ thống hoặc khoản thu chi để gửi nội dung cho DeepSeek (tốn phí API). Không gửi dữ liệu cá nhân.':'')+'\n'+part);
  if(['taichinh','congno','quyettoan','quytien','caubinhtc','soquy','canhbao'].includes(action)){
   const v=view(db,user,{branch:arg},Date.now());
   if(action==='taichinh'){
@@ -103,7 +106,7 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
    return say(lines.join('\n').slice(0,3800)||'Không có nợ mở.',[...(nav.length?[nav]:[]),...pageRows.filter(o=>o.type==='sale'&&o.due>0).map(o=>[btn('collect:'+arg+':'+token(arg,o),'Thu '+o.id+' · '+money(o.due))]),[btn('finput:'+arg+':settle','Ghi thanh toán'),btn('finput:'+arg+':accept','Bếp nhận')],[btn('finput:'+arg+':bill','Thêm khoản phải trả')]]);
   }
   if(action==='quytien')return say(v.funds.map(f=>f.name+' · '+f.balance+'đ · '+f.id).join('\n')||'Cần cấu hình quỹ.',[[btn('finput:'+arg+':count','Đối soát'),btn('finput:'+arg+':transfer','Chuyển quỹ')]]);
-  if(action==='soquy')return say('Ghi sổ '+arg,[[btn('finput:'+arg+':income','Thu khác'),btn('finput:'+arg+':expense','Chi phí')],[btn('finput:'+arg+':proposal','Nhập nhanh / Hỏi AI')]]);
+  if(action==='soquy')return say('Ghi sổ '+arg,[[btn('finput:'+arg+':income','Thu khác'),btn('finput:'+arg+':expense','Chi phí')],[btn('finput:'+arg+':proposal','Nhập nhanh / Hỏi AI')],[btn('aiusage','Chi phí AI')]]);
   if(action==='canhbao'){
    const open=v.alerts.filter(i=>i.status==='open');
    return say('Đang xử lý '+open.length+' · Cần cấu hình '+v.rules.filter(r=>r.state==='Cần cấu hình').length+' · Chờ nguồn dữ liệu '+v.rules.filter(r=>r.state==='Chờ nguồn dữ liệu').length,open.slice(0,15).map(i=>[btn('info:'+i.id,i.code+' '+String(i.sourceId).slice(0,30))]));
@@ -138,7 +141,12 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
   if(ai&&!process.env.DEEPSEEK_API_KEY)return say('Chưa cấu hình DeepSeek. Dùng mẫu Chi 350k tiền điện.');
   try{
    const text=ai?message.trim().slice(2).trim():message;
-   const intent=ai?await deepseekIntent({kind:'text',text}):null;
+   const intent=ai?await askModel(rpc,db,x,text,user.id):null;
+   if(intent?.type==='analysis')return say(analysisText(v));
+   if(['order','inbound','outbound'].includes(intent?.type)){
+    const {data}=await rpc({op:'master'});
+    return say(draftLines(intent,data,branch));
+   }
    if(intent?.type==='stock')return say('Toàn hệ thống\n'+formatStockReport(await loadStock()),[],{parse_mode:'HTML'});
    const route=new Map([['report','taichinh'],['debt','congno'],['funds','quytien'],['alerts','canhbao']]).get(intent?.type);
    if(route){
@@ -146,7 +154,10 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
     return panel({action:route,arg:branch,chatId,env,rpc,btn,say:body=>say(('Cơ sở '+branch+' · Tổng quan\n'+body).slice(0,4000))});
    }
    x.draft=await extractDraft({kind:'text',text},ai?async()=>intent:undefined);
-  }catch{return say('Chưa tạo được phiếu. Hãy nhập theo mẫu Chi 350k tiền điện.')}
+  }catch(error){
+   if(['AI_LIMIT','AI_CONFIG'].includes(error.message))return say('Đã dừng AI. Kiểm tra hạn mức và đơn giá. Các nút nhập tay vẫn dùng được.');
+   return say('Chưa tạo được phiếu. Kiểm tra tên, đơn vị, số lượng hoặc nhập thủ công.');
+  }
  }
  else if(type==='close')x.day=a;
  else if(type==='rule'){x.code=a;x.config=JSON.parse(b)}
