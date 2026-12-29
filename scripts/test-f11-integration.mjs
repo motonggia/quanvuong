@@ -85,3 +85,38 @@ console.log('PASS isolated bank adapter, unverified, replay and reference confli
 assert.match((await tap(await msg('/taichinh'))).text,/Doanh thu/);
 assert.match((await tap(await msg('/congno'))).text,/Không có nợ/);
 console.log('PASS Telegram consolidated V1.1 navigation and paid balances');
+
+const oldFetch=globalThis.fetch,oldKey=process.env.DEEPSEEK_API_KEY;
+try{
+ delete process.env.DEEPSEEK_API_KEY;
+ const prompt=await tap(await tap(await msg('/soquy')),2);
+ const aiText='AI Hôm nay trả tiền điện hai triệu';
+ assert.match((await msg(aiText,prompt)).text,/Chưa cấu hình/);
+ process.env.DEEPSEEK_API_KEY='fixture-only';
+ let calls=0,answer={type:'expense',amount:2000000,note:'điện',confirmed:true};
+ globalThis.fetch=async(url,opts)=>{
+  calls++;
+  assert.equal(url,'https://api.deepseek.com/chat/completions');
+  assert.equal(opts.headers.Authorization,'Bearer fixture-only');
+  assert.deepEqual(JSON.parse(opts.body).messages.slice(1),[{role:'user',content:aiText.slice(3)}]);
+  return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify(answer)}}]});
+ };
+ const askAI=async text=>msg(text,await tap(await tap(await msg('/soquy')),2));
+ assert.match((await askAI('Chi 50k điện')).text,/Phiếu nháp/);
+ assert.equal(calls,0);
+ const preview=await askAI(aiText);
+ const payload=JSON.parse(preview.text.split('\n').at(-1));
+ assert.equal(payload.type,'proposal');
+ assert.equal(payload.draft.confirmed,false);
+ assert.equal(payload.draft.amount,2000000);
+ assert.equal(calls,1);
+ for(answer of [{...answer,type:'payment'},{...answer,amount:-1},{}]){
+  assert.match((await askAI(aiText)).text,/Chưa tạo/);
+ }
+ globalThis.fetch=async()=>new Response('fixture-only',{status:402});
+ assert.match((await askAI(aiText)).text,/Chưa tạo/);
+ console.log('PASS DeepSeek explicit opt-in, draft only, invalid outputs and billing error');
+}finally{
+ globalThis.fetch=oldFetch;
+ if(oldKey===undefined)delete process.env.DEEPSEEK_API_KEY;else process.env.DEEPSEEK_API_KEY=oldKey;
+}

@@ -1,3 +1,4 @@
+import {deepseekDraft} from './deepseek.js';
 import {extractDraft} from './intake.js';
 import {createHmac} from 'node:crypto';
 import {messageId,foldPayload} from '../telegram-finance.js';
@@ -36,7 +37,7 @@ export async function panel({action,arg,part,prompt,m,callback,chatId,env,rpc,sa
  if(['taichinh','congno','quyettoan','quytien','caubinhtc','soquy','canhbao'].includes(action)&&!arg){
   return say(branches.length?'Chọn cơ sở':'Cần cấu hình cơ sở.',branches.map(b=>[btn(action+':'+b.id,b.name)]));
  }
- if(action==='finput'&&arg)return ask('finput',arg,usage[part]+'\n'+part);
+ if(action==='finput'&&arg)return ask('finput',arg,usage[part]+(part==='proposal'&&process.env.DEEPSEEK_API_KEY?'\nGõ AI trước câu tự nhiên để gửi nội dung cho DeepSeek (tốn phí API). Không gửi dữ liệu cá nhân.':'')+'\n'+part);
  if(['taichinh','congno','quyettoan','quytien','caubinhtc','soquy','canhbao'].includes(action)){
   const v=view(db,user,{branch:arg},Date.now());
   if(action==='taichinh'){
@@ -81,7 +82,13 @@ export async function panel({action,arg,part,prompt,m,callback,chatId,env,rpc,sa
  else if(type==='count')Object.assign(x,{fund:a,amount:b?Number(b):null,note:c});
  else if(type==='transfer')Object.assign(x,{from:a,to:b,amount:Number(c),note:d,bankRef:f});
  else if(type==='bill')Object.assign(x,{amount:Number(a),document:b,note:c,category:d,dueAt:f?Date.parse(f):undefined});
- else if(type==='proposal')x.draft=await extractDraft({kind:'text',text:message});
+ else if(type==='proposal'){
+  const ai=/^ai\s+/i.test(message.trim());
+  if(ai&&!process.env.DEEPSEEK_API_KEY)return say('Chưa cấu hình DeepSeek. Dùng mẫu Chi 350k tiền điện.');
+  try{
+   x.draft=await extractDraft({kind:'text',text:ai?message.trim().slice(2).trim():message},ai?deepseekDraft:undefined);
+  }catch{return say('Chưa tạo được phiếu. Hãy nhập theo mẫu Chi 350k tiền điện.')}
+ }
  else if(type==='close')x.day=a;
  else if(type==='rule'){x.code=a;x.config=JSON.parse(b)}
  else if(['expense','income'].includes(type))Object.assign(x,{amount:Number(a),[type==='expense'?'from':'to']:b,note:c,document:d,category:f,bankRef:g});
@@ -93,7 +100,7 @@ export async function panel({action,arg,part,prompt,m,callback,chatId,env,rpc,sa
  else return say('Dữ liệu không hợp lệ.');
  if(type==='accept'&&!v.pending.some(t=>t.id===a))return say('Không có khoản chuyển đang chờ.');
  if(type==='bill'&&f&&!Number.isFinite(x.dueAt))return say('Hạn không hợp lệ.');
- const stamp=String(Date.now()),text=['Kiểm tra · '+branch+' · '+type,type==='accept'?'Nhận '+v.pending.find(t=>t.id===a).amount+'đ · '+message:attachment?'Ảnh chứng từ · chưa xác nhận tiền':message,'Xác nhận trong 10 phút',JSON.stringify(x)].join('\n');
+ const stamp=String(Date.now()),text=['Kiểm tra · '+branch+' · '+type,type==='proposal'?message+'\nPhiếu nháp · '+(x.draft.type==='expense'?'Chi':'Thu')+' '+x.draft.amount.toLocaleString('vi-VN')+'đ · '+x.draft.note+' · chưa ghi sổ':type==='accept'?'Nhận '+v.pending.find(t=>t.id===a).amount+'đ · '+message:attachment?'Ảnh chứng từ · chưa xác nhận tiền':message,'Xác nhận trong 10 phút',JSON.stringify(x)].join('\n');
  if(text.length>4000)return say('Nội dung quá dài.');
  return say(text,[[btn('fconfirm:'+stamp+':'+sign(stamp,text),'Xác nhận'),btn('cancel','Hủy')]],foldPayload(text));
 }
