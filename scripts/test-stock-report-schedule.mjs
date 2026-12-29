@@ -49,7 +49,7 @@ const runZ=()=>handleStockReportSchedule(zReq.clone(),{...opts,env:zEnv,now:new 
  assert.equal(env.ZALO_REPORT_CHAT_ID,'zgr-test-report');assert.match(text,/Khung 06:00/);assert(!text.includes('<b>'));zCalls++;return zCalls===1?'retry':'sent';
 }});
 fail='';
-assert.equal((await runZ()).status,503);assert.equal((await(await runZ()).json()).delivered,1);assert.equal((await(await runZ()).json()).status,'duplicate');assert.equal(zCalls,2);
+assert.equal((await(await runZ()).json()).delivered,3);assert.equal((await(await runZ()).json()).status,'duplicate');assert.equal(zCalls,2);
 console.log('PASS Zalo scheduled stock: plain-text report, 3 recipients, retry only Zalo, no duplicate Telegram messages.');
 const empty=await handleStockReportSchedule(req('qv-stock','2026-12-29T23:00:00Z'),{...opts,now:new Date('2026-12-29T23:05:00Z'),loadStock:async()=>[],send:()=>assert.fail('empty schedule')});
 assert.equal((await empty.json()).reason,'empty_stock');

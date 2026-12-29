@@ -1,3 +1,4 @@
+import {alertZalo,retryZalo} from './zalo-delivery.js';
 import {invoiceNumber} from './invoice-number.js';
 import { createHash } from 'node:crypto';
 import { paymentConfig } from './invoice-payment.js';
@@ -24,8 +25,8 @@ export async function loadInvoice(rpc,id,user){
 }
 export const viewInvoice=loadInvoice;
 // A deliberate admin resend is separate from the automatic delivery ledger.
-export async function resendInvoice(invoice,{env=process.env,render=buildInvoiceArtifacts,request=fetch}={}){
- const targets=photoTargets(env);
+export async function resendInvoice(invoice,{env=process.env,render=buildInvoiceArtifacts,request=fetch,only}={}){
+ const targets=photoTargets(env).filter(t=>!only||t===only);
  if(!targets.length)return {status:'not_configured'};
  const {png}=await render(invoice,{env,formats:['png']});
  const states=Object.fromEntries(await Promise.all(targets.map(async t=>[t,await sendInvoicePhoto(t,invoice,png,{env,request})])));
@@ -42,7 +43,7 @@ export function photoTargets(env=process.env){
 }
 export async function sendInvoicePhoto(target,invoice,png,{env=process.env,request=fetch}={}){
  if(!photoTargets(env).includes(target))return 'failed';
- if(target==='zalo')return sendZaloPhoto(invoice,png,{env,request});
+ if(target==='zalo')return retryZalo(()=>sendZaloPhoto(invoice,png,{env,request}));
  const token=env.TELEGRAM_BOT_TOKEN;
  const chat=target==='manager'?env.TELEGRAM_MANAGER_CHAT_ID:env.TELEGRAM_GROUP_CHAT_ID;
  const base='https://api.telegram.org';
@@ -57,7 +58,7 @@ export async function sendInvoicePhoto(target,invoice,png,{env=process.env,reque
 }
 // Render before claiming so a temporary renderer failure does not lose a notification.
 // An ambiguous send is never automatically repeated (would risk duplicate messages).
-export async function notifyInvoiceSafely(id,{rpc=googleRpc,env=process.env,render=buildInvoiceArtifacts,request=fetch}={}){
+export async function notifyInvoiceSafely(id,{alert=alertZalo,rpc=googleRpc,env=process.env,render=buildInvoiceArtifacts,request=fetch}={}){
  const targets=photoTargets(env);if(!targets.length)return {status:'not_configured'};
  try{
   const invoice=await loadInvoice(rpc,id,{role:'admin'});if(!invoice)return {status:'not_found'};
@@ -67,7 +68,8 @@ export async function notifyInvoiceSafely(id,{rpc=googleRpc,env=process.env,rend
   if(claim.targets.some(t=>!targets.includes(t)))throw Error('INVOICE_TARGET_INVALID');
   const states=Object.fromEntries(await Promise.all(claim.targets.map(async t=>[t,await sendInvoicePhoto(t,invoice,png,{env,request})])));
   await rpc({op:'invoice_finish',id,states});
+  if(states.zalo&&states.zalo!=='sent')await alert(invoiceNumber(invoice.code),states.zalo,{env,id});
   return {status:Object.values(states).every(v=>v==='sent')?'sent':'partial',states};
- }catch{console.warn('QV_INVOICE_DELIVERY_PENDING');return {status:'pending'}}
+ }catch{console.warn('QV_INVOICE_DELIVERY_PENDING');if(targets.includes('zalo'))await alert('Hóa đơn chưa xác minh','unknown',{env,id});return {status:'pending'}}
 }
 export function assertInvoiceReady(env=process.env){return paymentConfig(env)}

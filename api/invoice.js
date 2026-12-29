@@ -19,7 +19,9 @@ export async function handleInvoice(request,{loadEnv=getEnvironment,render=build
     if(request.headers.get('x-qv-resend')!=='1')return json({error:'Thiếu xác nhận gửi lại.'},400);
     const invoice=await viewInvoice(rpc,id,user);
     if(!invoice)return json({error:'Không tìm thấy hóa đơn.'},404);
-    return json(await resend(invoice,{render}));
+    const only=url.searchParams.get('target');
+    if(only!==null&&only!=='zalo')return json({error:'Kênh không hợp lệ.'},400);
+    return json(await resend(invoice,{render,only}));
    }
    return json(await notifyInvoiceSafely(id,{rpc}));
   }

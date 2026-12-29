@@ -1,3 +1,4 @@
+import {alertZalo,retryZalo} from './zalo-delivery.js';
 import {invoiceNumber} from './invoice-number.js';
 // Outbound-only Zalo Bot API. Never log request URLs, tokens, recipient IDs or raw responses.
 const API='https://bot-api.zaloplatforms.com';
@@ -33,7 +34,7 @@ export async function sendZaloPhoto(invoice,png,{env=process.env,request=fetch}=
  return (await call('sendPhoto',f,{env,request})).state;
 }
 // Only a confirmed, committed receipt can be claimed; no draft or rejected operation is sent.
-export async function notifyZaloInbound(requestId,{rpc,env=process.env,send=sendZaloText}={}){
+export async function notifyZaloInbound(requestId,{rpc,env=process.env,send=sendZaloText,alert=alertZalo}={}){
  if(!zaloEnabled(env))return 'not_configured';
  try{
   const claim=await rpc({op:'zalo_inbound_claim',id:requestId});
@@ -42,9 +43,10 @@ export async function notifyZaloInbound(requestId,{rpc,env=process.env,send=send
   if(!receipt||!Array.isArray(receipt.lines)||!receipt.lines.length)throw Error('RECEIPT');
   const n=x=>Number(x).toLocaleString('vi-VN',{maximumFractionDigits:3});
   const text='✅ ĐÃ NHẬP KHO\nMã phiếu: '+receipt.id+'\n'+receipt.lines.map(l=>'• '+l.name+': +'+n(l.quantity)+' '+l.unit+' | Tồn '+n(l.after)+' '+l.unit).join('\n');
-  const state=await send(text,{env});
+  const state=await retryZalo(()=>send(text,{env}));
   if(!['sent','retry','failed','unknown'].includes(state))throw Error('RECEIPT_RESULT');
   await rpc({op:'zalo_inbound_finish',id:requestId,state});
+  if(state!=='sent')await alert('Phiếu '+receipt.id,state,{env});
   return state;
- }catch{console.warn('QV_ZALO_INBOUND_PENDING');return 'unknown'}
+ }catch{console.warn('QV_ZALO_INBOUND_PENDING');await alert('Nhập kho','unknown',{env});return 'unknown'}
 }

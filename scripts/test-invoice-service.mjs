@@ -43,3 +43,18 @@ const {resendInvoice}=await import('../server/invoice-service.js');
 assert.equal((await resendInvoice(invoice,{env:config,render,request})).status,'sent');
 assert.equal(sendCount,6);
 console.log('PASS stored invoice view, owner isolation, admin-only explicit resend, no order or stock writes');
+const {alertZalo,retryZalo}=await import('../server/zalo-delivery.js');
+let attempts=0,alerts=[];
+assert.equal(await retryZalo(async()=>{attempts++;return 'unknown'}),'unknown');
+assert.equal(attempts,1);
+const only=await resendInvoice(invoice,{env:config,render,only:'zalo',request:async(url,o)=>{
+ assert(url.startsWith('https://bot-api.zaloplatforms.com/'));return request(url,o);
+}});
+assert.deepEqual(only.states,{zalo:'sent'});
+states.zalo='pending';
+await notifyInvoiceSafely(id,{rpc,env:config,render,request:async()=>{throw Error('network')},alert:(label,state,opts)=>alertZalo(label,state,{...opts,send:async(m,p)=>alerts.push(p)})});
+assert.equal(states.zalo,'unknown');
+assert.equal(alerts.length,1);assert.equal(alerts[0].chat_id,config.TELEGRAM_MANAGER_CHAT_ID);
+assert.equal(alerts[0].reply_markup.inline_keyboard[0][0].callback_data,'q:zreview:'+id);
+assert.equal((await notifyInvoiceSafely(id,{rpc,env:config,render,request})).status,'already_claimed');
+console.log('PASS private alerts, isolated Zalo resend, ambiguous result suppressed');

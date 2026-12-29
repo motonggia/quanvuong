@@ -1,3 +1,4 @@
+import {alertZalo,retryZalo} from '../server/zalo-delivery.js';
 import {timingSafeEqual} from 'node:crypto';
 import {googleRpc} from '../server/google-data.js';
 import {zaloEnabled,sendZaloText} from '../server/zalo.js';
@@ -20,7 +21,7 @@ function slotOf(request,now){
  if(!['00','30'].includes(parts.minute))return null;
  return {id:parts.year+parts.month+parts.day+'-'+parts.hour+(parts.minute==='00'?'':parts.minute),label:parts.hour+':'+parts.minute};
 }
-export async function handleStockReportSchedule(request,{env=process.env,now=new Date(),loadStock=loadCurrentStock,send=telegramCall,sendZalo=sendZaloText,rpc=googleRpc}={}){
+export async function handleStockReportSchedule(request,{env=process.env,now=new Date(),loadStock=loadCurrentStock,send=telegramCall,sendZalo=sendZaloText,alert=alertZalo,rpc=googleRpc}={}){
  if(request.method!=='GET')return json({status:'method_not_allowed'},405);
  if(!auth(request.headers.get('authorization'),env.CRON_SECRET))return json({status:'unauthorized'},401);
  const slot=slotOf(request,now);
@@ -46,7 +47,7 @@ export async function handleStockReportSchedule(request,{env=process.env,now=new
   const states={};
   await Promise.all(claim.targets.map(async target=>{
    try{
-    if(target==='zalo'){states[target]=zaloText?await sendZalo(zaloText,{env}):'failed';return;}
+    if(target==='zalo'){states[target]=zaloText?await retryZalo(()=>sendZalo(zaloText,{env})):'failed';return;}
     const r=await send('sendMessage',{chat_id:ids[target],text,parse_mode:'HTML',reply_markup:stockReportMarkup()});
     states[target]=r?.message_id?'sent':'unknown';
    }catch(e){
@@ -57,6 +58,7 @@ export async function handleStockReportSchedule(request,{env=process.env,now=new
    }
   }));
   await rpc({op:'stock_report_finish',slot:slot.id,states});
+  if(states.zalo&&states.zalo!=='sent')await alert('Tồn kho '+slot.label,states.zalo,{env,send});
   const delivered=Object.values(states).filter(s=>s==='sent').length,failed=Object.values(states).filter(s=>s!=='sent').length;
   if(failed)console.warn('QV_STOCK_REPORT_DELIVERY_INCOMPLETE '+slot.id+' sent='+delivered+' failed='+failed);
   else console.log('QV_STOCK_REPORT_SENT '+slot.id+' count='+delivered);

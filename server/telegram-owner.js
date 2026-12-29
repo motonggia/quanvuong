@@ -1,3 +1,5 @@
+import {loadInvoice,resendInvoice} from './invoice-service.js';
+import {invoiceNumber} from './invoice-number.js';
 import {createHmac,createHash} from 'node:crypto';
 import {googleRpc,dataView} from './google-data.js';
 import {formatStockReport} from './telegram-stock.js';
@@ -82,6 +84,14 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
  try{
   if(['start','menu','help'].includes(action))return await say('🟩 QUÁN VUÔNG · Chủ quán\n'+(action==='help'?'Chọn tác vụ, trả lời trực tiếp câu hỏi của bot rồi kiểm tra trước khi xác nhận.\nNhập kho cộng thêm hàng. Kiểm kê đặt lại số tồn thực tế.\n/menu mở lại các nút.':'Chọn việc cần làm.'),[],{reply_markup:{inline_keyboard:main}});
   if(action==='cancel'){await clear();return await say('Đã hủy phiếu.')}
+  if(['zreview','zsend'].includes(action)&&/^[a-f0-9-]{36}$/i.test(arg)){
+   const invoice=await loadInvoice(rpc,arg,{role:'admin'});
+   if(!invoice)error('Không tìm thấy hóa đơn.');
+   if(action==='zreview')return await say('Kiểm tra nhóm trước khi gửi lại '+invoiceNumber(invoice.code)+' · '+money(invoice.total)+' để tránh trùng.',[[btn('zsend:'+arg,'Xác nhận gửi riêng Zalo'),btn('cancel','Hủy')]]);
+   await clear();
+   const result=await resendInvoice(invoice,{env,only:'zalo'});
+   return await say(result.status==='sent'?'✅ Zalo đã nhận yêu cầu gửi '+invoiceNumber(invoice.code):'Chưa xác nhận gửi. Kiểm tra nhóm Zalo.');
+  }
   if(action==='tonkho')return await say(formatStockReport(await loadStock()),[[btn('nhapkho'),btn('kiemke')]],{parse_mode:'HTML'});
   if(['donhang','doanhthu'].includes(action))return await say(...reports(await rpc({op:'snapshot'}),action,arg));
   const {version,data}=await rpc({op:'master'});

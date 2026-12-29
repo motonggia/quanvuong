@@ -4,6 +4,7 @@ import {googleRpc,getStock,getHistory} from '../server/google-data.js';
 async function verify(){
  if(process.env.VERCEL_ENV==='production'){await checkSource();console.log('PASS Sheets and bridge snapshots match')}
  if(!process.env.QV_BRIDGE_URL&&!process.env.QV_BRIDGE_SECRET){console.log('Google live verification skipped: not configured');return}
+ const schedule=await googleRpc({op:'schedule'});console.log('QV_STOCK_SCHEDULE',schedule.slots.join(','),schedule.targets.join(','));
  const products=await googleRpc({op:'catalog'});
  const probe=await googleRpc({op:'probe'}),raw=await googleRpc({op:'snapshot'});
  const stock=getStock(raw),history=getHistory(raw);

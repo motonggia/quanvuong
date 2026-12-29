@@ -33,7 +33,7 @@ const rpc=async p=>{
 };
 const mirror=(id,opts)=>notifyZaloInbound(id,{...opts,send:async text=>{sends++;assert.match(text,/NK-20261228-001/);assert.match(text,/Hành phi: \+2 kg \| Tồn 10 kg/);return sends===1?'retry':'sent'}});
 const ctx={env,chatId:'123',manager:'123',rpc,mirror,loadStock:async()=>[],send:async(m,p)=>{if(p.text)notes.push(p.text);return {message_id:1}},callback:{id:'q',data:'nk:ok:'+id}};
-await processInbound(ctx);assert.equal(sends,1);assert.match(notes.at(-1),/ĐÃ NHẬP KHO/);assert.match(notes.at(-1),/Chờ gửi lại/);
+await processInbound(ctx);assert.equal(sends,2);assert.match(notes.at(-1),/ĐÃ NHẬP KHO/);assert.match(notes.at(-1),/Zalo: Đã gửi/);
 await processInbound(ctx);assert.equal(sends,2);assert.match(notes.at(-1),/Không nhập trùng/);assert.match(notes.at(-1),/Zalo: Đã gửi/);
 await processInbound(ctx);assert.equal(sends,2);
 console.log('PASS Zalo outbound API: gate, group-only, no token logs, text/photo, rate limit, ambiguous failure, committed receipt mirror.');
