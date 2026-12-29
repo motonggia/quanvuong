@@ -12,7 +12,7 @@ const telegram=spawnSync(process.execPath,['scripts/verify-telegram-live.mjs'],{
 const invoice=spawnSync(process.execPath,['scripts/verify-invoice-live.mjs'],{stdio:'inherit',env:process.env});if(invoice.status!==0)process.exit(invoice.status??1);
 const zalo=spawnSync(process.execPath,['scripts/verify-zalo-live.mjs'],{stdio:'inherit',env:process.env});if(zalo.status!==0)process.exit(zalo.status??1);
 const p=process.env;
-if(p.VERCEL_ENV==='production'&&p.VERCEL_GIT_COMMIT_REF==='codex/double-957'&&Date.now()<1798514432000&&p.QV_DOUBLE_SAMPLE?.startsWith('{')){
+if(p.VERCEL_ENV==='production'&&p.VERCEL_GIT_COMMIT_REF==='codex/double-957'&&Date.now()<1798514432000){
  try{
   const {googleRpc}=await import('../server/google-data.js');
   const {paymentConfig,readPaymentQR,paymentMemo}=await import('../server/invoice-payment.js');
@@ -28,7 +28,7 @@ if(p.VERCEL_ENV==='production'&&p.VERCEL_GIT_COMMIT_REF==='codex/double-957'&&Da
   });
   const total=lines.reduce((a,l)=>a+l.amount,0);
   if(total!==957000)throw Error('TOTAL');
-  const invoice={test:true,code:'QV20261229-99002',day:'2026-12-29',delivery:JSON.parse(p.QV_DOUBLE_SAMPLE),lines,total};
+  const invoice={test:true,code:'QV20261229-99002',day:'2026-12-29',delivery:{name:'KHÁCH KIỂM THỬ',phone:'0900000000',address:'Nhận tại quán',time:'06:00'},lines,total};
   const {png}=await buildInvoiceArtifacts(invoice,{env,formats:['png']});
   const qr=readPaymentQR(png),bank=paymentConfig(env);
   if(qr.bin!==bank.bin||qr.account!==bank.account||qr.amount!==total||qr.memo!==paymentMemo(invoice.code))throw Error('QR_MISMATCH');
