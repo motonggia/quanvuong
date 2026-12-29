@@ -38,3 +38,20 @@ assert.equal(validCronAuth('Bearer abc','abc'),true);
 assert.equal(validCronAuth('Bearer abc','abd'),false);
 assert.equal((await handleArchiveCron(new Request('https://example.test/api/monthly-archive'),undefined,'abc')).status,401);
 console.log('PASS monthly Excel: valid workbook, customer isolation, expiry boundary, archive idempotency, auth and cron');
+const backupCalls=[],warnings=[];
+const scheduleEnv=()=>({
+ telegramEnv:{TELEGRAM_MANAGER_CHAT_ID:'123',TELEGRAM_GROUP_CHAT_ID:'-456'},
+ googleRpc:async p=>{backupCalls.push(p.op);throw Error('private-value')},
+ send:async(_,p)=>warnings.push(p)
+});
+const request08=new Request('https://example.test/api/monthly-archive',{headers:{authorization:'Bearer fixture'}});
+const denied08=await handleArchiveCron(request08,scheduleEnv,'wrong');
+assert.equal(denied08.status,401);
+assert.equal(backupCalls.length,0);
+const pending08=await handleArchiveCron(request08,scheduleEnv,'fixture');
+assert.equal(pending08.status,503);
+assert.deepEqual(backupCalls,['backup']);
+assert.equal(warnings.length,1);
+assert.equal(warnings[0].chat_id,'123');
+assert.doesNotMatch(JSON.stringify(warnings)+await pending08.text(),/private-value/);
+console.log('PASS private backup warning, cron auth, no purge on unverified backup');

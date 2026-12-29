@@ -552,22 +552,51 @@ function operationsStatus(){
   .map(k=>({slot:k.slice(10),states:JSON.parse(all[k]).states}));
  return {reports,backup:JSON.parse(all.QV_LAST_CHECKED_COPY||'null')};
 }
+function checkPrivateCopy(f){
+ if(f.getSharingAccess()!==DriveApp.Access.PRIVATE||f.getEditors().length||f.getViewers().length)throw Error('BACKUP_PERMISSIONS');
+}
+function workbookManifest(id){
+ const book=SpreadsheetApp.openById(id);
+ const tabs=book.getSheets().map(tab=>{
+  const range=tab.getDataRange();
+  return [tab.getName(),sha(JSON.stringify(range.getValues())),sha(JSON.stringify(range.getFormulas()))];
+ });
+ const markers=book.getNamedRanges().map(named=>{
+  const r=named.getRange();
+  return [named.getName(),r.getSheet().getName(),r.getA1Notation()];
+ }).sort((a,b)=>a[0].localeCompare(b[0]));
+ if(!tabs.length)throw Error('EMPTY_BACKUP');
+ return {tabs:tabs.length,markers:markers.length,digest:sha(JSON.stringify([tabs,markers]))};
+}
 function verifiedCopy(){
  const ps=props(),day=localString(new Date()).slice(0,10);
- const last=JSON.parse(ps.getProperty('QV_LAST_CHECKED_COPY')||'null');
- if(last&&last.day===day)return {...last,duplicate:true};
  const folder=archiveFolder(),id=ps.getProperty('QV_SHEETS_ID');
- if(folder.getEditors().length||folder.getViewers().length)throw Error('BACKUP_PERMISSIONS');
- const digest=book=>book.getSheets().map(tab=>[tab.getName(),sha(JSON.stringify(tab.getDataRange().getValues()))]);
- const file=DriveApp.getFileById(id),original=JSON.stringify(digest(SpreadsheetApp.openById(id)));
- const backup=file.makeCopy('QV_DATA_'+day+'_'+Date.now(),folder);
- if(backup.getSharingAccess()!==DriveApp.Access.PRIVATE||backup.getEditors().length||backup.getViewers().length)throw Error('BACKUP_PERMISSIONS');
- const read=f=>JSON.stringify(digest(SpreadsheetApp.openById(f.getId())));
- if(read(backup)!==original)throw Error('BACKUP_MISMATCH');
+ checkPrivateCopy(folder);
+ const last=JSON.parse(ps.getProperty('QV_LAST_CHECKED_COPY')||'null');
+ const index=JSON.parse(ps.getProperty('QV_COPY_INDEX')||'null');
+ if(last?.day===day&&last.verified&&index?.day===day&&index.source===id&&index.file!==id&&last.digest===index.digest){
+  const saved=DriveApp.getFileById(index.file);
+  checkPrivateCopy(saved);
+  if(!saved.isTrashed()&&workbookManifest(index.file).digest===last.digest)return {...last,duplicate:true};
+ }
+ const original=workbookManifest(id);
+ const backup=DriveApp.getFileById(id).makeCopy('QV_DATA_'+day+'_'+Date.now(),folder);
+ const file=backup.getId();
+ if(!file||file===id)throw Error('BACKUP_NOT_ISOLATED');
+ try{
+  checkPrivateCopy(backup);
+  if(workbookManifest(file).digest!==original.digest)throw Error('BACKUP_MISMATCH');
+ }catch(e){backup.setTrashed(true);throw e}
  const restored=backup.makeCopy('QV_RESTORE_CHECK_'+Date.now(),folder);
- try{if(read(restored)!==original)throw Error('RESTORE_MISMATCH')}finally{restored.setTrashed(true)}
- const result={day,at:localString(new Date()),tabs:JSON.parse(original).length,verified:true};
+ const temp=restored.getId();
+ if(!temp||temp===id||temp===file)throw Error('RESTORE_NOT_ISOLATED');
+ try{
+  checkPrivateCopy(restored);
+  if(workbookManifest(temp).digest!==original.digest)throw Error('RESTORE_MISMATCH');
+ }finally{restored.setTrashed(true)}
+ const result={day,at:localString(new Date()),...original,verified:true};
  Sheets.Spreadsheets.batchUpdate({requests:[audit('system','cron','backup',day,null,result,'Sao lưu và đối chiếu bản khôi phục','BACKUP_'+day)]},id);
+ ps.setProperty('QV_COPY_INDEX',JSON.stringify({day,source:id,file,digest:original.digest}));
  ps.setProperty('QV_LAST_CHECKED_COPY',JSON.stringify(result));
  return result;
 }

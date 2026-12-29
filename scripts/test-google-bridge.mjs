@@ -225,17 +225,43 @@ assert.equal(invoke({op:'snapshot'}).result[3].find(r=>r[0]==='QV10')[4],1);
 assert.ok(invoke({op:'ops_status'}).result.reports.length);
 assert.ok(invoke({op:'audit_list',offset:1}).result[0].after);
 console.log('PASS production batch, shortage, stale, replay, no double material deduction, report and audit');
-const fileMock={getEditors:()=>[],getViewers:()=>[],getSharingAccess:()=>1,makeCopy:()=>fileMock,getId:()=>'copy',setTrashed:()=>{}};
-c.archiveFolder=()=>fileMock;
-c.DriveApp={Access:{PRIVATE:1},getFileById:()=>fileMock};
 const origBook=c.SpreadsheetApp.openById;
-let mismatch=true;
-c.SpreadsheetApp.openById=id=>({...origBook('test-sheet'),getSheets:()=>[{getName:()=>'A',getDataRange:()=>({getValues:()=>[[id==='copy'&&mismatch?'changed':'same']]})}]});
-assert.equal(invoke({op:'backup'}).error,'BACKUP_MISMATCH');
-mismatch=false;
-assert.equal(invoke({op:'backup'}).result.verified,true);
+const trash=new Set();
+let fault='copy',copies=0;
+function fakeFile(id){
+ return {getId:()=>id,getEditors:()=>fault==='shared-'+id?['other']:[],getViewers:()=>[],getSharingAccess:()=>1,
+ makeCopy:name=>{copies++;return fakeFile(name.startsWith('QV_DATA_')?'copy':'restore')},
+ isTrashed:()=>trash.has(id),setTrashed:()=>{assert.notEqual(id,'test-sheet');trash.add(id)}};
+}
+c.archiveFolder=()=>fakeFile('folder');
+c.DriveApp={Access:{PRIVATE:1},getFileById:fakeFile};
+const fixture=structuredClone(values);
+c.SpreadsheetApp.openById=id=>({...origBook('test-sheet'),
+ getSheets:()=>fixture.map((rows,k)=>({getName:()=>'Tab'+k,getDataRange:()=>({
+  getValues:()=>fault===id&&k===0?[['bad']]:structuredClone(rows),
+  getFormulas:()=>[[fault==='formula'&&id==='restore'?'=2':'=1']]
+ })})),
+ getNamedRanges:()=>fault==='marker'&&id==='restore'?[]:[{getName:()=>'QV_REQ_TEST',getRange:()=>({getSheet:()=>({getName:()=>'Tab0'}),getA1Notation:()=>'A1'})}]
+});
+for(const [problem,expected] of [['copy','BACKUP_MISMATCH'],['shared-folder','BACKUP_PERMISSIONS'],['shared-copy','BACKUP_PERMISSIONS'],['restore','RESTORE_MISMATCH'],['shared-restore','BACKUP_PERMISSIONS'],['formula','RESTORE_MISMATCH'],['marker','RESTORE_MISMATCH']]){
+ fault=problem;trash.clear();
+ assert.equal(invoke({op:'backup'}).error,expected);
+ assert.equal(properties.has('QV_LAST_CHECKED_COPY'),false);
+ if(['marker','formula','restore','shared-restore'].includes(problem))assert.ok(trash.has('restore')&&!trash.has('copy'));
+}
+fault='';trash.clear();
+const verified=invoke({op:'backup'}).result;
+assert.equal(verified.verified,true);
+assert.equal(verified.markers,1);
+assert.equal(verified.tabs,fixture.length);
+const nCopies=copies;
 assert.equal(invoke({op:'backup'}).result.duplicate,true);
-console.log('PASS daily restore check, reject corrupt backup and avoid duplicate copy');
+assert.equal(copies,nCopies);
+fault='shared-copy';
+assert.equal(invoke({op:'backup'}).error,'BACKUP_PERMISSIONS');
+fault='';
+assert.equal(JSON.stringify(invoke({op:'ops_status'}).result).includes('QV_COPY_INDEX'),false);
+console.log('PASS isolated restore, privacy, values, formulas, named ranges, cleanup and daily recheck');
 c.SpreadsheetApp.openById=origBook;
 const state11=invoke({op:'f11_read'}).result;
 assert.equal(state11.journal.length,0);

@@ -11,7 +11,7 @@ export async function maintenance(rpc,env=process.env,send=telegramCall){
  let copy;
  try{
   copy=await rpc({op:'backup'});
-  if(!copy.verified)throw Error('BACKUP_UNVERIFIED');
+  if(copy?.verified!==true||!/^\d{4}-\d{2}-\d{2}$/.test(copy.day)||!Number.isFinite(Date.parse(copy.day)))throw Error('BACKUP_UNVERIFIED');
  }catch{
   await notify('⚠️ Chưa xác minh được bản sao dữ liệu. Kiểm tra Nhật ký.').catch(()=>{});
   throw Error('BACKUP_UNVERIFIED');
