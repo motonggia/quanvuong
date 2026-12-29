@@ -166,3 +166,46 @@ try{
  assert.equal(db.journal.length,n+1);
  console.log('PASS simultaneous submissions create one fund and one audit event');
 }
+
+{
+ db.ledger.sales.push({id:'TEST03',customer:'Test',branch:'A',amount:100000,paid:0,day});
+ const web=async()=> (await call('admin')).json();
+ const before=await web();
+ const choose=async()=>tap(await tap(await msg('/congno')));
+ const methods=await choose();
+ assert.match(methods.text,/TEST03/);
+ assert.ok(methods.reply_markup.inline_keyboard.flat().every(b=>Buffer.byteLength(b.callback_data)<=64));
+ const cash=await tap(methods);
+ const partial=await msg('40000',cash);
+ assert.match(partial.text,/Còn nợ 60.000đ/);
+ const n=db.journal.length;
+ assert.match((await tap({...partial,text:partial.text.replace('40000','90000')})).text,/bị thay đổi/);
+ assert.equal(db.journal.length,n);
+ assert.match((await tap(partial)).text,/Đã ghi/);
+ assert.match((await tap(partial)).text,/trước đó/);
+ assert.equal(db.journal.length,n+1);
+ assert.match((await msg('40000',cash)).text,/thay đổi/);
+ const mid=await web();
+ assert.equal(mid.obligations.find(o=>o.id==='TEST03').due,60000);
+ assert.equal(mid.funds[0].balance-before.funds[0].balance,40000);
+ const wire=await tap(await choose(),1);
+ assert.match(wire.text,/Chuyển khoản/);
+ assert.match((await msg('60000',wire)).text,/Chưa ghi/);
+ assert.match((await tap(await msg('60000 | abc',wire))).text,/đã được ghi/);
+ const full=await msg('60000 | TEST03-BANK',wire);
+ assert.match(full.text,/Đã thanh toán đủ/);
+ assert.equal(db.journal.length,n+1);
+ assert.match((await tap(full)).text,/Đã thanh toán đủ/);
+ const end=await web();
+ assert.equal(end.obligations.find(o=>o.id==='TEST03').due,0);
+ assert.equal(end.funds.find(f=>f.id===bank.id).balance-before.funds.find(f=>f.id===bank.id).balance,60000);
+ assert.equal(end.report.revenue,before.report.revenue);
+ assert.equal(end.report.received-before.report.received,100000);
+ assert.equal(end.audit.filter(e=>e.ref==='TEST03'&&e.source==='telegram').length,2);
+ console.log('PASS Telegram cash partial + bank full, stale and forged forms, replay, balances, revenue and audit');
+}
+for(let i=0;i<11;i++)db.ledger.sales.push({id:'PAGE'+i,branch:'A',amount:100,paid:0,day});
+const pageTwo=await tap(await tap(await msg('/congno')));
+assert.match(pageTwo.text,/PAGE10/);
+assert.match((await tap(pageTwo,1)).text,/PAGE10/);
+console.log('PASS paginated debt list reaches later orders');
