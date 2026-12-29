@@ -24,6 +24,8 @@ th,td{padding:0 1mm;text-align:left;white-space:nowrap}
 .money{text-align:right}
 .total{position:absolute;top:162.7mm;left:6.5mm;right:6.5mm;height:8.925mm;border-top:.4mm solid #100d3d;display:flex;align-items:center;justify-content:space-between;font-weight:650;font-size:11pt}
 .total strong{font-size:19pt;color:#ec2027;font-family:Saira,sans-serif;font-weight:400}
+/* Saira Regular is static. Stroke calibrated on the 3x invoice PNG. */
+.items tbody td.money:last-child,.total strong{font-weight:520;font-synthesis:none;-webkit-text-stroke:.024em currentColor}
 .pay{position:absolute;top:172.9mm;left:6.5mm;right:6.5mm;display:flex;justify-content:space-between;align-items:flex-start;font-size:9pt}
 .pay h2{font-size:9pt;font-weight:650;margin:0 0 1.19mm}
 .pay .details{line-height:4.59mm;padding-top:2.5mm}
