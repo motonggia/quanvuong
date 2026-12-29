@@ -1,14 +1,15 @@
+import {financeView} from './finance.js';
 import {loadInvoice,resendInvoice} from './invoice-service.js';
 import {invoiceNumber} from './invoice-number.js';
 import {createHmac,createHash} from 'node:crypto';
 import {googleRpc,dataView} from './google-data.js';
 import {formatStockReport} from './telegram-stock.js';
 
-const labels={menu:'🏠 Quản lý quán',banggia:'📋 Bảng giá',themon:'➕ Thêm món',suamon:'✏️ Sửa món',doigia:'💰 Đổi giá',anmon:'👁 Ẩn / mở bán',tonkho:'📦 Tồn kho',nhapkho:'📥 Nhập kho',capbu:'🎁 Cấp bù xôi',kiemke:'🧮 Kiểm kê',donhang:'🧾 Đơn hàng',doanhthu:'📊 Doanh thu',help:'❓ Hướng dẫn'};
+const labels={menu:'🏠 Quản lý quán',banggia:'📋 Bảng giá',themon:'➕ Thêm món',suamon:'✏️ Sửa món',doigia:'💰 Đổi giá',anmon:'👁 Ẩn / mở bán',tonkho:'📦 Tồn kho',nhapkho:'📥 Nhập kho',capbu:'🎁 Cấp bù',kiemke:'🧮 Kiểm kê',donhang:'🧾 Đơn hàng',doanhthu:'📊 Doanh thu',congno:'Công nợ',taichinh:'Thu chi',help:'❓ Hướng dẫn'};
 export const ownerCommands=Object.entries(labels).map(([command,description])=>({command,description}));
 const btn=(action,text=labels[action])=>({text,callback_data:action==='nhapkho'?'nk:menu':'q:'+action});
 const home=[btn('menu')];
-const main=[['banggia','themon'],['suamon','doigia'],['anmon','kiemke'],['tonkho','nhapkho'],['donhang','doanhthu'],['capbu','help']].map(row=>row.map(k=>btn(k)));
+const main=[['banggia','themon'],['suamon','doigia'],['anmon','kiemke'],['tonkho','nhapkho'],['donhang','doanhthu'],['congno','taichinh'],['capbu','help']].map(row=>row.map(k=>btn(k)));
 const money=n=>n.toLocaleString('vi-VN')+'đ';
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
 const groups={chao:'Cháo',xoi:'Xôi','':'Không công bố'};
@@ -83,6 +84,12 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
  const clear=()=>send('editMessageReplyMarkup',{chat_id:chatId,message_id:callback.message.message_id,reply_markup:{inline_keyboard:[]}});
  try{
   if(['start','menu','help'].includes(action))return await say('🟩 QUÁN VUÔNG · Chủ quán\n'+(action==='help'?'Chọn tác vụ, trả lời trực tiếp câu hỏi của bot rồi kiểm tra trước khi xác nhận.\nNhập kho cộng thêm hàng. Kiểm kê đặt lại số tồn thực tế.\n/menu mở lại các nút.':'Chọn việc cần làm.'),[],{reply_markup:{inline_keyboard:main}});
+  if(['congno','taichinh'].includes(action)){
+   const {sales,totals}=financeView(await rpc({op:'finance'})),t=totals[0];
+   const lines=action==='taichinh'?['Hôm nay','Doanh thu '+money(t.revenue),'Dòng tiền mặt '+money(t.cash),'Dòng chuyển khoản '+money(t.bank),'Lãi/lỗ '+(t.profit===null?'Thiếu giá vốn':money(t.profit))]:
+    ['Cần thu '+money(t.due),'Cần trả '+money(t.payable),...sales.filter(o=>o.amount>o.paid).map(o=>o.customer+' · '+o.label+' · '+money(o.amount-o.paid))];
+   return await say(lines.join('\n').slice(0,3700)+'\nChi tiết và ghi nhận thanh toán tại mục Thu chi trên quanvuong.online');
+  }
   if(action==='cancel'){await clear();return await say('Đã hủy phiếu.')}
   if(['zreview','zsend'].includes(action)&&/^[a-f0-9-]{36}$/i.test(arg)){
    const invoice=await loadInvoice(rpc,arg,{role:'admin'});
@@ -133,7 +140,14 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
    input=['QV'+String(n).padStart(2,'0'),fields[0],data.units[index].name,fields[1],groups[group]].join(' | ');
    op='themon';sku='NEW';
   }
-  if(op==='capbu'&&!commit){sku='QV01';input='1 kg · 0đ'}
+  if(op==='capbu'&&!commit){
+   const choices=data.items.filter(x=>x.active&&x.kind==='product'&&x.freeStep>0);
+   if(!choices.length)error('Chưa cấu hình quy cách cấp bù.');
+   if(arg!=='pick'&&choices.length>1)return await say('Chọn món cấp bù',choices.map(x=>[btn('capbu:pick:'+x.sku,x.name)]));
+   const item=arg==='pick'?choices.find(x=>x.sku===sku):choices[0];
+   if(!item)error(stale);
+   sku=item.sku;input=item.freeStep+' '+item.unit+' · 0đ';
+  }
   if(!input||input.length>180||/[\r\n]/.test(input))error('Trả lời trên một dòng theo mẫu.');
   const i=data.items.find(x=>x.sku===sku);
   if(!commit&&arg==='pick'&&i&&['doigia','suamon','kiemke'].includes(op)){
@@ -144,8 +158,8 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
   if(op==='kiemke'||op==='capbu'){
    const rows=await rpc({op:'snapshot'}),row=rows.slice(3).flatMap(t=>t.slice(1)).find(r=>r[0]===sku);
    const free=op==='capbu';
-   if(free&&(!i?.active||i.unit!=='kg'||!Number.isFinite(row?.[4])||row[4]<1))error('Cần chốt tồn xôi QV01 tối thiểu 1 kg trước khi cấp bù.');
-   const after=free?row[4]-1:Number(input.replace(',','.')),decimals=data.units.find(u=>u.name===i?.unit)?.decimals;
+   if(free&&(!i?.active||!(i.freeStep>0)||!Number.isFinite(row?.[4])||row[4]<i.freeStep))error('Cần chốt tồn và đủ hàng để cấp bù.');
+   const after=free?Number((row[4]-i.freeStep).toFixed(6)):Number(input.replace(',','.')),decimals=data.units.find(u=>u.name===i?.unit)?.decimals;
    if(!row||!i?.active||!free&&!/^\d{1,7}([.,]\d{1,3})?$/.test(input)||after>1e6||+after.toFixed(decimals)!==after)error('Số tồn không hợp lệ. Kiểm tra đơn vị và số lẻ.');
    summary=i.name+' · '+(row[4]===''?'Chưa chốt':row[4])+' → '+after+' '+i.unit;
    request={op:'stock_count',free,sku,after,before:row[4],updated:String(row[5]),version,actor:chatId,id:createHash('sha256').update([chatId,stamp,sku,input].join(':')).digest('hex').slice(0,32)};

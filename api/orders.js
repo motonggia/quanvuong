@@ -1,3 +1,4 @@
+import {financeView} from '../server/finance.js';
 import {invoiceNumber} from '../server/invoice-number.js';
 import { createHash } from 'node:crypto';
 import {invoiceEnabled,customerDeliveryProfile,notifyInvoiceSafely,assertInvoiceReady} from '../server/invoice-service.js';
@@ -40,6 +41,24 @@ export async function handleOrders(request,loadEnv=getEnvironment){
   const env=await loadEnv();if(!env)return fail('Chưa kết nối được cơ sở dữ liệu.',503);
   const DB=env.DB,user=await session(request,DB);if(!user)return fail('Vui lòng đăng nhập.',401);
    const rpc=env.googleRpc||googleRpc;
+   if(['finance','audit'].includes(action)){
+    if(user.role!=='admin')return fail('Không có quyền truy cập.',403);
+    if(action==='audit')return request.method==='GET'?json(await rpc({op:'audit_list'})):fail('Chỉ đọc.',405);
+    if(request.method==='GET')return json(financeView(await rpc({op:'finance'})));
+    if(request.headers.get('x-qv-confirm')!=='1')return fail('Chưa xác nhận.',400);
+    try{
+     const raw=await request.text();
+     if(raw.length>2048)return fail('Dữ liệu quá dài.',413);
+     const entry=JSON.parse(raw);
+     if(!idPattern.test(entry?.id||'')||entry.confirmed!==true)return fail('Phiếu không hợp lệ.',400);
+     return json(await rpc({op:'finance_add',entry,actor:user.username,source:'portal'}));
+    }catch(err){
+     if(err.message==='BANK_CONFLICT')return fail('Mã ngân hàng sai hoặc đã ghi sổ.',409);
+     if(['REQUEST_CONFLICT','BALANCE_CHANGED'].includes(err.message))return fail('Số dư đã đổi hoặc số tiền vượt mức. Tải lại trang.',409);
+     if(err.message==='INVALID_ENTRY')return fail('Kiểm tra thông tin phiếu.',400);
+     return fail('Chưa xác minh được. Hãy tải lại sổ trước khi ghi tiếp.',503);
+    }
+   }
    if(action==='master'){
     if(user.role!=='admin')return fail('Không có quyền truy cập.',403);
     if(request.method==='GET')return json(await rpc({op:'master'}));

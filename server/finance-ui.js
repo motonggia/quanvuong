@@ -1,0 +1,83 @@
+// Loaded into the existing dashboard; all reads and writes are also role-checked on the server.
+export const financeUI=String.raw`
+function selection(list){
+ const s=e('select');for(const [value,name] of list){const opt=e('option',name);opt.value=value;s.append(opt)}return s
+}
+function registerLists(panel,box){
+ const labels={branches:'Điểm bán',suppliers:'Nhà cung cấp',employees:'Nhân viên',categories:'Danh mục thu chi',promotions:'Khuyến mại'};
+ const d=e('details'),kind=selection(Object.entries(labels)),pick=e('select'),id=e('input'),name=e('input'),active=selection([['yes','Đang dùng'],['no','Ngừng dùng']]),note=e('p');
+ id.placeholder='Mã';name.placeholder='Tên';
+ const read=()=>JSON.parse(box.value)[kind.value];
+ function choose(){const v=read().find(v=>v.id===pick.value);id.value=v?.id||'';id.disabled=!!v;name.value=v?.name||'';active.value=v?.active===false?'no':'yes'}
+ function load(){pick.replaceChildren(new Option('Thêm mới',''));for(const v of read())pick.append(new Option(v.id+' · '+v.name,v.id));choose()}
+ kind.onchange=load;pick.onchange=choose;load();
+ d.append(e('summary','Điểm bán, nhà cung cấp, nhân viên, thu chi và khuyến mại'),kind,pick,id,name,active,button('Cập nhật danh mục vào bản nháp',()=>{
+  try{
+   const obj=JSON.parse(box.value),list=obj[kind.value],existing=list.find(x=>x.id===id.value.trim());
+   if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(id.value.trim())||!name.value.trim()||(!pick.value&&existing))throw Error('Kiểm tra mã trùng hoặc tên trống.');
+   const item={id:id.value.trim(),name:name.value.trim(),active:active.value==='yes'};
+   if(existing)Object.assign(existing,item);else list.push(item);
+   box.value=JSON.stringify(obj,null,2);load();note.textContent='Đã cập nhật bản nháp. Nhập lý do và lưu thay đổi.';
+  }catch(err){note.textContent=err.message}
+ }),note);panel.append(d)
+}
+async function financePage(){
+ const x=card(),status=e('p','Đang đọc sổ…','notice');
+ x.append(title('THU CHI & CÔNG NỢ','Chỉ ghi sổ sau khi kiểm tra thực tế. Mã QR không xác nhận thanh toán.'),status);mount(x);
+ try{
+ const [j,master]=await Promise.all([orderApi('finance'),orderApi('master')]);
+ status.textContent='';
+ const period=selection([['0','Hôm nay · '+j.today],['1','Tháng này'],['2','Toàn kỳ']]),stats=e('div');
+ function totals(){
+  const t=j.totals[period.value];
+  stats.replaceChildren(table(['Chỉ tiêu','Số tiền'],[['Đơn xác nhận',fmt(t.revenue)],['Thu của khách',fmt(t.receipts)],['Thu khác',fmt(t.income)],['Chi hoạt động',fmt(t.expenses)],['Trả nhà cung cấp',fmt(t.payouts)],['Dòng tiền mặt ròng',fmt(t.cash)],['Dòng tiền ngân hàng ròng',fmt(t.bank)],['Giá vốn',t.cost===null?'Thiếu giá vốn':fmt(t.cost)],['Lãi lỗ ước tính',t.profit===null?'Chưa đủ dữ liệu':fmt(t.profit)],['Phải thu toàn kỳ',fmt(t.due)],['Phải trả toàn kỳ',fmt(t.payable)]]));
+ }
+ period.onchange=totals;totals();x.append(period,stats);
+ const kinds={receipt:'Thu tiền đơn hàng',income:'Thu khác',expense:'Chi hoạt động',bill:'Ghi nợ nhà cung cấp',supplier:'Trả nhà cung cấp'};
+ const methods={cash:'Tiền mặt',bank:'Chuyển khoản',credit:'Ghi nợ'};
+ const vendors=master.data.suppliers.filter(s=>s.active);
+ const vendor=b=>b.vendor+' · '+b.day+' · '+b.note;
+ function form(type,row){
+  const dialog=e('dialog'),amount=e('input'),note=e('input'),bank=e('input'),method=selection(Object.entries(methods).slice(0,2)),vendorPick=selection(vendors.map(s=>[s.id,s.name])),feedback=e('p');
+  const ref=row?.id||'',expected=row?row.amount-row.paid:null,uuid=crypto.randomUUID();
+  const who=row?(type==='receipt'?row.label+' · '+row.customer:vendor(row)):'';
+  amount.type='number';amount.min='1';amount.step='1';amount.placeholder='Số tiền (đ)';
+  if(row)amount.value=expected;
+  note.placeholder='Nội dung bắt buộc';if(row)note.value=kinds[type];
+  bank.placeholder='Mã giao dịch trên sao kê';bank.hidden=true;method.onchange=()=>{bank.hidden=method.value!=='bank'};
+  const confirmBtn=button('Kiểm tra và xác nhận',async()=>{
+   const entry={id:uuid,type,amount:Number(amount.value),method:type==='bill'?'credit':method.value,ref:type==='bill'?vendorPick.value:ref,expected,note:note.value.trim(),bankRef:bank.hidden?'':bank.value.trim(),confirmed:true};
+   if(!entry.note||!Number.isSafeInteger(entry.amount)||entry.amount<=0||(row&&entry.amount>expected)||(!bank.hidden&&!entry.bankRef)||(type==='bill'&&!entry.ref)){feedback.textContent='Kiểm tra số tiền, nội dung và mã giao dịch hoặc nhà cung cấp.';return}
+   const target=type==='bill'?vendorPick.selectedOptions[0].text:who;
+   if(!confirm([kinds[type],target,fmt(entry.amount),methods[entry.method],entry.bankRef,entry.note,row?'Còn lại '+fmt(expected-entry.amount):'','Xác nhận ghi sổ?'].filter(Boolean).join('\n')))return;
+   confirmBtn.disabled=true;
+   try{
+    const r=await fetch('/api/orders?action=finance',{method:'POST',headers:{'content-type':'application/json','x-qv-confirm':'1'},body:JSON.stringify(entry)});
+    const result=await r.json();if(!r.ok){feedback.textContent=result.error;if(r.status===400)confirmBtn.disabled=false;return}
+    dialog.close();if(page==='finance')await financePage()
+   }catch{feedback.textContent='Chưa rõ kết quả. Đóng và tải lại sổ để kiểm tra.'}
+  });
+  dialog.style.cssText='max-width:min(410px,92vw);border:0;border-radius:16px;padding:22px';
+  const body=e('div');body.style.cssText='display:grid;gap:12px';
+  body.append(e('h2',kinds[type]),e('p',who+(row?' · Còn '+fmt(expected):'')),type==='bill'?vendorPick:method,amount,bank,note,feedback,confirmBtn,button('Đóng',()=>dialog.close(),'btn alt'));
+  dialog.append(body);document.body.append(dialog);dialog.onclose=()=>dialog.remove();dialog.showModal()
+ }
+ for(const type of ['income','expense','bill'])x.append(button(kinds[type],()=>form(type),'btn alt'));
+ const customers=new Map();
+ for(const o of j.sales)customers.set(o.customer,(customers.get(o.customer)||0)+o.amount-o.paid);
+ const rows=j.sales.slice().reverse();
+ x.append(e('h2','Công nợ khách hàng'),table(['Khách hàng','Còn nợ'],[...customers].map(([k,n])=>[k,fmt(n)])),table(['Đơn','Khách hàng','Giá trị','Đã thu','Còn lại','Thao tác'],rows.map(o=>[o.label,o.customer,fmt(o.amount),fmt(o.paid),fmt(o.amount-o.paid),o.paid<o.amount?button('Thu tiền',()=>form('receipt',o)):'Đã thu đủ'])));
+ x.append(e('h2','Phải trả nhà cung cấp'),table(['Khoản nợ','Đã trả','Còn lại','Thao tác'],j.bills.map(b=>[vendor(b),fmt(b.paid),fmt(b.amount-b.paid),b.paid<b.amount?button('Trả tiền',()=>form('supplier',b)):'Đã trả đủ'])));
+ x.append(e('h2','Sổ giao dịch'),table(['Ngày','Loại','Nội dung','Phương thức','Mã đối soát','Số tiền'],j.events.slice().reverse().map(v=>[v.day,kinds[v.type],v.note,methods[v.method],v.bankRef,fmt(v.amount)])));
+ }catch(err){status.textContent=err.message}
+}
+async function auditPage(){
+ const x=card();x.append(title('NHẬT KÝ','200 thay đổi gần nhất'));mount(x);
+ try{
+ const rows=await orderApi('audit'),term=e('input'),list=e('div');
+ term.placeholder='Tìm người thao tác, mã hoặc lý do';
+ function filter(){list.replaceChildren(table(['Thời gian','Người thao tác','Nguồn','Thao tác','Mã','Lý do','Mã truy vết'],rows.filter(r=>JSON.stringify(r).toLowerCase().includes(term.value.toLowerCase())).map(r=>[r.at,r.actor,r.source,r.action,r.id,r.reason,r.tx])))}
+ term.oninput=filter;filter();x.append(term,list)
+ }catch(err){x.append(e('p',err.message))}
+}
+`;

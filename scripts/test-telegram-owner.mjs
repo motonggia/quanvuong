@@ -5,6 +5,7 @@ const chat={id:123,type:'private'},from={id:123,is_bot:false},bot={id:999,is_bot
 let master={version:1,data:{units:[{name:'Hộp',decimals:0}],items:[]}},writes=[],last;
 const stock=['QV20','Xôi gà','Hộp','',5,'time'];
 async function rpc(p){
+ if(p.op==='finance')return {sales:[{id:'D1',customer:'Test',day:'2026-12-29',amount:5000,paid:2000}],events:[],bills:[]};
  if(p.op==='master')return structuredClone(master);
  if(p.op==='snapshot')return [[[]],[[]],[[]],[[],stock],[[]]];
  assert.equal(p.version,master.version);
@@ -57,10 +58,12 @@ assert.match((await msg('/doanhthu')).text,/0 đơn/);
 assert.match((await msg('/donhang')).text,/Chưa có đơn/);
 console.log('PASS Telegram owner panel, private authorization, previews, stale/tampered approvals, catalog, count and reports');
 master.data.units.push({name:'kg',decimals:3});
-master.data.items.push({sku:'QV01',name:'Xôi chín',active:true,kind:'product',unit:'kg',price:26000,step:5});
-stock.splice(0,3,'QV01','Xôi chín','kg');
+master.data.items.push({sku:'TEST99',name:'Xôi chín',active:true,kind:'product',unit:'kg',price:26000,step:5,freeStep:0.5});
+stock.splice(0,3,'TEST99','Xôi chín','kg');
 const freePreview=await msg('/capbu');
-assert.match(freePreview.text,/1 kg · 0đ/);
+assert.match(freePreview.text,/0[.,]5 kg · 0đ/);
 await tap(freePreview);
 assert.equal(writes.at(-1).free,true);
-assert.equal(writes.at(-1).after,4);
+assert.equal(writes.at(-1).after,4.5);
+assert.match((await msg('/congno')).text,/Test · D1 · 3.000đ/);
+assert.match((await msg('/taichinh')).text,/Dòng tiền mặt/);

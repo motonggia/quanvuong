@@ -6,6 +6,7 @@ async function verify(){
  if(!process.env.QV_BRIDGE_URL&&!process.env.QV_BRIDGE_SECRET){console.log('Google live verification skipped: not configured');return}
  const schedule=await googleRpc({op:'schedule'});console.log('QV_STOCK_SCHEDULE',schedule.slots.join(','),schedule.targets.join(','));
  const products=await googleRpc({op:'catalog'});
+ if(process.env.VERCEL_ENV==='production'){const ledger=await googleRpc({op:'finance'}),audit=await googleRpc({op:'audit_list'});assert(Array.isArray(ledger.sales)&&Array.isArray(audit));console.log('PASS Google finance and audit')}
  const probe=await googleRpc({op:'probe'}),raw=await googleRpc({op:'snapshot'});
  const stock=getStock(raw),history=getHistory(raw);
  assert(history.every(o=>/^QV \d{6} \d{3,}$/.test(o.orderCode)));
