@@ -38,14 +38,20 @@ export function project(db,branch){
  });
  return {sales,rows,obligations,funds};
 }
+// Revision is a precondition, not part of the business payload.
+export function requestFingerprint(user,{revision,...payload}){
+ const canonical=JSON.stringify([user.id,payload],(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)
+  ?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+ return createHash('sha256').update(canonical).digest('hex');
+}
 export function command(db,user,input,source,now=Date.now()){
  const {id,type,branch}=input;
  check(/^[a-f0-9-]{32,36}$/.test(id)&&input.confirmed===true&&text(user.id));
  const permission=['policy','fund','grant','rule','categories'].includes(type)?'configure':['accept','approve','extend','close','resolve'].includes(type)?'approve':'write';
  const rows=scope(db,user,branch,permission);
- const fingerprint=createHash('sha256').update(JSON.stringify([user.id,input])).digest('hex');
+ const fingerprint=requestFingerprint(user,input);
  const old=db.journal.find(e=>e.id===id);
- if(old){check(old.fingerprint===fingerprint,'CONFLICT');return {duplicate:true,id}}
+ if(old){check(old.source===source&&(old.fingerprint===fingerprint||old.fingerprint===createHash('sha256').update(JSON.stringify([user.id,input])).digest('hex')),'CONFLICT');return {duplicate:true,id}}
  const e={id,type,branch,actor:user.id,source,at:now,fingerprint};
  if(type==='proposal'){
   const {draft}=input;

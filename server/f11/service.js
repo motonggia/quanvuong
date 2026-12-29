@@ -1,4 +1,4 @@
-import {check,command,project,scope,last,report,consolidated,businessDay} from './ledger.js';
+import {requestFingerprint,check,command,project,scope,last,report,consolidated,businessDay} from './ledger.js';
 import {catalog} from './catalog.js';
 import {configured} from './rules.js';
 import {alertAction,monitor,settings} from './alerts.js';
@@ -26,7 +26,8 @@ export function view(db,user,{branch,start,end},now){
  if(a&&b)check(/^\d{4}-\d\d-\d\d$/.test(a)&&/^\d{4}-\d\d-\d\d$/.test(b)&&a<=b);
  const proposals=rows.filter(x=>x.type==='proposal'&&!rows.some(y=>y.proposal===x.id)).map(x=>({id:x.id,...x.draft}));
  const reversible=rows.filter(x=>['income','expense','purchase','transfer'].includes(x.type)&&!rows.some(y=>y.type==='adjust'&&y.ref===x.id)&&[x.from,x.to].every(id=>!id||displayFunds.some(f=>f.id===id))).map(({id,note,amount})=>({id,note,amount}));
- return {proposals,reversible,branches:allowed,branch,today,rules,alerts,pending,funds:displayFunds,obligations,revision:db.revision,
+ const audit=user.owner?rows.slice(-100).reverse().map(({id,type,actor,source,at,ref})=>({id,type,actor,source,at,ref})):undefined;
+ return {audit,proposals,reversible,branches:allowed,branch,today,rules,alerts,pending,funds:displayFunds,obligations,revision:db.revision,
   categories:last(rows,'categories')?.categories||db.categories,policy:last(rows,'policy'),inbound:db.inbound?.filter(v=>v.branch===branch),
   report:a&&b?report(db,branch,a,b):null,system:user.owner&&a&&b?consolidated(db,user,a,b):null};
 }
@@ -37,12 +38,25 @@ export async function finance11(rpc,user,source,input,write=false,now=Date.now()
  if(!write)return view(db,user,input,now);
  check(input&&input.confirmed===true&&input.id,'CONFIRM_REQUIRED');
  const existing=db.journal.find(v=>v.id===input.id);
- if(existing)check(existing.actor===user.id&&existing.branch===input.branch&&existing.type===input.type,'CONFLICT');
+ if(existing)check(existing.source===source&&existing.actor===user.id&&existing.branch===input.branch&&existing.type===input.type,'CONFLICT');
  const workflow=['rule','resolve','extend','requestExtension','evidence','explain'];
  const issue=workflow.includes(input.type)&&(input.type==='rule'||db.journal.some(r=>r.id===input.ref&&r.type==='open'));
- if(issue&&existing)return {duplicate:true,id:input.id};
+ if(issue&&existing){
+  scope(db,user,input.branch,input.type==='rule'?'configure':['resolve','extend'].includes(input.type)?'approve':'write');
+  check(existing.fingerprint===requestFingerprint(user,input),'CONFLICT');
+  return {duplicate:true,id:input.id};
+ }
  const event=issue?alertAction(db,user,input,source,now):command(db,user,input,source,now);
  if(event.duplicate)return event;
+ if(issue)event.fingerprint=requestFingerprint(user,input);
  if(input.revision!=null)check(input.revision===db.revision,'VERSION_CONFLICT');
- return rpc({op:'f11_append',event,revision:db.revision});
+ try{return await rpc({op:'f11_append',event,revision:db.revision})}
+ catch(error){
+  // Reconcile a lost response or competing writer without resubmitting money.
+  const latest=await rpc({op:'f11_read'}).catch(()=>null);
+  const saved=latest?.journal.find(e=>e.id===event.id);
+  if(!saved)throw error;
+  check(saved.source===source&&saved.actor===user.id&&saved.branch===event.branch&&saved.type===event.type&&saved.fingerprint===event.fingerprint,'CONFLICT');
+  return {duplicate:true,id:event.id};
+ }
 }

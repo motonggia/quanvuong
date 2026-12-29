@@ -130,3 +130,39 @@ try{
  globalThis.fetch=oldFetch;
  if(oldKey===undefined)delete process.env.DEEPSEEK_API_KEY;else process.env.DEEPSEEK_API_KEY=oldKey;
 }
+
+{
+ const owner={owner:true,id:'web:admin'};
+ const rule=write('rule',{code:'01.01',config:{active:false}});
+ const n=db.journal.length;
+ const lost=async p=>{
+  const result=await rpc(p);
+  if(p.op==='f11_append')throw Error('TIMEOUT');
+  return result;
+ };
+ const send=(data,source='portal')=>finance11(rpc,owner,source,data,true);
+ assert.ok((await finance11(lost,owner,'portal',rule,true)).duplicate);
+ assert.ok((await send({...Object.fromEntries(Object.entries(rule).reverse()),revision:n+1})).duplicate);
+ await assert.rejects(send({...rule,code:'01.02'}),/CONFLICT/);
+ await assert.rejects(send(rule,'telegram'),/CONFLICT/);
+ assert.equal(db.journal.length,n+1);
+ const audit=(await finance11(rpc,owner,'portal',{branch:'A'})).audit;
+ assert.equal(audit[0].id,rule.id);
+ assert.equal(audit[0].actor,owner.id);
+ assert.equal(audit[0].config,undefined);
+ assert.ok(!(await finance11(rpc,owner,'portal',{branch:'B'})).audit.some(a=>a.id===rule.id));
+ console.log('PASS lost ACK, reordered retry, conflicting payload, cross-channel spoof and scoped audit');
+}
+{
+ const owner={owner:true,id:'web:admin'};
+ const n=db.journal.length;
+ const request=write('fund',{name:'Concurrent retry',kind:'cash',opening:0});
+ const cas=async p=>{
+  if(p.op==='f11_append'&&p.revision!==db.journal.length)throw Error('VERSION_CONFLICT');
+  return rpc(p);
+ };
+ const results=await Promise.all([1,2].map(()=>finance11(cas,owner,'portal',request,true)));
+ assert.equal(results.filter(r=>r.duplicate).length,1);
+ assert.equal(db.journal.length,n+1);
+ console.log('PASS simultaneous submissions create one fund and one audit event');
+}

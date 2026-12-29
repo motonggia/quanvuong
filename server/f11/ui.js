@@ -93,17 +93,21 @@ async function center11(){
      }
     };
     kind.onchange=redraw;redraw();
+    const attempts=new Map();
     const save=button('Kiểm tra và xác nhận',async()=>{
      save.disabled=true;
      try{
       const data=Object.fromEntries(Object.entries(values).map(([k,f])=>[k,f()]));
       if(data.direction){data[data.direction]=data.account;delete data.direction;delete data.account}
       if(!confirm([pick.selectedOptions[0].text,actions[kind.value],JSON.stringify(data,null,2),'Xác nhận ghi sổ?'].join('\n')))return;
-      await call('',{...data,type:kind.value,branch:v.branch,revision:v.revision,id:crypto.randomUUID(),confirmed:true});
+      const key=JSON.stringify([kind.value,data]);
+      if(!attempts.has(key))attempts.set(key,crypto.randomUUID());
+      await call('',{...data,type:kind.value,branch:v.branch,revision:v.revision,id:attempts.get(key),confirmed:true});
       await refresh();msg.textContent='Đã ghi nhận.';
      }catch(err){feedback.textContent=err.message+' · Tải lại sổ trước khi thử lại.'}finally{save.disabled=false}
     });
     form.append(kind,fields,save,feedback);
+    if(v.audit?.length)section('Nhật ký cơ sở · 100 thao tác gần nhất').append(table(['Giờ Việt Nam','Người thực hiện','Kênh','Thao tác','Mã','Tham chiếu'],v.audit.map(a=>[new Date(a.at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),a.actor,a.source,a.type,a.id,a.ref||'—'])));
     section('Danh sách quy tắc').append(table(['Mã','Quy tắc','Trạng thái'],v.rules.map(a=>[a.code,a.name,a.state])));
    }catch(err){msg.textContent=err.message}
   }
