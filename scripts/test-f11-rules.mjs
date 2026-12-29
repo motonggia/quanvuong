@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {catalog} from '../server/f11/catalog.js';
 import {detect,detectors,reminders,configured} from '../server/f11/rules.js';
-const c={active:true,assignee:'A',approver:'B',recipient:'B',channel:'telegram',mode:'repeat',interval:10,minimum:20,tolerance:1,maximum:50,limit:10,lead:5,window:2,escalate:4,supervisor:'C',maxAttempts:2};
+const c={active:true,assignee:'A',approver:'B',recipient:'owner',requiresEvidence:true,channel:'telegram',mode:'repeat',interval:10,minimum:20,tolerance:1,maximum:50,limit:10,lead:5,window:2,escalate:4,supervisor:'owner',maxAttempts:2};
 const due={due:5,paid:0},partial={due:3,paid:2},over={excess:2},before={...due,dueAt:103},now={...due,dueAt:100},late={...due,dueAt:90},dup={duplicate:true},pending={pending:true},unconfirmed={unconfirmed:true};
 const cases=[
  ['sale',due,partial,over,dup,{refundPending:true}],['day',{unclosed:true}],
@@ -35,3 +35,52 @@ for(const [i,v] of tests.entries()){
  assert.ok(!reminders[code]({},c,100),code);
  console.log('PASS',code,catalog[code]);
 }
+
+// Exercise persisted claims and deliveries with isolated source events and a fake transport.
+const {tick}=await import('../server/f11/alerts.js');
+const {deliver}=await import('../server/f11/worker.js');
+async function exercise(code,fact,reminder){
+ const branch='B',events=[],sent=[];
+ const rule=code=>({type:'rule',branch,code,config:{...c}});
+ const db={branches:[{id:branch,active:true}],journal:[rule(code)],ledger:{sales:[],events:[]},observations:[{...fact,branch,id:'test'}]};
+ if(reminder)db.journal.push(rule(reminder));
+ const rpc=async p=>{
+  if(p.op==='f11_read')return structuredClone({...db,revision:db.journal.length});
+  if(p.revision!==db.journal.length)throw Error('VERSION_CONFLICT');
+  db.journal.push(p.event);
+ };
+ const send=async job=>{
+  events.push(job.rule);
+  if(reminder==='TB.18'&&events.length===1)return 'retry';
+  return deliver(job,{TELEGRAM_MANAGER_CHAT_ID:'111'},async(method,data)=>{
+   assert.equal(method,'sendMessage');
+   assert.equal(data.chat_id,'111');
+   assert.ok(data.text.includes(code)||job.summary);
+   sent.push(job.rule);
+   return {message_id:1};
+  });
+ };
+ const run=(now=100)=>tick(rpc,branch,send,()=>now);
+ await run();
+ const issue=db.journal.find(e=>e.type==='open');
+ assert.ok(issue,code);
+ if(reminder==='TB.14')db.journal.push({branch,type:'extend',ref:issue.id,deadline:100});
+ if(reminder==='TB.16'){
+  db.observations=[];
+  db.journal.push({branch,type:'resolve',ref:issue.id});
+ }
+ await run(reminder==='TB.18'?110:100);
+ await run(reminder==='TB.18'?110:100);
+ const expected=reminder&&reminder!=='TB.18'?[code,reminder]:[code];
+ assert.deepEqual(sent,expected,reminder||code);
+ assert.equal(db.journal.filter(e=>e.result==='sent').length,expected.length);
+ db.observations=[];
+ if(reminder!=='TB.16')db.journal.push({branch,type:'resolve',ref:issue.id});
+ await run(500);
+ assert.deepEqual(sent,expected);
+}
+for(const [i,fact] of cases.entries())await exercise(Object.keys(catalog)[i],fact);
+for(const [i,v] of tests.entries()){
+ await exercise('04.01',{...due,...v,kind:'receivable',dueAt:v.deadline},Object.keys(reminders)[i]);
+}
+console.log('PASS simulated worker lifecycle 60 detectors + 18 reminder paths');

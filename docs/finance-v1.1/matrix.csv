@@ -1,79 +1,79 @@
-﻿Mã,Quy tắc,Điều kiện mô phỏng,Đầu cuối thực tế,Còn thiếu
-01.01,Đơn hàng chưa thanh toán,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-01.02,Thanh toán thiếu,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-01.03,Thanh toán thừa,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-01.04,Doanh thu ghi nhận trùng,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-01.05,"Hủy đơn, hoàn tiền chưa xác nhận",PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-01.06,Chưa chốt doanh thu cuối ngày,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-02.01,Thừa tiền mặt,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-02.02,Thiếu tiền mặt,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-02.03,Quỹ tiền âm,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-02.04,Số dư dưới mức tối thiểu,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-02.05,Số dư thực tế không khớp,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-02.06,Chưa kiểm đếm cuối ngày,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-02.07,Giao dịch ngân hàng chưa xác định,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-02.08,Luân chuyển tiền chưa xác nhận,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-03.01,Chưa quyết toán cuối ngày,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-03.02,Chưa chuyển tiền về bếp,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-03.03,Chuyển thiếu tiền,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-03.04,Chuyển thừa tiền,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-03.05,Bếp chưa xác nhận nhận tiền,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-03.06,Quá hạn quyết toán,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-03.07,Công nợ vượt hạn mức,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-03.08,Phân chia sai tỷ lệ,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-04.01,Phát sinh khoản phải thu,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-04.02,Sắp đến hạn thu tiền,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-04.03,Đến hạn thu tiền,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-04.04,Quá hạn thu tiền,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-04.05,Thu thiếu hoặc thừa,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-04.06,Công nợ chưa được xác nhận,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-05.01,Phát sinh khoản phải trả,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-05.02,Sắp đến hạn trả tiền,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-05.03,Đến hạn trả tiền,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-05.04,Quá hạn trả tiền,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-05.05,Trả thiếu hoặc thừa,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-05.06,Thanh toán trùng,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-05.07,Không đủ tiền thanh toán,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-06.01,Chi phí chưa xác nhận,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-06.02,Chi phí chưa thanh toán,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-06.03,Chi phí thiếu chứng từ theo quy định,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-06.04,Chi phí ghi nhận trùng,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-06.05,Chi phí vượt quyền hạn,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-06.06,Chi phí sai cơ sở,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-07.01,Tiền thuê mặt bằng,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-07.02,"Tiền điện, nước",PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-07.03,Tiền lương,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-07.04,"Tiền Internet, phần mềm",PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-07.05,Tiền thuế và các khoản phải nộp,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-07.06,Các khoản thanh toán định kỳ khác,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-08.01,Chênh lệch giá trị hàng hóa,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-08.02,"Hao hụt, thất thoát hàng hóa",PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-08.03,Hủy hàng chưa ghi nhận chi phí,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-08.04,Giá vốn vượt ngưỡng,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-08.05,Hàng xuất bếp chưa đối soát,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-09.01,Sản phẩm bán bị lỗ,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-09.02,Điểm bán bị lỗ,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-09.03,Bếp trung tâm bị lỗ,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-09.04,Toàn hệ thống bị lỗ,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-10.01,Giao dịch chưa được phê duyệt,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-10.02,Vấn đề tài chính chưa có người xử lý,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-10.03,Dữ liệu tài chính chưa đồng bộ,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-10.04,Gửi thông báo tài chính thất bại,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.01,Nhắc trước hạn thanh toán,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.02,Nhắc đúng thời điểm đến hạn,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.03,Nhắc khi quá hạn,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.04,Nhắc khi chưa thanh toán,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.05,Nhắc khi thanh toán thiếu,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.06,Nhắc khi thanh toán thừa,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.07,Nhắc khi chưa xác nhận nhận tiền,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.08,Nhắc khi chưa phê duyệt,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.09,Nhắc khi chưa quyết toán,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.10,Nhắc khi chưa đối soát,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.11,Nhắc khi phát hiện chênh lệch,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.12,Nhắc khi chưa giải trình,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.13,Nhắc khi chưa xử lý hoàn thành,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.14,Nhắc khi đến hạn đã được gia hạn,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.15,Tự động tăng cấp khi quá thời hạn xử lý,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.16,Thông báo khi xử lý hoàn thành,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.17,Tổng hợp các vấn đề tài chính còn tồn đọng,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
-TB.18,Tự động gửi lại khi gửi thông báo thất bại,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+﻿Mã,Quy tắc,Điều kiện mô phỏng,Luồng gửi và dừng mô phỏng,Đầu cuối thực tế,Còn thiếu
+01.01,Đơn hàng chưa thanh toán,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+01.02,Thanh toán thiếu,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+01.03,Thanh toán thừa,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+01.04,Doanh thu ghi nhận trùng,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+01.05,"Hủy đơn, hoàn tiền chưa xác nhận",PASS,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+01.06,Chưa chốt doanh thu cuối ngày,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+02.01,Thừa tiền mặt,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+02.02,Thiếu tiền mặt,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+02.03,Quỹ tiền âm,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+02.04,Số dư dưới mức tối thiểu,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+02.05,Số dư thực tế không khớp,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+02.06,Chưa kiểm đếm cuối ngày,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+02.07,Giao dịch ngân hàng chưa xác định,PASS,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+02.08,Luân chuyển tiền chưa xác nhận,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+03.01,Chưa quyết toán cuối ngày,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+03.02,Chưa chuyển tiền về bếp,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+03.03,Chuyển thiếu tiền,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+03.04,Chuyển thừa tiền,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+03.05,Bếp chưa xác nhận nhận tiền,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+03.06,Quá hạn quyết toán,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+03.07,Công nợ vượt hạn mức,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+03.08,Phân chia sai tỷ lệ,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+04.01,Phát sinh khoản phải thu,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+04.02,Sắp đến hạn thu tiền,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+04.03,Đến hạn thu tiền,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+04.04,Quá hạn thu tiền,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+04.05,Thu thiếu hoặc thừa,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+04.06,Công nợ chưa được xác nhận,PASS,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+05.01,Phát sinh khoản phải trả,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+05.02,Sắp đến hạn trả tiền,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+05.03,Đến hạn trả tiền,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+05.04,Quá hạn trả tiền,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+05.05,Trả thiếu hoặc thừa,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+05.06,Thanh toán trùng,PASS,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+05.07,Không đủ tiền thanh toán,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+06.01,Chi phí chưa xác nhận,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+06.02,Chi phí chưa thanh toán,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+06.03,Chi phí thiếu chứng từ theo quy định,PASS,PASS,BLOCKED,Cấu hình yêu cầu chứng từ và kiểm thử tích hợp
+06.04,Chi phí ghi nhận trùng,PASS,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+06.05,Chi phí vượt quyền hạn,PASS,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+06.06,Chi phí sai cơ sở,PASS,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+07.01,Tiền thuê mặt bằng,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+07.02,"Tiền điện, nước",PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+07.03,Tiền lương,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+07.04,"Tiền Internet, phần mềm",PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+07.05,Tiền thuế và các khoản phải nộp,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+07.06,Các khoản thanh toán định kỳ khác,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+08.01,Chênh lệch giá trị hàng hóa,PASS,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+08.02,"Hao hụt, thất thoát hàng hóa",PASS,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+08.03,Hủy hàng chưa ghi nhận chi phí,PASS,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+08.04,Giá vốn vượt ngưỡng,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+08.05,Hàng xuất bếp chưa đối soát,PASS,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+09.01,Sản phẩm bán bị lỗ,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+09.02,Điểm bán bị lỗ,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+09.03,Bếp trung tâm bị lỗ,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+09.04,Toàn hệ thống bị lỗ,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+10.01,Giao dịch chưa được phê duyệt,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+10.02,Vấn đề tài chính chưa có người xử lý,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+10.03,Dữ liệu tài chính chưa đồng bộ,PASS,PASS,BLOCKED,Kết nối nguồn sự kiện. Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+10.04,Gửi thông báo tài chính thất bại,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.01,Nhắc trước hạn thanh toán,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.02,Nhắc đúng thời điểm đến hạn,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.03,Nhắc khi quá hạn,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.04,Nhắc khi chưa thanh toán,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.05,Nhắc khi thanh toán thiếu,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.06,Nhắc khi thanh toán thừa,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.07,Nhắc khi chưa xác nhận nhận tiền,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.08,Nhắc khi chưa phê duyệt,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.09,Nhắc khi chưa quyết toán,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.10,Nhắc khi chưa đối soát,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.11,Nhắc khi phát hiện chênh lệch,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.12,Nhắc khi chưa giải trình,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.13,Nhắc khi chưa xử lý hoàn thành,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.14,Nhắc khi đến hạn đã được gia hạn,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.15,Tự động tăng cấp khi quá thời hạn xử lý,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.16,Thông báo khi xử lý hoàn thành,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.17,Tổng hợp các vấn đề tài chính còn tồn đọng,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp
+TB.18,Tự động gửi lại khi gửi thông báo thất bại,PASS,PASS,BLOCKED,Cấu hình và xác minh toàn luồng trên môi trường thử tích hợp

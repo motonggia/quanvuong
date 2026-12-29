@@ -48,10 +48,14 @@ export const reminders={
 };
 export function configured(code,c){
  if(!Object.hasOwn(catalog,code)||c?.active!==true||!c.assignee||!c.approver||!c.recipient||!['telegram','zalo'].includes(c.channel)||!['once','repeat'].includes(c.mode))return false;
+ const destination=c.channel==='telegram'?'owner':'stock-group';
+ if(c.recipient!==destination||code==='TB.15'&&c.supervisor!==destination)return false;
+ if(code==='06.03'&&c.requiresEvidence!==true)return false;
+ if(code==='10.04'&&c.channel!=='telegram')return false;
  if(['TB.02','TB.03','04.03','05.03'].includes(code)&&!c.window)return false;
  if(c.mode==='repeat'&&(!valid(c.interval)||!c.interval))return false;
  const fields={'02.04':'minimum','02.05':'tolerance','03.07':'limit','04.02':'lead','05.02':'lead','08.01':'tolerance','08.04':'maximum','04.03':'window','05.03':'window','TB.01':'lead','TB.02':'window','TB.03':'window','TB.15':'escalate','TB.18':'maxAttempts'};
- return (!fields[code]||valid(c[fields[code]]))&&(code!=='TB.15'||!!c.supervisor)&&(code!=='TB.18'||c.maxAttempts>0&&c.interval>0);
+ return (!fields[code]||valid(c[fields[code]]))&&(code!=='TB.15'||!!c.supervisor)&&(code!=='TB.18'||c.maxAttempts>1&&valid(c.interval)&&c.interval>0);
 }
 export function detect(facts,settings,now){
  const found=new Map();
@@ -65,6 +69,7 @@ export function detect(facts,settings,now){
 }
 export function factsFor(db,branch,day){
  const {rows,obligations,funds}=project(db,branch);
+ const settingsEvidence=rows.findLast(x=>x.type==='rule'&&x.code==='06.03')?.config?.requiresEvidence===true;
  const facts=funds.map(f=>({...f,kind:'fund'}));
  for(const item of db.observations||[]){
   if(item.branch===branch&&Object.values(detectors).some(d=>d.kind===item.kind))facts.push(item);
@@ -91,14 +96,16 @@ export function factsFor(db,branch,day){
   facts.push(v);
  }
  for(const row of rows){
-  if(row.type==='count'&&rows.findLast(x=>x.type==='count'&&x.fund===row.fund)===row)facts.push({...row,kind:'count'},{...row,kind:'reconciliation',needsExplanation:row.difference!==0});
+  if(row.type==='count'&&rows.findLast(x=>x.type==='count'&&x.fund===row.fund)===row)facts.push({...row,kind:'count',needsExplanation:row.difference!==0},{...row,kind:'reconciliation',needsExplanation:row.difference!==0});
   if(row.type==='remit'&&!db.journal.some(e=>e.transfer===row.id))facts.push({kind:'transfer',pending:true,id:row.id,pendingReceipt:true});
   if(row.type==='open'&&!row.assignee&&!rows.some(e=>e.ref===row.id&&e.type==='resolve'))facts.push({kind:'workflow',id:row.id,open:true});
   if(row.type==='proposal'&&!rows.some(e=>e.proposal===row.id)){
    facts.push({id:row.id,kind:'workflow',pending:true,pendingApproval:true,amount:row.draft.amount});
    if(row.draft.type==='expense')facts.push({id:row.id,kind:'expense',unconfirmed:true,amount:row.draft.amount});
   }
-  if(row.type==='expense')facts.push({...row,kind:'expense'});
+  if(row.type==='expense'&&!rows.some(x=>x.type==='adjust'&&x.ref===row.id)){
+   facts.push({...row,kind:'expense',requiresEvidence:settingsEvidence,evidence:rows.some(x=>x.type==='evidence'&&(x.ref===row.id||rows.some(a=>a.type==='open'&&a.code==='06.03'&&a.sourceId===row.id&&a.id===x.ref)))});
+  }
   if(row.type==='delivery'&&!['sent','cancelled'].includes(row.result)&&row.code!=='10.04'&&!rows.some(x=>x.type==='delivery'&&x.job===row.job&&x.result==='sent'))facts.push({id:row.job,kind:'workflow',deliveryFailed:true});
  }
  if(day){

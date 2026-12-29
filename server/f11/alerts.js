@@ -28,6 +28,9 @@ export function alertAction(db,user,x,source,now){
  if(type==='resolve'){
   const active=detect(factsFor(db,branch,issue.day),settings(rows),now);
   check(configured(issue.code,settings(rows)[issue.code])&&!active.has(issue.key),'STILL_OPEN');
+  if(issue.code==='06.03'&&rows.some(e=>e.id===issue.sourceId&&e.type==='expense')){
+   check(rows.some(e=>e.ref===issue.id&&e.type==='evidence'||e.ref===issue.sourceId&&['adjust','evidence'].includes(e.type)),'STILL_OPEN');
+  }
   if(issue.sourceId&&issue.sourceId!==issue.day&&['sale','receivable','payable','settlement'].includes(issue.kind)){
    const fact=factsFor(db,branch).find(f=>f.id===issue.sourceId&&f.kind===issue.kind);
    check(fact&&fact.due===0&&!fact.excess&&!fact.pending,'STILL_OPEN');
@@ -53,7 +56,7 @@ export function monitor(db,branch,now,day){
   const history=rows.filter(r=>r.ref===issue.id);
   const closed=last(history,'resolve'),extension=last(history,'extend');
   const fact=active.get(issue.key)||inputs.find(v=>v.id===issue.sourceId&&v.kind===issue.kind);
-  const v={...fact,...issue,status:closed?'closed':'open',extended:!!extension,explained:!!last(history,'explain'),deadline:extension?.deadline??fact?.deadline??issue.deadline,pendingReceipt:fact?.pending,history};
+  const v={...fact,...issue,status:closed?'closed':'open',extended:!!extension,explained:!!last(history,'explain'),deadline:extension?.deadline??fact?.deadline??issue.deadline,pendingReceipt:fact?.pendingReceipt??fact?.pending,history};
   const delivered=history.filter(r=>r.type==='delivery'&&r.result==='sent');
   v.sent=delivered.length;
   cases.push(v);
@@ -70,9 +73,10 @@ export function monitor(db,branch,now,day){
    const next=sent.length?(once?Infinity:sent.at(-1).at+c.interval):now;
    if(next!==Infinity)v.next=Math.min(v.next??Infinity,next);
    if(now<next)continue;
-   const job=hash([branch,issue.id,rule,sent.length]);
+   const job=hash([branch,rule==='TB.17'?'summary':issue.id,rule,sent.length]);
    const attempts=previous.filter(e=>e.type==='claim'&&e.job===job);
    const result=previous.findLast(e=>e.type==='delivery'&&e.job===job);
+   if(attempts.length&&result?.attempt!==attempts.length)continue;
    if(attempts.length&&result?.result!=='cancelled'){
     const retry=cfg['TB.18'];
     if(!configured('TB.18',retry)||result?.attempt!==attempts.length||!reminders['TB.18']({retryable:result.result==='retry',attempts:attempts.length,retryAt:result.at+retry.interval},retry,now))continue;

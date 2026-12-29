@@ -8,6 +8,8 @@ export function calendar(db,branch,now){
  const p=policies.sort((a,b)=>a.effective.localeCompare(b.effective)).at(-1);
  return p?businessDay(now,p):null;
 }
+// These detectors require external observations beyond the finance journal.
+const observationRules=new Set(['01.05','02.07','04.06','05.06','06.04','06.05','06.06','08.01','08.02','08.03','08.05','10.03']);
 export function view(db,user,{branch,start,end},now){
  const allowed=db.branches.filter(b=>{
   try{scope(db,user,b.id);return true}catch{return false}
@@ -17,7 +19,7 @@ export function view(db,user,{branch,start,end},now){
  const today=calendar(db,branch,now);
  const {funds,obligations}=project(db,branch);
  const grant=last(rows.filter(e=>e.member===user.id),'grant');
- const rules=Object.entries(catalog).map(([code,name])=>({code,name,state:configured(code,cfg[code])?'Đang bật':cfg[code]?.active===false?'Đã tắt':'Cần cấu hình',config:user.owner?cfg[code]:undefined}));
+ const rules=Object.entries(catalog).map(([code,name])=>({code,name,state:configured(code,cfg[code])?(observationRules.has(code)&&!db.connectedRules?.includes(code)?'Chờ nguồn dữ liệu':'Đang bật'):cfg[code]?.active===false?'Đã tắt':'Cần cấu hình',config:user.owner?cfg[code]:undefined}));
  const displayFunds=funds.filter(f=>user.owner||grant?.funds.includes(f.id));
  const businessDate=today?new Date(Date.parse(today)-86400000).toISOString().slice(0,10):null;
  const alerts=monitor(db,branch,now,businessDate).cases.filter(v=>user.owner||[v.approver,v.assignee].includes(user.id));

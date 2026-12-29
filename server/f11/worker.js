@@ -4,27 +4,31 @@ import {telegramCall} from '../telegram.js';
 import {sendZaloText,zaloStockEnabled} from '../zalo.js';
 import {catalog} from './catalog.js';
 
+const localTime=t=>Number.isSafeInteger(t)&&Math.abs(t)<=8640000000000000
+ ?new Date(t).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'—';
 export function card(v){
  const money=n=>Number.isSafeInteger(n)?n.toLocaleString('vi-VN')+'đ':'—';
  return [v.code+' · '+catalog[v.code],v.branch+' · '+v.sourceId,
   'Phải thanh toán '+money(v.amount)+' · Đã nhận '+money(v.paid),
   'Còn '+money(v.due)+' · Thừa '+money(v.excess),
-  'Hạn '+(v.deadline?new Date(v.deadline).toISOString():'—'),
+  'Hạn '+localTime(v.deadline),
   (v.status==='closed'?'Đã đóng':'Đang xử lý')+' · '+v.assignee+' · Đã gửi '+v.sent,
-  'Lần tiếp '+(v.next?new Date(v.next).toISOString():'—')].join('\n');
+  'Lần tiếp '+localTime(v.next)].join('\n');
 }
 export function buttons(v){
  return {inline_keyboard:[[['Xem chi tiết','info'],['Gửi chứng từ','evidence']],[['Giải trình','explain'],['Xin gia hạn','requestExtension']],[['Xác nhận thanh toán','payment'],['Duyệt đóng','resolve']]].map(row=>row.map(([text,action])=>({text,callback_data:'q:'+action+':'+v.id})))};
 }
 export async function deliver(job,env,send=telegramCall,zalo=sendZaloText){
  const owner=String(env.TELEGRAM_MANAGER_CHAT_ID||'');
+ const heading=job.rule?.startsWith('TB.')?job.rule+' · '+catalog[job.rule]+'\n':'';
  if(job.channel==='zalo'){
   if(job.recipient!=='stock-group'||!zaloStockEnabled(env)||env.QV_FINANCE11_ZALO!=='true')return 'failed';
-  return zalo('QUÁN VUÔNG · '+job.code+' · '+catalog[job.code]+' · '+job.issue.branch,{env});
+  const detail=job.summary?'Tồn đọng · '+job.summary.length:job.code+' · '+catalog[job.code];
+  return zalo('QUÁN VUÔNG · '+job.issue.branch+'\n'+heading+detail,{env});
  }
  if(job.recipient!=='owner'||!/^\d+$/.test(owner))return 'failed';
  try{
-  const response=await send('sendMessage',{chat_id:owner,text:job.summary?('Tồn đọng · '+job.summary.length+'\n'+job.summary.join('\n')).slice(0,4000):card(job.issue),reply_markup:job.issue.status==='closed'?undefined:buttons(job.issue)},{token:env.TELEGRAM_BOT_TOKEN});
+  const response=await send('sendMessage',{chat_id:owner,text:job.summary?('Tồn đọng · '+job.summary.length+'\n'+job.summary.join('\n')).slice(0,4000):heading+card(job.issue),reply_markup:job.summary||job.issue.status==='closed'?undefined:buttons(job.issue)},{token:env.TELEGRAM_BOT_TOKEN});
   return response?.message_id?'sent':'unknown';
  }catch(e){return e.message==='TELEGRAM_HTTP_429'?'retry':'unknown'}
 }

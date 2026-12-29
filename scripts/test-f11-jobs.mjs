@@ -8,7 +8,7 @@ function act(type,opts){
  const e=alertAction(db,user,{confirmed:true,type,branch,id:randomUUID(),note:'review',...opts},'portal',now);
  db.journal.push(e);
 }
-const config={active:true,assignee:'mgr',approver:'mgr',recipient:'mgr',channel:'telegram',mode:'repeat',interval:10,allowExtension:true};
+const config={active:true,assignee:'mgr',approver:'mgr',recipient:'owner',channel:'telegram',mode:'repeat',interval:10,allowExtension:true};
 for(const code of ['01.01','TB.16','TB.18'])act('rule',{code,config:{...config,maxAttempts:2}});
 const rpc=async p=>{
  if(p.op==='f11_read')return structuredClone({...db,revision:db.journal.length});
@@ -31,3 +31,32 @@ now+=10;await run();assert.equal(sent.length,3);
 act('resolve',{ref});await run();now+=20;await run();
 assert.deepEqual(sent,['01.01','01.01','01.01','TB.16']);
 console.log('PASS F05/F06 concurrent workers, durable retry, extension, evidence, recheck before send, stop and close once');
+const {deliver}=await import('../server/f11/worker.js');
+const {configured}=await import('../server/f11/rules.js');
+assert.equal(configured('01.01',{...config,recipient:'arbitrary'}),false);
+assert.equal(configured('TB.18',{...config,mode:'once',maxAttempts:2,interval:'10'}),false);
+assert.equal(configured('10.04',{...config,channel:'zalo',recipient:'stock-group'}),false);
+const zenv={QV_FINANCE11_ZALO:'true',QV_ZALO_STOCK_ENABLED:'true',ZALO_BOT_TOKEN:'fixture-only',ZALO_REPORT_CHAT_ID:'zgr-test'};
+const job={channel:'zalo',recipient:'stock-group',rule:'TB.16',code:'01.01',issue:{branch:'A',sourceId:'PRIVATE'}};
+assert.equal(await deliver(job,zenv,assert.fail,async text=>{
+ assert.match(text,/TB.16/);
+ assert.doesNotMatch(text,/PRIVATE/);
+ return 'sent';
+}),'sent');
+assert.equal(await deliver({...job,recipient:'other'},zenv,assert.fail,assert.fail),'failed');
+act('rule',{code:'06.03',config:{...config,requiresEvidence:true}});
+const expense={branch,id:randomUUID(),type:'expense',amount:50};
+db.journal.push(expense);
+await run();
+const ticket=monitor(db,branch,now).cases.find(i=>i.sourceId===expense.id);
+assert.ok(ticket);
+assert.throws(()=>act('resolve',{ref:ticket.id}),/STILL_OPEN/);
+act('evidence',{ref:ticket.id});
+assert.equal(monitor(db,branch,now).cases.find(i=>i.id===ticket.id).status,'open');
+act('resolve',{ref:ticket.id});
+await run();
+assert.equal(sent.at(-1),'TB.16');
+console.log('PASS configured recipients, restricted Zalo notification and expense evidence with explicit approval');
+const {view}=await import('../server/f11/service.js');
+act('rule',{code:'01.05',config});
+assert.equal(view(db,user,{branch},now).rules.find(r=>r.code==='01.05').state,'Chờ nguồn dữ liệu');

@@ -106,7 +106,7 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
   if(action==='soquy')return say('Ghi sổ '+arg,[[btn('finput:'+arg+':income','Thu khác'),btn('finput:'+arg+':expense','Chi phí')],[btn('finput:'+arg+':proposal','Nhập nhanh / Hỏi AI')]]);
   if(action==='canhbao'){
    const open=v.alerts.filter(i=>i.status==='open');
-   return say('Đang xử lý '+open.length+' · Cần cấu hình '+v.rules.filter(r=>r.state==='Cần cấu hình').length,open.slice(0,15).map(i=>[btn('info:'+i.id,i.code+' '+String(i.sourceId).slice(0,30))]));
+   return say('Đang xử lý '+open.length+' · Cần cấu hình '+v.rules.filter(r=>r.state==='Cần cấu hình').length+' · Chờ nguồn dữ liệu '+v.rules.filter(r=>r.state==='Chờ nguồn dữ liệu').length,open.slice(0,15).map(i=>[btn('info:'+i.id,i.code+' '+String(i.sourceId).slice(0,30))]));
   }
   const type=action==='quyettoan'?'close':'rule';
   return ask('finput',arg,usage[type]+'\n'+type);
