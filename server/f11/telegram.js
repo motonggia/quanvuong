@@ -1,4 +1,5 @@
-import {deepseekDraft} from './deepseek.js';
+import {deepseekIntent} from './deepseek.js';
+import {formatStockReport} from '../telegram-stock.js';
 import {extractDraft} from './intake.js';
 import {createHmac} from 'node:crypto';
 import {messageId,foldPayload} from '../telegram-finance.js';
@@ -22,7 +23,7 @@ const usage={
  expense:'Số đồng | mã quỹ | nội dung | mã chứng từ | mã danh mục | mã ngân hàng nếu có',
  income:'Số đồng | mã quỹ | nội dung | mã chứng từ | mã danh mục | mã ngân hàng nếu có'
 };
-export async function panel({action,arg,part,prompt,m,callback,chatId,env,rpc,say,ask,clear,btn}){
+export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,env,rpc,say,ask,clear,btn}){
  const user={id:'tg:'+chatId,owner:true};
  const sign=(stamp,text)=>createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(JSON.stringify([chatId,stamp,text])).digest('base64url').slice(0,24);
  if(action==='fconfirm'){
@@ -37,7 +38,7 @@ export async function panel({action,arg,part,prompt,m,callback,chatId,env,rpc,sa
  if(['taichinh','congno','quyettoan','quytien','caubinhtc','soquy','canhbao'].includes(action)&&!arg){
   return say(branches.length?'Chọn cơ sở':'Cần cấu hình cơ sở.',branches.map(b=>[btn(action+':'+b.id,b.name)]));
  }
- if(action==='finput'&&arg)return ask('finput',arg,usage[part]+(part==='proposal'&&process.env.DEEPSEEK_API_KEY?'\nGõ AI trước câu tự nhiên để gửi nội dung cho DeepSeek (tốn phí API). Không gửi dữ liệu cá nhân.':'')+'\n'+part);
+ if(action==='finput'&&arg)return ask('finput',arg,usage[part]+(part==='proposal'&&process.env.DEEPSEEK_API_KEY?'\nGõ AI trước câu hỏi về doanh thu hôm nay, công nợ, quỹ, cảnh báo, tồn kho toàn hệ thống hoặc khoản thu chi để gửi nội dung cho DeepSeek (tốn phí API). Không gửi dữ liệu cá nhân.':'')+'\n'+part);
  if(['taichinh','congno','quyettoan','quytien','caubinhtc','soquy','canhbao'].includes(action)){
   const v=view(db,user,{branch:arg},Date.now());
   if(action==='taichinh'){
@@ -52,7 +53,7 @@ export async function panel({action,arg,part,prompt,m,callback,chatId,env,rpc,sa
    return say(lines.join('\n').slice(0,3800)||'Không có nợ mở.',[[btn('finput:'+arg+':settle','Ghi thanh toán'),btn('finput:'+arg+':accept','Bếp nhận')],[btn('finput:'+arg+':bill','Thêm khoản phải trả')]]);
   }
   if(action==='quytien')return say(v.funds.map(f=>f.name+' · '+f.balance+'đ · '+f.id).join('\n')||'Cần cấu hình quỹ.',[[btn('finput:'+arg+':count','Đối soát'),btn('finput:'+arg+':transfer','Chuyển quỹ')]]);
-  if(action==='soquy')return say('Ghi sổ '+arg,[[btn('finput:'+arg+':income','Thu khác'),btn('finput:'+arg+':expense','Chi phí')],[btn('finput:'+arg+':proposal','Nhập nhanh bằng chữ')]]);
+  if(action==='soquy')return say('Ghi sổ '+arg,[[btn('finput:'+arg+':income','Thu khác'),btn('finput:'+arg+':expense','Chi phí')],[btn('finput:'+arg+':proposal','Nhập nhanh / Hỏi AI')]]);
   if(action==='canhbao'){
    const open=v.alerts.filter(i=>i.status==='open');
    return say('Đang xử lý '+open.length+' · Cần cấu hình '+v.rules.filter(r=>r.state==='Cần cấu hình').length,open.slice(0,15).map(i=>[btn('info:'+i.id,i.code+' '+String(i.sourceId).slice(0,30))]));
@@ -86,7 +87,15 @@ export async function panel({action,arg,part,prompt,m,callback,chatId,env,rpc,sa
   const ai=/^ai\s+/i.test(message.trim());
   if(ai&&!process.env.DEEPSEEK_API_KEY)return say('Chưa cấu hình DeepSeek. Dùng mẫu Chi 350k tiền điện.');
   try{
-   x.draft=await extractDraft({kind:'text',text:ai?message.trim().slice(2).trim():message},ai?deepseekDraft:undefined);
+   const text=ai?message.trim().slice(2).trim():message;
+   const intent=ai?await deepseekIntent({kind:'text',text}):null;
+   if(intent?.type==='stock')return say('Toàn hệ thống\n'+formatStockReport(await loadStock()),[],{parse_mode:'HTML'});
+   const route=new Map([['report','taichinh'],['debt','congno'],['funds','quytien'],['alerts','canhbao']]).get(intent?.type);
+   if(route){
+    // Only internal read handlers. Ignore model-supplied branch, amounts and commands.
+    return panel({action:route,arg:branch,chatId,env,rpc,btn,say:body=>say(('Cơ sở '+branch+' · Tổng quan\n'+body).slice(0,4000))});
+   }
+   x.draft=await extractDraft({kind:'text',text},ai?async()=>intent:undefined);
   }catch{return say('Chưa tạo được phiếu. Hãy nhập theo mẫu Chi 350k tiền điện.')}
  }
  else if(type==='close')x.day=a;

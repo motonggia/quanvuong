@@ -89,7 +89,7 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
  try{
   if(['start','menu','help'].includes(action))return await say('🟩 QUÁN VUÔNG · Chủ quán\n'+(action==='help'?'Chọn tác vụ, trả lời trực tiếp câu hỏi của bot rồi kiểm tra trước khi xác nhận.\nNhập kho cộng thêm hàng. Kiểm kê đặt lại số tồn thực tế.\n/menu mở lại các nút.':'Chọn việc cần làm.'),[],{reply_markup:{inline_keyboard:main}});
   if(env.QV_FINANCE11==='true'&&financeActions.includes(action)){
-   try{return await financePanel({action,arg,part,prompt,m,callback,chatId,env,rpc,say,ask,clear,btn})}
+   try{return await financePanel({loadStock,action,arg,part,prompt,m,callback,chatId,env,rpc,say,ask,clear,btn})}
    catch(e){return say(e.message==='STILL_OPEN'?'Nghĩa vụ vẫn còn. Chưa thể đóng.':'Kiểm tra cấu hình, dữ liệu và nhật ký trước khi thử lại.')}
   }
   if(action==='hethong')return await say(statusText(await rpc({op:'ops_status'})));

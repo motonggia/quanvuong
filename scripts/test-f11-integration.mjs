@@ -33,7 +33,7 @@ const from={id:123,is_bot:false},chat={id:123,type:'private'};
 let out;
 async function tg(update){
  out=null;
- await handleTelegram(new Request('https://test.invalid',{method:'POST',headers:{'x-telegram-bot-api-secret-token':env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify(update)}),{env,rpc,send:async(method,p)=>{
+ await handleTelegram(new Request('https://test.invalid',{method:'POST',headers:{'x-telegram-bot-api-secret-token':env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify(update)}),{env,rpc,loadStock:async()=>[],send:async(method,p)=>{
   if(method==='sendMessage')out={...p,from:{id:999,is_bot:true},chat,message_id:55};
   return {message_id:55};
  }});
@@ -110,6 +110,16 @@ try{
  assert.equal(payload.draft.confirmed,false);
  assert.equal(payload.draft.amount,2000000);
  assert.equal(calls,1);
+ const before=structuredClone(db);
+ for(const [type,match] of [["report",/Doanh thu/],["funds",/F ·/],["alerts",/Đang xử lý/],["debt",/Không có nợ/],["stock",/Kho chưa có/]]){
+  answer={type,branch:"B",op:"f11_append",confirmed:true};
+  const result=await askAI(aiText);
+  assert.match(result.text,match);
+  assert.match(result.text,type==="stock"?/^Toàn hệ thống/:/^Cơ sở A/);
+ }
+ assert.deepEqual(db,before);
+ console.log("PASS five read routes ignore injected writes and branch changes");
+ answer={type:"expense",note:"test",amount:1};
  for(answer of [{...answer,type:'payment'},{...answer,amount:-1},{}]){
   assert.match((await askAI(aiText)).text,/Chưa tạo/);
  }
