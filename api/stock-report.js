@@ -1,7 +1,7 @@
 import {alertZalo,retryZalo} from '../server/zalo-delivery.js';
 import {timingSafeEqual} from 'node:crypto';
 import {googleRpc} from '../server/google-data.js';
-import {zaloEnabled,sendZaloText} from '../server/zalo.js';
+import {zaloStockEnabled,sendZaloText} from '../server/zalo.js';
 import {telegramCall} from '../server/telegram.js';
 import {loadCurrentStock,formatStockReport,stockReportMarkup} from '../server/telegram-stock.js';
 
@@ -35,7 +35,7 @@ export async function handleStockReportSchedule(request,{env=process.env,now=new
   const stock=await loadStock();
   if(Array.isArray(stock)&&!stock.length)return json({status:'skipped',reason:'empty_stock'});
   const text=formatStockReport(stock,now,{slot:slot.label});
-  const zalo=zaloEnabled(env);
+  const zalo=zaloStockEnabled(env);
   let zaloText=null;
   if(zalo){try{zaloText=formatStockReport(stock,now,{slot:slot.label,plain:true})}catch{console.warn('QV_ZALO_REPORT_FORMAT_FAILED')}}
   if(zalo)ids.zalo=env.ZALO_REPORT_CHAT_ID;

@@ -37,3 +37,10 @@ await processInbound(ctx);assert.equal(sends,2);assert.match(notes.at(-1),/ĐÃ 
 await processInbound(ctx);assert.equal(sends,2);assert.match(notes.at(-1),/Không nhập trùng/);assert.match(notes.at(-1),/Zalo: Đã gửi/);
 await processInbound(ctx);assert.equal(sends,2);
 console.log('PASS Zalo outbound API: gate, group-only, no token logs, text/photo, rate limit, ambiguous failure, committed receipt mirror.');
+const stockOnly={...env,QV_ZALO_ENABLED:'false',QV_ZALO_STOCK_ENABLED:'true'};
+assert.equal(zaloEnabled(stockOnly),false);
+assert.equal(await sendZaloText('KIỂM THỬ',{env:stockOnly,request}),'sent');
+const beforePhoto=calls;
+assert.equal(await sendZaloPhoto({code:'QV20261228-001'},Buffer.from('fake'),{env:stockOnly,request}),'failed');
+assert.equal(calls,beforePhoto);
+console.log('PASS stock-only mode excludes invoice images');

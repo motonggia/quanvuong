@@ -53,3 +53,19 @@ assert.equal((await(await runZ()).json()).delivered,3);assert.equal((await(await
 console.log('PASS Zalo scheduled stock: plain-text report, 3 recipients, retry only Zalo, no duplicate Telegram messages.');
 const empty=await handleStockReportSchedule(req('qv-stock','2026-12-29T23:00:00Z'),{...opts,now:new Date('2026-12-29T23:05:00Z'),loadStock:async()=>[],send:()=>assert.fail('empty schedule')});
 assert.equal((await empty.json()).reason,'empty_stock');
+for(const hour of ['06','14','22']){
+ const at=new Date('2026-12-31T'+hour+':00:00+07:00');
+ const start=sent.length,notifications=[];
+ const run=()=>handleStockReportSchedule(req('qv-stock',at.toISOString()),{
+  ...opts,env:{...zEnv,QV_ZALO_ENABLED:"false",QV_ZALO_STOCK_ENABLED:"true"},now:at,sendZalo:async(text,{env})=>{
+   notifications.push(env.ZALO_REPORT_CHAT_ID);
+   assert.ok(text.includes('Khung '+hour+':00'));
+   return 'sent';
+  }
+ });
+ assert.equal((await(await run()).json()).delivered,3);
+ assert.equal((await(await run()).json()).status,'duplicate');
+ assert.deepEqual(notifications,['zgr-test-report']);
+ assert.deepEqual(sent.slice(start).map(p=>p.chat_id).sort(),['-1000','123']);
+}
+console.log('PASS 06/14/22 Vietnam, same Zalo group, Telegram owner + group, no replay');

@@ -6,9 +6,12 @@ const tokenValid=t=>typeof t==='string'&&/^[A-Za-z0-9:._-]{10,256}$/.test(t);
 const groupValid=c=>typeof c==='string'&&/^zgr-[A-Za-z0-9_-]{4,100}$/.test(c);
 export function zaloConfigured(env=process.env){return tokenValid(env.ZALO_BOT_TOKEN)&&groupValid(env.ZALO_REPORT_CHAT_ID)}
 export function zaloEnabled(env=process.env){return env.QV_ZALO_ENABLED==='true'&&zaloConfigured(env)}
+export function zaloStockEnabled(env=process.env){
+ return zaloEnabled(env)||(env.QV_ZALO_STOCK_ENABLED==='true'&&zaloConfigured(env));
+}
 async function call(method,body,{env=process.env,request=fetch}={}){
  if(!tokenValid(env.ZALO_BOT_TOKEN)||!['getMe','sendMessage','sendPhoto'].includes(method))return {state:'failed'};
- if(method!=='getMe'&&!zaloEnabled(env))return {state:'failed'};
+ if(method==='sendMessage'&&!zaloStockEnabled(env)||method==='sendPhoto'&&!zaloEnabled(env))return {state:'failed'};
  const form=body instanceof FormData;
  try{
   const r=await request(API+'/bot'+env.ZALO_BOT_TOKEN+'/'+method,{method:'POST',...(form?{}:{headers:{'content-type':'application/json'}}),body:form?body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(15000)});
@@ -24,7 +27,7 @@ async function call(method,body,{env=process.env,request=fetch}={}){
 }
 export async function verifyZaloBot(options={}){return (await call('getMe',{},options)).state}
 export async function sendZaloText(text,{env=process.env,request=fetch}={}){
- if(!zaloEnabled(env)||typeof text!=='string'||!text.trim()||text.length>2000)return 'failed';
+ if(!zaloStockEnabled(env)||typeof text!=='string'||!text.trim()||text.length>2000)return 'failed';
  return (await call('sendMessage',{chat_id:env.ZALO_REPORT_CHAT_ID,text},{env,request})).state;
 }
 export async function sendZaloPhoto(invoice,png,{env=process.env,request=fetch}={}){
@@ -35,7 +38,7 @@ export async function sendZaloPhoto(invoice,png,{env=process.env,request=fetch}=
 }
 // Only a confirmed, committed receipt can be claimed; no draft or rejected operation is sent.
 export async function notifyZaloInbound(requestId,{rpc,env=process.env,send=sendZaloText,alert=alertZalo}={}){
- if(!zaloEnabled(env))return 'not_configured';
+ if(!zaloStockEnabled(env))return 'not_configured';
  try{
   const claim=await rpc({op:'zalo_inbound_claim',id:requestId});
   if(claim?.state!=='claimed')return claim?.state||'unknown';
