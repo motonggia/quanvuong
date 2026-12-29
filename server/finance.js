@@ -16,3 +16,11 @@ export function financeView(ledger){
  return {...ledger,sales:ledger.sales.map(o=>({...o,label:orderLabel(o)})),today,
   totals:[today,today.slice(0,7),''].map(period=>financeSummary(ledger,period))};
 }
+
+// Both adapters authorize the owner before calling this service.
+export async function postEntry(rpc,actor,source,entry){
+ if(!actor||!['portal','telegram'].includes(source)||entry?.confirmed!==true||
+    !/^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i.test(entry.id)||
+    (entry.method==='bank'&&!/^[A-Z0-9._/-]{2,80}$/i.test(entry.bankRef||'')))throw Error('INVALID_ENTRY');
+ return rpc({op:'finance_add',entry,actor,source});
+}

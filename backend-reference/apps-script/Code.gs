@@ -33,6 +33,9 @@ if(p.op==='invoice_claim')return invoiceClaim(p);
 if(p.op==='invoice_finish')return invoiceFinish(p);
 if(p.op==='stock_count')return stockCount(p);
 if(['finance','finance_add','audit_list'].includes(p.op))return businessRecords(p);
+if(p.op==='ops_status')return operationsStatus();
+if(p.op==='backup')return verifiedCopy();
+if(['batch_preview','batch_commit'].includes(p.op))return productionBatch(p);
 if(p.op==='master')return master();
 if(p.op==='save_master')return saveMaster(p);
 if(p.op==='catalog')return catalog(master().data);
@@ -354,6 +357,7 @@ function validMaster(d){
   check(code(i.sku)&&label(i.name)&&i.name.length<=64&&(!i.shortName||label(i.shortName))&&typeof i.active==='boolean'&&d.units.some(u=>u.name===i.unit));
   check(['product','material'].includes(i.kind)&&(!i.menu||['chao','xoi'].includes(i.menu)));
   if(i.kind==='product')check(Number.isSafeInteger(i.price)&&i.price>0&&i.price<=1e8&&[0.5,1,5,10].includes(i.step??1)&&Number.isSafeInteger(i.price*(i.step??1)));
+  if(i.batchMode!=null)check(typeof i.batchMode==='boolean'&&(!i.batchMode||i.kind==='product'&&i.recipe?.length>0));
   if(i.freeStep!=null)check(i.kind==='product'&&quantityOK(i.freeStep,d.units.find(u=>u.name===i.unit).decimals,false));
   if(i.cost!=null)check(Number.isFinite(i.cost)&&i.cost>=0);
   if(i.promotion)check(d.promotions.some(x=>x.id===i.promotion&&x.active));
@@ -413,7 +417,7 @@ function stockCount(p){
 function businessRecords(p){
  const auditText=v=>{try{return String(JSON.parse(v))}catch{return String(v)}};
  const tab=dynamicTab('QV_AUDIT'),rows=tab.getRange(1,1,Math.max(1,tab.getLastRow()),9).getValues().slice(1);
- if(p.op==='audit_list')return rows.slice(-200).reverse().map(r=>({at:r[0],actor:auditText(r[1]),source:r[2],action:r[3],id:r[4],reason:auditText(r[7]),tx:r[8]}));
+ if(p.op==='audit_list')return rows.slice(Math.max(0,rows.length-(p.offset||0)-200),Math.max(0,rows.length-(p.offset||0))).reverse().map(r=>({at:r[0],actor:auditText(r[1]),source:r[2],action:r[3],id:r[4],reason:auditText(r[7]),tx:r[8],before:r[5],after:r[6]}));
  const s=snapshot(),inv=new Map(invoiceTab().rows.slice(1).map(r=>[r[0],r[1]]));
  const sales=s.rows[0].slice(1).filter(r=>r[0]&&r[5]==='Đã xác nhận').map(r=>({id:r[0],code:inv.get(r[0])||'',day:String(r[2]).slice(0,10),customer:String(r[3]).slice(3),amount:r[4],paid:0,cost:null}));
  const byId=new Map(sales.map(o=>[o.id,o])),events=[],bills=[];
@@ -443,6 +447,7 @@ function businessRecords(p){
   if(Object.keys(fields).some(k=>duplicate[k]!==fields[k]))throw Error('REQUEST_CONFLICT');
   return {duplicate:true,id:x.id};
  }
+ if(x.method==='bank'&&!fields.bankRef)throw Error('BANK_CONFLICT');
  if(fields.bankRef&&(x.method!=='bank'||!/^[A-Z0-9._/-]{2,80}$/.test(fields.bankRef)||events.some(v=>v.bankRef===fields.bankRef)))throw Error('BANK_CONFLICT');
  let before=null;
  if(['receipt','supplier'].includes(x.type)){
@@ -474,7 +479,7 @@ function consumeMaterials(s,items,details,events,requests,id,at){
    if(!material)throw Error('INVALID_RECIPE');
    const amount=part.quantity*qty;
    if(Math.abs(roundStock(amount)-amount)>1e-8||!quantityOK(roundStock(amount),material.decimals,false))throw Error('INVALID_RECIPE');
-   usage.set(material.sku,roundStock((usage.get(material.sku)||0)+amount));
+   if(!i.batchMode)usage.set(material.sku,roundStock((usage.get(material.sku)||0)+amount));
    if(material.cost==null)known=false;else cost+=amount*material.cost;
   }
  }
@@ -484,4 +489,62 @@ function consumeMaterials(s,items,details,events,requests,id,at){
   requests.push(updateBalance(s,a,after,at));
  }
  return known&&Number.isSafeInteger(Math.round(cost))?Math.round(cost):null;
+}
+
+// Admin-only status via the signed bridge. Never return Drive IDs or tokens.
+function operationsStatus(){
+ const ps=props(),all=ps.getProperties();
+ const reports=Object.keys(all).filter(k=>/^QV_REPORT_\d{8}-\d{2,4}$/.test(k)).sort().reverse().slice(0,48)
+  .map(k=>({slot:k.slice(10),states:JSON.parse(all[k]).states}));
+ return {reports,backup:JSON.parse(all.QV_LAST_CHECKED_COPY||'null')};
+}
+function verifiedCopy(){
+ const ps=props(),day=localString(new Date()).slice(0,10);
+ const last=JSON.parse(ps.getProperty('QV_LAST_CHECKED_COPY')||'null');
+ if(last&&last.day===day)return {...last,duplicate:true};
+ const folder=archiveFolder(),id=ps.getProperty('QV_SHEETS_ID');
+ if(folder.getEditors().length||folder.getViewers().length)throw Error('BACKUP_PERMISSIONS');
+ const digest=book=>book.getSheets().map(tab=>[tab.getName(),sha(JSON.stringify(tab.getDataRange().getValues()))]);
+ const file=DriveApp.getFileById(id),original=JSON.stringify(digest(SpreadsheetApp.openById(id)));
+ const backup=file.makeCopy('QV_DATA_'+day+'_'+Date.now(),folder);
+ if(backup.getSharingAccess()!==DriveApp.Access.PRIVATE||backup.getEditors().length||backup.getViewers().length)throw Error('BACKUP_PERMISSIONS');
+ const read=f=>JSON.stringify(digest(SpreadsheetApp.openById(f.getId())));
+ if(read(backup)!==original)throw Error('BACKUP_MISMATCH');
+ const restored=backup.makeCopy('QV_RESTORE_CHECK_'+Date.now(),folder);
+ try{if(read(restored)!==original)throw Error('RESTORE_MISMATCH')}finally{restored.setTrashed(true)}
+ const result={day,at:localString(new Date()),tabs:JSON.parse(original).length,verified:true};
+ Sheets.Spreadsheets.batchUpdate({requests:[audit('system','cron','backup',day,null,result,'Sao lưu và đối chiếu bản khôi phục','BACKUP_'+day)]},id);
+ ps.setProperty('QV_LAST_CHECKED_COPY',JSON.stringify(result));
+ return result;
+}
+function productionBatch(p){
+ const {version,data}=master(),items=activeItems(data),s=snapshot();
+ const item=items.find(i=>i.sku===p.sku&&i.kind==='product'&&i.batchMode===true);
+ if(!item||!item.recipe?.length||!quantityOK(p.qty,item.decimals,false)||p.qty>100000||!p.actor||!['portal','telegram'].includes(p.source))throw Error('INVALID_BATCH');
+ const at=localString(new Date()),id='SX_'+p.id;
+ if(!/^[a-f0-9-]{32,36}$/.test(p.id))throw Error('INVALID_BATCH');
+ if(s.rows[2].some(r=>r[0]===id))return {duplicate:true};
+ const changes=[],requests=[],events=[];
+ function change(i,delta){
+  const a=findStock(s,i.sku),before=a.v[4],after=roundStock(before+delta);
+  if(before===''||before<0||after<0||!quantityOK(after,i.decimals,true)||Math.abs(after-before-delta)>1e-8)throw Error('BATCH_STOCK');
+  changes.push({sku:i.sku,name:i.name,unit:i.unit,before,after,updated:String(a.v[5])});
+  requests.push(updateBalance(s,a,after,at));
+  events.push([delta>0?id:id+'_'+i.sku,at,id,i.sku,delta>0?'NHẬP SẢN XUẤT':'XUẤT SẢN XUẤT',delta,after,'Định lượng phiên bản '+version]);
+ }
+ let cost=0;
+ for(const part of item.recipe){
+  const m=items.find(i=>i.kind==='material'&&i.sku===part.sku);
+  if(!m)throw Error('INVALID_BATCH');
+  const used=part.quantity*p.qty;
+  change(m,-used);
+  if(m.cost==null)cost=null;else if(cost!=null)cost+=used*m.cost;
+ }
+ change(item,p.qty);
+ const preview={version,changes,cost:cost==null?null:Math.round(cost)},revision=sha(JSON.stringify(preview));
+ if(p.op==='batch_preview')return {...preview,revision};
+ if(p.confirmed!==true||p.revision!==revision)throw Error('STOCK_CHANGED');
+ requests.push(appendTo(s.ids[2],events),audit(p.actor,p.source,'production',item.sku,null,preview,'Sản xuất theo định lượng',id),requestMarker(s,id.replace(/-/g,'')));
+ Sheets.Spreadsheets.batchUpdate({requests},s.id);
+ return {id,...preview};
 }

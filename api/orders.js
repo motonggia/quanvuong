@@ -1,4 +1,5 @@
-import {financeView} from '../server/finance.js';
+import {batch,statusText} from '../server/business.js';
+import {financeView,postEntry} from '../server/finance.js';
 import {invoiceNumber} from '../server/invoice-number.js';
 import { createHash } from 'node:crypto';
 import {invoiceEnabled,customerDeliveryProfile,notifyInvoiceSafely,assertInvoiceReady} from '../server/invoice-service.js';
@@ -41,9 +42,18 @@ export async function handleOrders(request,loadEnv=getEnvironment){
   const env=await loadEnv();if(!env)return fail('Chưa kết nối được cơ sở dữ liệu.',503);
   const DB=env.DB,user=await session(request,DB);if(!user)return fail('Vui lòng đăng nhập.',401);
    const rpc=env.googleRpc||googleRpc;
+   if(action==='operations'||action==='batch'){
+    if(user.role!=='admin')return fail('Không có quyền truy cập.',403);
+    if(action==='operations'&&request.method==='GET')return json({text:statusText(await rpc({op:'ops_status'}))});
+    if(action!=='batch'||request.method!=='POST')return fail('Phương thức không hợp lệ.',405);
+    const input=await request.json();
+    if(!input||input.confirmed===true&&request.headers.get('x-qv-confirm')!=='1')return fail('Chưa xác nhận.',400);
+    try{return json(await batch(rpc,user.username,'portal',input))}
+    catch(e){return fail(e.message==='BATCH_STOCK'?'Thiếu tồn hoặc chưa kiểm kê.':e.message==='STOCK_CHANGED'?'Tồn kho đã thay đổi. Xem lại.':'Kiểm tra định lượng và nhật ký trước khi thử lại.',409)}
+   }
    if(['finance','audit'].includes(action)){
     if(user.role!=='admin')return fail('Không có quyền truy cập.',403);
-    if(action==='audit')return request.method==='GET'?json(await rpc({op:'audit_list'})):fail('Chỉ đọc.',405);
+    if(action==='audit')return request.method==='GET'?json(await rpc({op:'audit_list',offset:Math.max(0,parseInt(u.searchParams.get('offset'),10)||0)})):fail('Chỉ đọc.',405);
     if(request.method==='GET')return json(financeView(await rpc({op:'finance'})));
     if(request.headers.get('x-qv-confirm')!=='1')return fail('Chưa xác nhận.',400);
     try{
@@ -51,7 +61,7 @@ export async function handleOrders(request,loadEnv=getEnvironment){
      if(raw.length>2048)return fail('Dữ liệu quá dài.',413);
      const entry=JSON.parse(raw);
      if(!idPattern.test(entry?.id||'')||entry.confirmed!==true)return fail('Phiếu không hợp lệ.',400);
-     return json(await rpc({op:'finance_add',entry,actor:user.username,source:'portal'}));
+     return json(await postEntry(rpc,user.username,'portal',entry));
     }catch(err){
      if(err.message==='BANK_CONFLICT')return fail('Mã ngân hàng sai hoặc đã ghi sổ.',409);
      if(['REQUEST_CONFLICT','BALANCE_CHANGED'].includes(err.message))return fail('Số dư đã đổi hoặc số tiền vượt mức. Tải lại trang.',409);

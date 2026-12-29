@@ -5,6 +5,7 @@ async function verify(){
  if(process.env.VERCEL_ENV==='production'){await checkSource();console.log('PASS Sheets and bridge snapshots match')}
  if(!process.env.QV_BRIDGE_URL&&!process.env.QV_BRIDGE_SECRET){console.log('Google live verification skipped: not configured');return}
  const schedule=await googleRpc({op:'schedule'});console.log('QV_STOCK_SCHEDULE',schedule.slots.join(','),schedule.targets.join(','));
+ if(process.env.VERCEL_ENV==='production'){const status=await googleRpc({op:'ops_status'});assert(Array.isArray(status.reports));console.log('QV_OPS_STATUS',status.backup?.verified===true,status.reports.slice(0,4).map(r=>r.slot+'='+Object.keys(r.states).filter(k=>r.states[k]==='sent').join(',')).join(' '))}
  const products=await googleRpc({op:'catalog'});
  if(process.env.VERCEL_ENV==='production'){const ledger=await googleRpc({op:'finance'}),audit=await googleRpc({op:'audit_list'});assert(Array.isArray(ledger.sales)&&Array.isArray(audit));console.log('PASS Google finance and audit')}
  const probe=await googleRpc({op:'probe'}),raw=await googleRpc({op:'snapshot'});

@@ -12,7 +12,7 @@ for(const role of ['customer','admin']){
  p.on('pageerror',e=>errors.push(e.message));
  await p.setRequestInterception(true);
  const html=dash.replace('__FINANCE_UI__',()=>role==='admin'?financeUI:'').replace('__QV_USER__',JSON.stringify({username:'test',role}));
- const data={finance:financeView({sales:[{id:'D1',amount:5000,paid:0,day:'2026-12-29',customer:'KH'}],events:[],bills:[]}),master:{data:{suppliers:[]}},audit:[]};
+ const data={finance:financeView({sales:[{id:'D1',amount:5000,paid:0,day:'2026-12-29',customer:'KH'}],events:[],bills:[]}),master:{data:{suppliers:[],items:[{active:true,kind:'product',sku:'P1',name:'Món',batchMode:true}]}},audit:[{id:'DEMO',after:'NEW'}],operations:{text:'Tình trạng gửi thử'}};
  p.on('request',r=>r.respond(r.isNavigationRequest()?{contentType:'text/html',body:html}:{contentType:'application/json',body:JSON.stringify(data[new URL(r.url()).searchParams.get('action')]||[])}));
  await p.goto('https://test.invalid');
  assert.deepEqual(errors,[]);
@@ -20,7 +20,9 @@ for(const role of ['customer','admin']){
  await p.evaluate(()=>financePage());
  const body=await p.evaluate(()=>document.body.innerText);
  assert.ok(body.includes('Công nợ khách hàng'),body.slice(-200));
+ assert.ok(body.includes('Xem trước sản xuất'));
  await p.evaluate(()=>auditPage());
+ assert.ok((await p.evaluate(()=>document.body.innerText)).includes('Tình trạng gửi thử'));
  await p.waitForSelector('input[placeholder*="Tìm người"]');
  }else assert(!html.includes('function financePage'));
  assert.deepEqual(errors,[]);

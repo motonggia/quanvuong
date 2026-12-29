@@ -5,6 +5,10 @@ const chat={id:123,type:'private'},from={id:123,is_bot:false},bot={id:999,is_bot
 let master={version:1,data:{units:[{name:'Hộp',decimals:0}],items:[]}},writes=[],last;
 const stock=['QV20','Xôi gà','Hộp','',5,'time'];
 async function rpc(p){
+ if(p.op==='batch_preview')return {changes:[{name:'A',before:2,after:0,unit:'kg'}],revision:'a'.repeat(64)};
+ if(p.op==='batch_commit'){writes.push(p);return {id:'SX'}}
+ if(p.op==='ops_status')return {reports:[{slot:'20261229-06',states:{zalo:'sent'}}]};
+ if(p.op==='finance_add'){writes.push(p);return {remaining:2000}}
  if(p.op==='finance')return {sales:[{id:'D1',customer:'Test',day:'2026-12-29',amount:5000,paid:2000}],events:[],bills:[]};
  if(p.op==='master')return structuredClone(master);
  if(p.op==='snapshot')return [[[]],[[]],[[]],[[],stock],[[]]];
@@ -67,3 +71,27 @@ assert.equal(writes.at(-1).free,true);
 assert.equal(writes.at(-1).after,4.5);
 assert.match((await msg('/congno')).text,/Test · D1 · 3.000đ/);
 assert.match((await msg('/taichinh')).text,/Dòng tiền mặt/);
+const moneyMenu=await msg('/taichinh'),receivables=await tap(moneyMenu),amountPrompt=await tap(receivables);
+const previewMoney=await msg('1000 | Trả một phần | REF-01',amountPrompt);
+const prior=writes.length;
+assert.match(previewMoney.text,/Chuyển khoản/);
+await tap({...previewMoney,text:previewMoney.text+'x'});
+assert.equal(writes.length,prior);
+assert.match((await tap(previewMoney)).text,/Đã ghi/);
+assert.equal(writes.at(-1).entry.expected,3000);
+assert.equal(writes.at(-1).entry.ref,'D1');
+assert.equal(writes.at(-1).entry.bankRef,'REF-01');
+const cashPrompt=await tap(moneyMenu,3);
+await tap(await msg('25000 | Điện',cashPrompt));
+assert.equal(writes.at(-1).entry.method,'cash');
+assert.equal(writes.at(-1).entry.type,'expense');
+console.log('PASS owner confirmed bank receipt, tampering, cash expense');
+master.data.items.push({sku:'P1',name:'Mẻ thử',kind:'product',active:true,batchMode:true,unit:'kg'});
+const makePrompt=await tap(await msg('/sanxuat'));
+const makePreview=await msg('2',makePrompt);
+assert.match(makePreview.text,/Sản xuất/);
+assert.match((await tap(makePreview)).text,/Đã ghi/);
+assert.equal(writes.at(-1).op,'batch_commit');
+assert.equal(writes.at(-1).qty,2);
+assert.match((await msg('/hethong')).text,/Đã gửi/);
+console.log('PASS Telegram batch preview, confirmation and system health');

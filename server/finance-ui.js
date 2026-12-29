@@ -35,6 +35,7 @@ async function financePage(){
  period.onchange=totals;totals();x.append(period,stats);
  const kinds={receipt:'Thu tiền đơn hàng',income:'Thu khác',expense:'Chi hoạt động',bill:'Ghi nợ nhà cung cấp',supplier:'Trả nhà cung cấp'};
  const methods={cash:'Tiền mặt',bank:'Chuyển khoản',credit:'Ghi nợ'};
+ productionForm(x,master.data.items||[]);
  const vendors=master.data.suppliers.filter(s=>s.active);
  const vendor=b=>b.vendor+' · '+b.day+' · '+b.note;
  function form(type,row){
@@ -71,13 +72,45 @@ async function financePage(){
  x.append(e('h2','Sổ giao dịch'),table(['Ngày','Loại','Nội dung','Phương thức','Mã đối soát','Số tiền'],j.events.slice().reverse().map(v=>[v.day,kinds[v.type],v.note,methods[v.method],v.bankRef,fmt(v.amount)])));
  }catch(err){status.textContent=err.message}
 }
+function productionForm(x,items){
+ const products=items.filter(i=>i.active&&i.kind==='product'&&i.batchMode);
+ if(!products.length)return;
+ const pick=selection(products.map(i=>[i.sku,i.name])),qty=e('input'),msg=e('p');
+ qty.placeholder='Số lượng sản xuất';
+ const preview=button('Xem trước sản xuất',async()=>{
+  const draft={id:crypto.randomUUID(),sku:pick.value,qty:Number(qty.value.replace(',','.'))};
+  preview.disabled=true;
+  try{
+   const r=await orderApi('batch',draft);
+   const lines=r.changes.map(o=>o.name+' '+o.before+' → '+o.after+' '+o.unit);
+   if(!confirm([...lines,'Giá vốn mẻ '+(r.cost==null?'chưa đủ dữ liệu':fmt(r.cost)),'Xác nhận sản xuất?'].join('\n')))return;
+   const res=await fetch('/api/orders?action=batch',{method:'POST',headers:{'content-type':'application/json','x-qv-confirm':'1'},body:JSON.stringify({...draft,confirmed:true,revision:r.revision})});
+   const v=await res.json();if(!res.ok)throw Error(v.error);
+   msg.textContent=v.duplicate?'Phiếu đã ghi':'Đã ghi '+v.id;qty.value='';
+  }catch(err){msg.textContent=err.message}finally{preview.disabled=false}
+ });
+ x.append(e('h2','Sản xuất theo định lượng'),pick,qty,preview,msg)
+}
 async function auditPage(){
- const x=card();x.append(title('NHẬT KÝ','200 thay đổi gần nhất'));mount(x);
+ const x=card();x.append(title('NHẬT KÝ','Lịch sử thao tác và trạng thái hệ thống'));mount(x);
  try{
  const rows=await orderApi('audit'),term=e('input'),list=e('div');
  term.placeholder='Tìm người thao tác, mã hoặc lý do';
- function filter(){list.replaceChildren(table(['Thời gian','Người thao tác','Nguồn','Thao tác','Mã','Lý do','Mã truy vết'],rows.filter(r=>JSON.stringify(r).toLowerCase().includes(term.value.toLowerCase())).map(r=>[r.at,r.actor,r.source,r.action,r.id,r.reason,r.tx])))}
- term.oninput=filter;filter();x.append(term,list)
+ let offset=0;
+ const more=button('Xem thêm',async()=>{
+  more.disabled=true;
+  try{
+   const response=await fetch('/api/orders?action=audit&offset='+(offset+200));
+   if(!response.ok)throw Error();
+   const next=await response.json();rows.push(...next);offset+=200;more.hidden=next.length<200;filter()
+  }catch{x.append(e('p','Tải thêm thất bại'))}finally{more.disabled=false}
+ });
+ more.hidden=rows.length<200;
+ function detail(r){const d=e('details');d.append(e('summary','Chi tiết'),e('p','Trước '+(r.before||'—')),e('p','Sau '+(r.after||'—')));return d}
+ function filter(){list.replaceChildren(table(['Thời gian','Người thao tác','Nguồn','Thao tác','Mã','Lý do','Mã truy vết','Thay đổi'],rows.filter(r=>JSON.stringify(r).toLowerCase().includes(term.value.toLowerCase())).map(r=>[r.at,r.actor,r.source,r.action,r.id,r.reason,r.tx,detail(r)])))}
+ term.oninput=filter;filter();x.append(term,list,more);
+ const status=e('p');status.style.whiteSpace='pre-wrap';x.append(status);
+ const result=await orderApi('operations');status.textContent=result.text||''
  }catch(err){x.append(e('p',err.message))}
 }
 `;

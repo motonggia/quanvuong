@@ -1,3 +1,5 @@
+import {batch,statusText} from './business.js';
+import {financeKeys,financeCommand,messageId,foldPayload} from './telegram-finance.js';
 import {financeView} from './finance.js';
 import {loadInvoice,resendInvoice} from './invoice-service.js';
 import {invoiceNumber} from './invoice-number.js';
@@ -5,11 +7,11 @@ import {createHmac,createHash} from 'node:crypto';
 import {googleRpc,dataView} from './google-data.js';
 import {formatStockReport} from './telegram-stock.js';
 
-const labels={menu:'🏠 Quản lý quán',banggia:'📋 Bảng giá',themon:'➕ Thêm món',suamon:'✏️ Sửa món',doigia:'💰 Đổi giá',anmon:'👁 Ẩn / mở bán',tonkho:'📦 Tồn kho',nhapkho:'📥 Nhập kho',capbu:'🎁 Cấp bù',kiemke:'🧮 Kiểm kê',donhang:'🧾 Đơn hàng',doanhthu:'📊 Doanh thu',congno:'Công nợ',taichinh:'Thu chi',help:'❓ Hướng dẫn'};
+const labels={menu:'🏠 Quản lý quán',banggia:'📋 Bảng giá',themon:'➕ Thêm món',suamon:'✏️ Sửa món',doigia:'💰 Đổi giá',anmon:'👁 Ẩn / mở bán',tonkho:'📦 Tồn kho',nhapkho:'📥 Nhập kho',capbu:'🎁 Cấp bù',kiemke:'🧮 Kiểm kê',donhang:'🧾 Đơn hàng',doanhthu:'📊 Doanh thu',congno:'Công nợ',taichinh:'Thu chi',sanxuat:'Sản xuất',hethong:'Hệ thống',help:'❓ Hướng dẫn'};
 export const ownerCommands=Object.entries(labels).map(([command,description])=>({command,description}));
 const btn=(action,text=labels[action])=>({text,callback_data:action==='nhapkho'?'nk:menu':'q:'+action});
 const home=[btn('menu')];
-const main=[['banggia','themon'],['suamon','doigia'],['anmon','kiemke'],['tonkho','nhapkho'],['donhang','doanhthu'],['congno','taichinh'],['capbu','help']].map(row=>row.map(k=>btn(k)));
+const main=[['banggia','themon'],['suamon','doigia'],['anmon','kiemke'],['tonkho','nhapkho'],['donhang','doanhthu'],['congno','taichinh'],['sanxuat','hethong'],['capbu','help']].map(row=>row.map(k=>btn(k)));
 const money=n=>n.toLocaleString('vi-VN')+'đ';
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
 const groups={chao:'Cháo',xoi:'Xôi','':'Không công bố'};
@@ -84,11 +86,35 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
  const clear=()=>send('editMessageReplyMarkup',{chat_id:chatId,message_id:callback.message.message_id,reply_markup:{inline_keyboard:[]}});
  try{
   if(['start','menu','help'].includes(action))return await say('🟩 QUÁN VUÔNG · Chủ quán\n'+(action==='help'?'Chọn tác vụ, trả lời trực tiếp câu hỏi của bot rồi kiểm tra trước khi xác nhận.\nNhập kho cộng thêm hàng. Kiểm kê đặt lại số tồn thực tế.\n/menu mở lại các nút.':'Chọn việc cần làm.'),[],{reply_markup:{inline_keyboard:main}});
+  if(action==='hethong')return await say(statusText(await rpc({op:'ops_status'})));
+  if(action==='sanxuat'){
+   const {data}=await rpc({op:'master'});
+   const products=data.items.filter(i=>i.kind==='product'&&i.active&&i.batchMode);
+   if(!products.length)return await say('Chưa có món trừ nguyên liệu khi sản xuất. Khai báo tại Bảng giá trên website.');
+   if(!arg)return await say('Chọn thành phẩm',products.map(i=>[btn('sanxuat:'+i.sku,i.name)]));
+   const i=products.find(v=>v.sku===arg);
+   if(i)return await ask('make',arg,i.name+' · Nhập số lượng ('+i.unit+')');
+   return await say('Món đã thay đổi.');
+  }
+  if(action==='make'||action==='produce'){
+   const commit=action==='produce',stamp=commit?arg:String(Date.now()),text=callback?.message?.text;
+   const sign=t=>createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(JSON.stringify([chatId,stamp,t])).digest('base64url').slice(0,24);
+   if(commit&&(!text||!/^\d{13}$/.test(stamp)||Math.abs(Date.now()-Number(stamp))>600000||sign(text)!==part))return await say('Phiếu đã thay đổi hoặc hết hạn.');
+   const input=commit?JSON.parse(text.split('\n').at(-1)):{sku:prompt[2],qty:Number(m.text.trim().replace(',','.')),id:messageId(chatId,m)};
+   if(commit)await clear();
+   try{
+    const r=await batch(rpc,chatId,'telegram',{...input,confirmed:commit},{env});
+    if(commit)return await say(r.duplicate?'Phiếu đã ghi.':'✅ Đã ghi '+r.id);
+    const preview=['Sản xuất · Xác nhận trong 10 phút',...r.changes.map(o=>o.name+' '+o.before+' → '+o.after+' '+o.unit),'Vốn mẻ '+(r.cost==null?'chưa đủ dữ liệu':money(r.cost)),JSON.stringify({...input,revision:r.revision})].join('\n');
+    return await say(preview,[[btn('produce:'+stamp+':'+sign(preview),'Xác nhận'),btn('cancel','Hủy')]],foldPayload(preview));
+   }catch(e){return await say(e.message==='BATCH_STOCK'?'Chưa chốt hoặc thiếu tồn.':'Kiểm tra số lượng, định lượng và nhật ký trước khi thử lại.')}
+  }
+  if(['book','record','receipt','supplier','income','expense','bill'].includes(action))return await financeCommand({action,arg,part,chatId,env,callback,m,prompt,btn,say,ask,clear,rpc});
   if(['congno','taichinh'].includes(action)){
-   const {sales,totals}=financeView(await rpc({op:'finance'})),t=totals[0];
+   const {sales,bills,totals}=financeView(await rpc({op:'finance'})),t=totals[0];
    const lines=action==='taichinh'?['Hôm nay','Doanh thu '+money(t.revenue),'Dòng tiền mặt '+money(t.cash),'Dòng chuyển khoản '+money(t.bank),'Lãi/lỗ '+(t.profit===null?'Thiếu giá vốn':money(t.profit))]:
-    ['Cần thu '+money(t.due),'Cần trả '+money(t.payable),...sales.filter(o=>o.amount>o.paid).map(o=>o.customer+' · '+o.label+' · '+money(o.amount-o.paid))];
-   return await say(lines.join('\n').slice(0,3700)+'\nChi tiết và ghi nhận thanh toán tại mục Thu chi trên quanvuong.online');
+    ['Cần thu '+money(t.due),'Cần trả '+money(t.payable),...bills.filter(b=>b.amount>b.paid).map(b=>b.vendor+' · '+money(b.amount-b.paid)),...sales.filter(o=>o.amount>o.paid).map(o=>o.customer+' · '+o.label+' · '+money(o.amount-o.paid))];
+   return await say(lines.join('\n').slice(0,3700),financeKeys(btn));
   }
   if(action==='cancel'){await clear();return await say('Đã hủy phiếu.')}
   if(['zreview','zsend'].includes(action)&&/^[a-f0-9-]{36}$/i.test(arg)){

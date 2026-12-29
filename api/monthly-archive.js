@@ -1,3 +1,4 @@
+import {maintenance} from '../server/maintenance.js';
 import { timingSafeEqual } from 'node:crypto';
 import { getEnvironment } from '../server/db.js';
 import {runGoogleArchive,googleRpc} from '../server/google-data.js';
@@ -12,8 +13,9 @@ export async function handleArchiveCron(request,loadEnv=getEnvironment,secret=pr
   const env=await loadEnv();if(!env)throw Error('ENV');
   const rpc=env.googleRpc||googleRpc;
   if(new URL(request.url).searchParams.get('action')==='google-probe')return json(await rpc({op:'probe'}));
+  const checked=await maintenance(rpc,env.telegramEnv||process.env).catch(()=>null);
   const result=await runGoogleArchive(new Date(),rpc);
-  if(result.status!=='ok')return json({status:'pending'},503);
+  if(!checked||result.status!=='ok')return json({status:'pending'},503);
   return json(result);
  }catch{console.error('QV_MONTHLY_ARCHIVE_FAILED');return json({status:'failed'},503);}
 }
