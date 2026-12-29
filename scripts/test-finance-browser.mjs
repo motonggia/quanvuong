@@ -1,0 +1,29 @@
+import chromium from '@sparticuz/chromium';
+import puppeteer from 'puppeteer-core';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {financeUI} from '../server/finance-ui.js';
+import {financeView} from '../server/finance.js';
+const dash=JSON.parse(readFileSync('server/portal.js','utf8').split('const DASH=')[1].split(';\n')[0]);
+const browser=await puppeteer.launch({args:chromium.args,executablePath:await chromium.executablePath(),headless:true});
+try{
+for(const role of ['customer','admin']){
+ const p=await browser.newPage(),errors=[];
+ p.on('pageerror',e=>errors.push(e.message));
+ await p.setRequestInterception(true);
+ const html=dash.replace('__FINANCE_UI__',()=>role==='admin'?financeUI:'').replace('__QV_USER__',JSON.stringify({username:'test',role}));
+ const data={finance:financeView({sales:[{id:'D1',amount:5000,paid:0,day:'2026-12-29',customer:'KH'}],events:[],bills:[]}),master:{data:{suppliers:[]}},audit:[]};
+ p.on('request',r=>r.respond(r.isNavigationRequest()?{contentType:'text/html',body:html}:{contentType:'application/json',body:JSON.stringify(data[new URL(r.url()).searchParams.get('action')]||[])}));
+ await p.goto('https://test.invalid');
+ assert.deepEqual(errors,[]);
+ if(role==='admin'){
+ await p.evaluate(()=>financePage());
+ const body=await p.evaluate(()=>document.body.innerText);
+ assert.ok(body.includes('Công nợ khách hàng'),body.slice(-200));
+ await p.evaluate(()=>auditPage());
+ await p.waitForSelector('input[placeholder*="Tìm người"]');
+ }else assert(!html.includes('function financePage'));
+ assert.deepEqual(errors,[]);
+}
+console.log('PASS browser dashboard customer, finance and audit');
+}finally{await browser.close()}
