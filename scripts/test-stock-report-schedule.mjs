@@ -69,3 +69,19 @@ for(const hour of ['06','14','22']){
  assert.deepEqual(sent.slice(start).map(p=>p.chat_id).sort(),['-1000','123']);
 }
 console.log('PASS 06/14/22 Vietnam, same Zalo group, Telegram owner + group, no replay');
+
+const at07=new Date('2027-01-01T06:00:00+07:00');
+const notices=[],before07=sent.length;
+let attempts07=0;
+const simultaneous=async()=> (await handleStockReportSchedule(req('qv-stock',at07.toISOString()),{
+ ...opts,env:zEnv,now:at07,sendZalo:async()=>{attempts07++;throw Error('timeout')},
+ alert:async(label,state)=>notices.push([label,state])
+})).json();
+const results07=await Promise.all([simultaneous(),simultaneous()]);
+assert.equal(results07.filter(x=>x.status==='duplicate').length,1);
+assert.equal((await simultaneous()).status,'duplicate');
+assert.equal(attempts07,1);
+assert.deepEqual(notices,[['Tồn kho 06:00','unknown']]);
+assert.deepEqual(sent.slice(before07).map(p=>p.chat_id).sort(),['-1000','123']);
+assert.deepEqual(claims.get('20270101-06'),{manager:'sent',group:'sent',zalo:'unknown'});
+console.log('PASS concurrent year boundary, Zalo timeout alerts once, no blind retries');
