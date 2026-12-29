@@ -1,0 +1,27 @@
+// V1.1. A section consists of its approved title and field templates.
+// Lines starting with @ are lists from the current data, never illustrative SKUs.
+const definitions=[
+ ['ĐẦU NGÀY',['VẬN HÀNH','▪ Bếp trung tâm: {kitchens}','▪ Tổng điểm bán: {points}','🟢 Sẵn sàng: {ready} điểm','🟡 Chờ xác nhận: {waiting} điểm'],['ĐẶT HÀNG','▪ Tổng đơn: {orders}','▪ Giá trị đơn: {orderValue}','🟢 Đã xác nhận: {confirmed}','🟡 Chờ xác nhận: {unconfirmed}'],['TỒN KHO','@inventory'],['TÀI CHÍNH','▪ Phải thu: {due}','▪ Phải chi: {payable}','!late Quá hạn phải thu: {late}']],
+ ['GIỮA NGÀY',['KINH DOANH','Doanh thu ({points} điểm): {sales}','▪ Đã thu: {paid}','▪ Phải thu: {due}','▪ Số đơn: {orders}'],['VẬN HÀNH','🟢 Hoạt động: {active} điểm','▪ Đơn đã hoàn thành: {completed}','🟡 Đang xử lý: {processing} đơn'],['TỒN KHO','@low','▪ Mặt hàng còn lại: {remaining}'],['TÀI CHÍNH','▪ Tổng chi: {out}','🟡 Chờ xác nhận: {pending}']],
+ ['CUỐI NGÀY',['KINH DOANH','Doanh thu ({points} điểm): {sales}','▪ Tổng đơn: {orders}','▪ Đã thu: {paid}','▪ Phải thu: {due}'],null,['VẬN HÀNH','▪ Tổng điểm bán: {points}','🟢 Đã chốt ngày: {closed} điểm','🟡 Chưa chốt ngày: {notClosed} điểm'],['CẢNH BÁO','!loss {lossCount} điểm thua lỗ','!short Chưa chuyển đủ: {short}','!pending {pendingCount} khoản chi chờ xác nhận']],
+ ['ĐƠN HÀNG',['TỔNG QUAN','▪ Tổng đơn: {orders}','▪ Giá trị đơn: {orderValue}','▪ Trung bình: {average}/đơn'],['TRẠNG THÁI','🟢 Hoàn thành: {completed}','🟡 Đang xử lý: {processing}','🔴 Đã hủy: {cancelled}'],['KÊNH BÁN HÀNG','▪ Tại điểm bán: {pos} đơn','▪ Website: {web} đơn','▪ Kênh khác: {other} đơn']],
+ ['DOANH SỐ',null,['SẢN PHẨM','@products'],['ĐIỂM BÁN','▪ Cao nhất: {best}','▪ Thấp nhất: {worst}','▪ Trung bình: {averagePoint}/điểm']],
+ ['TỒN KHO',['THÀNH PHẨM','@finished'],['NGUYÊN LIỆU','@raw'],['TỔNG QUAN','▪ Tổng mặt hàng: {items}','!zero Hết hàng: {zero}','!negative Tồn âm: {negative}','⚪ Chưa xác định: {missing}']],
+ ['NHẬP XUẤT KHO',['NHẬP KHO','▪ Tổng phiếu nhập: {inCount}','@inputs'],['XUẤT KHO','▪ Tổng phiếu xuất: {outCount}','@outputs'],['KIỂM SOÁT','🟢 Phiếu đã xác nhận: {verified}','🟡 Phiếu chờ xác nhận: {pendingStock}']],
+ ['SẢN XUẤT',['KẾ HOẠCH','@plan'],['THỰC TẾ','@actual'],['CHI PHÍ','▪ Nguyên liệu: {materials}','▪ Nhân công: {labour}','▪ Chi phí khác: {extras}','▪ Tổng chi phí: {productionCost}'],['CẢNH BÁO','@shortage']],
+ ['HAO HỤT',['SỐ LƯỢNG','@lost'],['GIÁ TRỊ','Tổng hao hụt: {waste}','@wasteValues'],['XÁC NHẬN','🟢 Đã xác nhận: {acceptedWaste}','🟡 Chờ xác nhận: {pendingWaste}']],
+ ['THU CHI',['TỔNG THU','Tổng thu: {in}','▪ Tiền mặt: {cashExternalIn}','▪ Chuyển khoản: {bankExternalIn}'],['TỔNG CHI','Tổng chi: {out}','@categories'],['DÒNG TIỀN','▪ Thu: {in}','▪ Chi: {out}','▪ Thu trừ chi: {net}'],['XÁC NHẬN','!pending {pendingCount} khoản chi chờ xác nhận: {pending}']],
+ ['QUỸ & ĐỐI SOÁT',...['cash','bank'].map(k=>[k==='cash'?'TIỀN MẶT':'NGÂN HÀNG','▪ Tồn đầu: {'+k+'Start}','▪ Tổng thu: {'+k+'In}','▪ Tổng chi: {'+k+'Out}','▪ Tồn hệ thống: {'+k+'Book}','▪ Tồn thực tế: {'+k+'Actual}','!'+k+'Gap {'+k+'Direction}: {'+k+'Gap}']),['XÁC NHẬN','🟢 Đã đối soát: {checked} điểm','🟡 Chờ đối soát: {unchecked} điểm']],
+ ['CÔNG NỢ',['PHẢI THU','Tổng phải thu: {receivable}','▪ Chưa đến hạn: {early}','🟡 Đến hạn: {today}','!late Quá hạn: {late}'],['PHẢI TRẢ','Tổng phải trả: {payable}','▪ Chưa đến hạn: {earlyOut}','🟡 Đến hạn: {todayOut}','!lateOut Quá hạn: {lateOut}'],['CHI TIẾT CẦN XỬ LÝ','@debts']],
+ ['PHÂN BỔ 55/45',['DOANH THU','Doanh thu ({points} điểm): {sales}','▪ Bếp đầu tư ({ownCount} điểm): {ownSales}','▪ Đối tác ({partnerCount} điểm): {partnerSales}'],['PHÂN BỔ','▪ Bếp trung tâm ({kRate}%): {kShare}','▪ Điểm bán ({pRate}%): {pShare}'],...['own','partner'].map(k=>[k==='own'?'BẾP ĐẦU TƯ':'ĐỐI TÁC','▪ Doanh thu: {'+k+'Sales}','▪ Phần bếp: {'+k+'Kitchen}','▪ Phần '+(k==='own'?'điểm bán':'đối tác')+': {'+k+'Outlet}','▪ Phải chuyển về bếp: {'+k+'Expected}','▪ Đã chuyển: {'+k+'Sent}','!short Còn phải chuyển: {'+k+'Short}']),null],
+ ['TÀI CHÍNH',['KINH DOANH','Doanh thu ({points} điểm): {sales}','▪ Đã thu: {paid}','▪ Phải thu: {due}'],['LỢI NHUẬN','Quán Vuông: {qvProfit}','▪ Bếp trung tâm: {kProfit}','▪ Bếp đầu tư ({ownCount} điểm): {ownProfit}','▪ Đối tác ({partnerCount} điểm): {partnerProfit}','▪ Toàn hệ thống: {profit}'],['ĐỐI SOÁT','▪ Phải nhận: {expected}','▪ Đã nhận: {sent}','!short Còn phải nhận: {short}'],['CẢNH BÁO','!loss {lossCount} điểm thua lỗ: {loss}','!short {shortCount} điểm chưa chuyển đủ: {short}','!pending {pendingCount} khoản chi chờ xác nhận: {pending}','!cashGap Chênh lệch tiền mặt: {cashGap}','!bankGap Chênh lệch ngân hàng: {bankGap}']],
+ ['CẢNH BÁO',['TÀI CHÍNH','!loss {lossCount} điểm thua lỗ: {loss}','!late Công nợ quá hạn: {late}','!short {shortCount} điểm chưa chuyển đủ tiền','!pending {pendingCount} khoản chi chờ xác nhận','!notClosed {notClosed} điểm chưa chốt tài chính'],['KHO HÀNG','@stockWarnings','!pendingStock {pendingStock} phiếu kho chờ xác nhận'],['ĐƠN HÀNG','!processing {processing} đơn đang xử lý','!cancelled {cancelled} đơn đã hủy'],['ƯU TIÊN XỬ LÝ','@priorities']]
+];
+definitions[2][2]=definitions[13][2];
+definitions[4][1]=[...definitions[12][1],'{trend} So với hôm trước: {change}%'];
+definitions[12][5]=['TỔNG ĐỐI SOÁT',...definitions[13][3].slice(1)];
+export const catalog=Object.fromEntries(definitions.map(([name,...sections],i)=>{
+ const code='BC'+String(i+1).padStart(2,'0');
+ if(i!==14)sections.push(['PHÂN TÍCH AI','@analysis']);
+ return [code,{code,name,sections,approved:code==='BC14'}];
+}));

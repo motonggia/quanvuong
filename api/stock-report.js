@@ -29,7 +29,7 @@ export async function handleStockReportSchedule(request,{env=process.env,now=new
   if(env.QV_FINANCE11!=='true')return json({status:'disabled'});
   const at=Date.parse(request.headers.get('ce-vssscheduledat'));
   if(!Number.isFinite(at)||at>+now||+now-at>3600000)return json({status:'invalid'},400);
-  try{await runFinanceJobs(rpc,env);return json({status:'ok'})}
+  try{await runFinanceJobs(rpc,env,at,+now,send,sendZalo);return json({status:'ok'})}
   catch{return json({status:'failed'},503)}
  }
  const slot=slotOf(request,now);

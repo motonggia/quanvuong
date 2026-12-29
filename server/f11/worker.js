@@ -1,3 +1,4 @@
+import {scheduled} from '../reports/delivery.js';
 import {tick} from './alerts.js';
 import {calendar} from './service.js';
 import {telegramCall} from '../telegram.js';
@@ -32,7 +33,7 @@ export async function deliver(job,env,send=telegramCall,zalo=sendZaloText){
   return response?.message_id?'sent':'unknown';
  }catch(e){return e.message==='TELEGRAM_HTTP_429'?'retry':'unknown'}
 }
-export async function runFinanceJobs(rpc,env){
+export async function runFinanceJobs(rpc,env,at=Date.now(),now=Date.now(),send,zalo){
  const db=await rpc({op:'f11_read'});
  for(const b of db.branches.filter(b=>b.active)){
   const today=calendar(db,b.id,Date.now());
@@ -40,4 +41,5 @@ export async function runFinanceJobs(rpc,env){
   const previous=new Date(Date.parse(today)-86400000).toISOString().slice(0,10);
   await tick(rpc,b.id,j=>deliver(j,env),Date.now,previous);
  }
+ if(db.journal?.some(x=>x.type==='reportConfig'))await scheduled(rpc,env,at,now,send,zalo);
 }

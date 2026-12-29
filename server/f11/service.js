@@ -1,3 +1,5 @@
+import {menu,preview} from '../reports/service.js';
+import {configOf} from '../reports/config.js';
 import {requestFingerprint,check,command,project,scope,last,report,consolidated,businessDay} from './ledger.js';
 import {catalog} from './catalog.js';
 import {configured} from './rules.js';
@@ -29,7 +31,7 @@ export function view(db,user,{branch,start,end},now){
  const proposals=rows.filter(x=>x.type==='proposal'&&!rows.some(y=>y.proposal===x.id)).map(x=>({id:x.id,...x.draft}));
  const reversible=rows.filter(x=>['income','expense','purchase','transfer'].includes(x.type)&&!rows.some(y=>y.type==='adjust'&&y.ref===x.id)&&[x.from,x.to].every(id=>!id||displayFunds.some(f=>f.id===id))).map(({id,note,amount})=>({id,note,amount}));
  const audit=user.owner?rows.slice(-100).reverse().map(({id,type,actor,source,at,ref})=>({id,type,actor,source,at,ref})):undefined;
- return {audit,proposals,reversible,branches:allowed,branch,today,rules,alerts,pending,funds:displayFunds,obligations,revision:db.revision,
+ return {reports:user.owner?{menu,config:configOf(db)}:undefined,audit,proposals,reversible,branches:allowed,branch,today,rules,alerts,pending,funds:displayFunds,obligations,revision:db.revision,
   categories:last(rows,'categories')?.categories||db.categories,policy:last(rows,'policy'),inbound:(db.inbound||[]).filter(v=>v.branch===branch&&!rows.some(r=>r.inbound===v.id)),
   report:a&&b?report(db,branch,a,b):null,system:user.owner&&a&&b?consolidated(db,user,a,b):null};
 }
@@ -37,6 +39,7 @@ export function view(db,user,{branch,start,end},now){
 export async function finance11(rpc,user,source,input,write=false,now=Date.now()){
  check(user?.id&&['portal','telegram','bank'].includes(source),'FORBIDDEN');
  const db=await rpc({op:'f11_read'});
+ if(!write&&input.reportCode)return preview(rpc,db,user,input.reportCode,now);
  if(!write)return view(db,user,input,now);
  check(input&&input.confirmed===true&&input.id,'CONFIRM_REQUIRED');
  const existing=db.journal.find(v=>v.id===input.id);

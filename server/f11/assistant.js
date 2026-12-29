@@ -35,7 +35,7 @@ export function usageText(db,env=process.env,at=Date.now()){
   return p+' · '+s.calls+' lượt · '+s.tokens+' token · dự toán '+money(s.amount)+' · chưa rõ '+s.unknown;
  }),'Hạn mức tháng '+(limit===null?'chưa đặt':money(limit))].join('\n');
 }
-export async function askModel(rpc,db,entry,text,actor,env=process.env,send=fetch){
+export async function askModel(rpc,db,entry,text,actor,env=process.env,send=fetch,kind='text'){
  const at=Date.now(),r=budget(env);
  const used=stats(db.journal,day(at).slice(0,7)).amount;
  // Conservative reservation for bounded UTF-8 prompt and completion. Keep it on uncertain delivery.
@@ -43,12 +43,12 @@ export async function askModel(rpc,db,entry,text,actor,env=process.env,send=fetc
  if(r.limit!==null&&(used===null||used+reserved>r.limit))throw Error('AI_LIMIT');
  const {id,branch}=entry;
  if(db.journal.some(e=>e.type==='aiReserve'&&e.request===id))throw Error('AI_REPLAY');
- const base={actor,branch,source:'telegram'};
+ const base={actor,branch,source:kind==='report'?'cron':'telegram'};
  const claim={...base,id:randomUUID(),type:'aiReserve',request:id,at,reserved};
  await rpc({op:'f11_append',revision:db.revision,event:claim});
  let usage;
  try{
-  return await deepseekIntent({kind:'text',text},env,send,u=>{usage=u});
+  return await deepseekIntent({kind,text},env,send,u=>{usage=u});
  }finally{
   const p=usage?.prompt_tokens,q=usage?.completion_tokens;
   if(valid(p)&&valid(q)&&valid(p+q)){

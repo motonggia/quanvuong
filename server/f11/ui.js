@@ -54,6 +54,8 @@ async function center11(){
       const p=v.policy||approved11;
       str('zone','Múi giờ',p.zone);str('cutoff','Bắt đầu ngày',p.cutoff);
       select('kitchen','Bếp',branches.filter(b=>b.id!==pick.value).map(b=>[b.id,b.name]));
+      select('ownership','Loại điểm bán',[['own','Bếp đầu tư'],['partner','Đối tác']]);
+      select('costSource','Nguồn nguyên liệu chịu giá vốn',[['kitchen','Bếp trung tâm cung cấp'],['outlet','Điểm bán tự mua']]);
       num('bps','Tỷ lệ bếp (đơn vị 0,01%)',p.bps);num('limit','Hạn mức nợ',p.limit);
       add('effective','Hiệu lực từ',input('date'));add('allowDebt','Cho chốt khi còn nợ',selection([['','Chọn…'],['yes','Có'],['no','Không']]),i=>i.value?i.value==='yes':null);
      }
@@ -110,6 +112,24 @@ async function center11(){
     });
     form.append(kind,fields,save,feedback);
     if(v.audit?.length)section('Nhật ký cơ sở · 100 thao tác gần nhất').append(table(['Giờ Việt Nam','Người thực hiện','Kênh','Thao tác','Mã','Tham chiếu'],v.audit.map(a=>[new Date(a.at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),a.actor,a.source,a.type,a.id,a.ref||'—'])));
+    if(v.reports){
+     const panel=section('Báo cáo V1.1 · toàn hệ thống hôm nay'),choose=selection(v.reports.menu),out=e('pre'),cfg=e('textarea');
+     choose.value='BC14';out.style.whiteSpace='pre-wrap';cfg.rows=12;cfg.value=JSON.stringify(v.reports.config,null,2);
+     choose.onchange=()=>{out.textContent=''};
+     panel.append(choose,button('Xem trước',async()=>{
+      const code=choose.value;
+      try{const r=await call('&reportCode='+code);if(choose.value===code)out.textContent=r.text}catch{out.textContent='Không thể đối chiếu dữ liệu'}
+     }),out,field('Cấu hình chung · giờ Việt Nam, thứ Hai = 1, Chủ nhật = 7',cfg),
+     e('p','Chỉ BC14 được phép bật. slots theo HH:mm mỗi 5 phút. targets gồm owner (Telegram) và stock-group (Zalo).'),
+     button('Lưu cấu hình báo cáo',async()=>{
+      try{
+       const config=JSON.parse(cfg.value);
+       if(!confirm('Áp dụng cấu hình gửi báo cáo toàn hệ thống?'))return;
+       await call('',{id:crypto.randomUUID(),type:'reportConfig',config,confirmed:true,revision:v.revision,branch:v.branch});
+       await refresh();
+      }catch{out.textContent='Chưa lưu. Kiểm tra cấu hình và tải lại sổ.'}
+     }));
+    }
     section('Danh sách quy tắc').append(table(['Mã','Quy tắc','Trạng thái'],v.rules.map(a=>[a.code,a.name,a.state])));
    }catch(err){msg.textContent=err.message}
   }

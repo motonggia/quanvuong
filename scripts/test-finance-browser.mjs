@@ -1,3 +1,4 @@
+import {render} from '../server/reports/templates.js';
 import chromium from '@sparticuz/chromium';
 import puppeteer from 'puppeteer-core';
 import {readFileSync} from 'node:fs';
@@ -15,7 +16,7 @@ for(const role of ['customer','admin']){
  const html=dash.replace('__FINANCE_UI__',()=>role==='admin'?financeUI:'').replace('__QV_USER__',JSON.stringify({username:'test',role}));
  const fake={branches:[{id:'A',active:true,name:'Test'}],ledger:{sales:[],events:[]},journal:[],categories:[]};
  const data={finance11:view(fake,{owner:true},{branch:'A'},Date.now()),finance:financeView({sales:[{id:'D1',amount:5000,paid:0,day:'2026-12-29',customer:'KH'}],events:[],bills:[]}),master:{data:{suppliers:[],items:[{active:true,kind:'product',sku:'P1',name:'Món',batchMode:true}]}},audit:[{id:'DEMO',after:'NEW'}],operations:{text:'Tình trạng gửi thử'}};
- p.on('request',r=>r.respond(r.isNavigationRequest()?{contentType:'text/html',body:html}:{contentType:'application/json',body:JSON.stringify(data[new URL(r.url()).searchParams.get('action')]||[])}));
+ p.on('request',r=>r.respond(r.isNavigationRequest()?{contentType:'text/html',body:html}:{contentType:'application/json',body:JSON.stringify(new URL(r.url()).searchParams.has("reportCode")?{text:render("BC14",{},0)}:data[new URL(r.url()).searchParams.get('action')]||[])}));
  await p.goto('https://test.invalid');
  assert.deepEqual(errors,[]);
  if(role==='admin'){
@@ -25,6 +26,13 @@ for(const role of ['customer','admin']){
  assert.ok(body.includes('Xem trước sản xuất'));
  if(process.env.QV_FINANCE11==='true'){
   await p.evaluate(()=>center11());
+  await p.evaluate(()=>{
+   const panel=[...document.querySelectorAll('details')].find(d=>d.textContent.includes('Báo cáo V1.1 · toàn hệ thống'));
+   panel.open=true;
+   if(panel.querySelectorAll('option').length!==15)throw Error('Missing report');
+   panel.querySelector('button').click();
+  });
+  await p.waitForFunction(()=>[...document.querySelectorAll('pre')].some(x=>x.textContent.includes('■ 05 | PHÂN TÍCH AI ■\n⚪ Chưa xác định\n\nQUANVUONG.ONLINE')),{timeout:3000});
   assert.equal(await p.evaluate(()=>document.querySelectorAll('#app details:last-child tbody tr').length),78);
   assert.match(await p.evaluate(()=>document.body.innerText),/Cần cấu hình/);
  }

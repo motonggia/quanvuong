@@ -1,3 +1,4 @@
+import {validate as validateReport} from '../reports/config.js';
 import {createHash} from 'node:crypto';
 export function check(ok,error='INVALID_ENTRY'){if(!ok)throw Error(error)}
 const integer=n=>Number.isSafeInteger(n)&&n>=0;
@@ -47,12 +48,17 @@ export function requestFingerprint(user,{revision,...payload}){
 export function command(db,user,input,source,now=Date.now()){
  const {id,type,branch}=input;
  check(/^[a-f0-9-]{32,36}$/.test(id)&&input.confirmed===true&&text(user.id));
- const permission=['policy','fund','grant','rule','categories'].includes(type)?'configure':['accept','approve','extend','close','resolve'].includes(type)?'approve':'write';
+ const permission=['reportConfig','policy','fund','grant','rule','categories'].includes(type)?'configure':['accept','approve','extend','close','resolve'].includes(type)?'approve':'write';
  const rows=scope(db,user,branch,permission);
  const fingerprint=requestFingerprint(user,input);
  const old=db.journal.find(e=>e.id===id);
  if(old){check(old.source===source&&(old.fingerprint===fingerprint||old.fingerprint===createHash('sha256').update(JSON.stringify([user.id,input])).digest('hex')),'CONFLICT');return {duplicate:true,id}}
  const e={id,type,branch,actor:user.id,source,at:now,fingerprint};
+ if(type==='reportConfig'){
+  check(user.owner&&source==='portal','FORBIDDEN');
+  check(Number.isSafeInteger(input.revision)&&input.revision===db.revision,'VERSION_CONFLICT');
+  return {...e,config:validateReport(input.config)};
+ }
  if(type==='proposal'){
   const {draft}=input;
   check(draft&&text(draft.note)&&integer(draft.amount)&&draft.amount>0&&['expense','payment','income','purchase'].includes(draft.type)&&/^[a-f0-9]{64}$/.test(draft.digest));
@@ -84,7 +90,9 @@ export function command(db,user,input,source,now=Date.now()){
   check(integer(bps)&&bps<=10000&&integer(limit)&&typeof allowDebt==='boolean');
   check(db.branches.some(b=>b.active&&b.id===kitchen)&&branch!==kitchen);
   check(!rows.some(v=>v.type==='close'&&v.day>=effective),'DAY_CLOSED');
-  return {...e,zone,cutoff,bps,kitchen,effective,limit,allowDebt};
+  const {ownership,costSource}=input;
+  if(ownership!=null||costSource!=null)check(['own','partner'].includes(ownership)&&['kitchen','outlet'].includes(costSource),'NEEDS_CONFIG');
+  return {...e,zone,cutoff,bps,kitchen,effective,limit,allowDebt,...(ownership?{ownership,costSource}:{})};
  }
  const policy=rows.filter(r=>r.type==='policy'&&r.effective<=businessDay(now,r)).sort((a,b)=>a.effective.localeCompare(b.effective)).at(-1);
  const {funds,obligations,sales}=project(db,branch);
@@ -107,8 +115,9 @@ export function command(db,user,input,source,now=Date.now()){
   const share=split(revenue,p.bps);
   check(selected.length>0,'NO_SALES');
   const pending=sum(obligations.filter(o=>o.type==='close'),o=>o.due);
-  check(pending+share.kitchen<=p.limit&&(p.allowDebt||!pending),'DEBT_LIMIT');
-  return {...e,day,revenue,amount:share.kitchen,outlet:share.outlet,kitchen:p.kitchen,bps:p.bps,policy:p.id,orders:selected.map(o=>o.id)};
+  const transferDue=p.ownership==='own'?revenue:share.kitchen;
+  check(pending+transferDue<=p.limit&&(p.allowDebt||!pending),'DEBT_LIMIT');
+  return {...e,day,revenue,amount:transferDue,kitchenShare:share.kitchen,ownership:p.ownership,costSource:p.costSource,outlet:share.outlet,kitchen:p.kitchen,bps:p.bps,policy:p.id,orders:selected.map(o=>o.id)};
  }
  if(type==='accept'){
   const sent=db.journal.find(x=>x.type==='remit'&&x.id===input.ref&&x.kitchen===branch);
@@ -195,14 +204,19 @@ export function report(db,branch,start,end){
  const {sales,rows}=project(db,branch);
  const orders=sales.filter(period),entries=rows.filter(period);
  const revenue=sum(orders,x=>x.amount);
- const costs=orders.every(x=>integer(x.cost))?sum(orders,x=>x.cost):null;
+ const closes=db.journal.filter(x=>x.type==='close'&&period(x)&&x.costSource==='kitchen');
+ const charged=db.ledger.sales.filter(period).filter(o=>{
+  const close=closes.find(x=>x.branch===o.branch&&x.day===o.day&&x.orders.includes(o.id));
+  return (close?.kitchen??o.branch)===branch;
+ });
+ const costs=charged.every(x=>integer(x.cost))?sum(charged,x=>x.cost):null;
  const expenses=sum(entries,x=>x.type==='expense'?x.amount:x.reverses==='expense'?-x.amount:0);
  const income=sum(entries,x=>x.type==='income'?x.amount:x.reverses==='income'?-x.amount:0);
  const received=sum(entries.filter(x=>x.type==='payment'&&x.to),x=>x.amount);
  const receipts=sum(entries.filter(x=>x.to&&x.type!=='transfer'&&x.reverses!=='transfer'),x=>x.amount);
  const payouts=sum(entries.filter(x=>x.from&&x.type!=='transfer'&&x.reverses!=='transfer'),x=>x.amount);
- const kitchenShare=sum(entries.filter(x=>x.type==='close'),x=>x.amount);
- const contributions=sum(db.journal.filter(x=>x.type==='close'&&x.kitchen===branch&&period(x)),x=>x.amount);
+ const kitchenShare=sum(entries.filter(x=>x.type==='close'),x=>x.kitchenShare??x.amount);
+ const contributions=sum(db.journal.filter(x=>x.type==='close'&&x.kitchen===branch&&period(x)),x=>x.kitchenShare??x.amount);
  const complete=orders.every(o=>entries.some(x=>x.type==='close'&&x.orders.includes(o.id)));
  return {branch,revenue,received,receipts,payouts,costs,expenses,income,kitchenShare,contributions,
   allocated:revenue-kitchenShare+contributions,profit:costs===null||!complete?null:revenue-kitchenShare+contributions+income-expenses-costs};

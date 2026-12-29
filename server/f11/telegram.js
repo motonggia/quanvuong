@@ -1,3 +1,5 @@
+import {menu,preview as previewReport} from '../reports/service.js';
+import {chunks} from '../reports/format.js';
 import {askModel,usageText,draftLines,analysisText} from './assistant.js';
 import {formatStockReport} from '../telegram-stock.js';
 import {extractDraft} from './intake.js';
@@ -6,7 +8,7 @@ import {messageId,foldPayload} from '../telegram-finance.js';
 import {finance11,view} from './service.js';
 import {card,buttons} from './worker.js';
 
-export const actions=['aiusage','collect','payvia','paidin','taichinh','congno','canhbao','info','evidence','explain','requestExtension','resolve','payment','finput','fconfirm','quyettoan','quytien','caubinhtc','soquy'];
+export const actions=['reports','aiusage','collect','payvia','paidin','taichinh','congno','canhbao','info','evidence','explain','requestExtension','resolve','payment','finput','fconfirm','quyettoan','quytien','caubinhtc','soquy'];
 const usage={
  settle:'Mã nghĩa vụ | số đồng | mã quỹ | nội dung | mã ngân hàng nếu có',
  accept:'Mã chuyển | mã quỹ nhận',
@@ -44,6 +46,12 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
   return say(res.duplicate?'Đã ghi trước đó.':'Đã ghi · '+res.id);
  }
  const db=await rpc({op:'f11_read'});
+ if(action==='reports'){
+  if(!arg)return say('Xem trước toàn hệ thống · hôm nay',menu.map(([code,label])=>[btn('reports:'+code,label)]));
+  const result=await previewReport(rpc,db,user,arg,Date.now());
+  for(const text of chunks(result.text))await say(text);
+  return true;
+ }
  if(action==='aiusage'){
   try{return say(usageText(db))}catch{return say('Cần kiểm tra cấu hình đơn giá và hạn mức DeepSeek.')}
  }
@@ -106,7 +114,7 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
    return say(lines.join('\n').slice(0,3800)||'Không có nợ mở.',[...(nav.length?[nav]:[]),...pageRows.filter(o=>o.type==='sale'&&o.due>0).map(o=>[btn('collect:'+arg+':'+token(arg,o),'Thu '+o.id+' · '+money(o.due))]),[btn('finput:'+arg+':settle','Ghi thanh toán'),btn('finput:'+arg+':accept','Bếp nhận')],[btn('finput:'+arg+':bill','Thêm khoản phải trả')]]);
   }
   if(action==='quytien')return say(v.funds.map(f=>f.name+' · '+f.balance+'đ · '+f.id).join('\n')||'Cần cấu hình quỹ.',[[btn('finput:'+arg+':count','Đối soát'),btn('finput:'+arg+':transfer','Chuyển quỹ')]]);
-  if(action==='soquy')return say('Ghi sổ '+arg,[[btn('finput:'+arg+':income','Thu khác'),btn('finput:'+arg+':expense','Chi phí')],[btn('finput:'+arg+':proposal','Nhập nhanh / Hỏi AI')],[btn('aiusage','Chi phí AI')]]);
+  if(action==='soquy')return say('Ghi sổ '+arg,[[btn('finput:'+arg+':income','Thu khác'),btn('finput:'+arg+':expense','Chi phí')],[btn('finput:'+arg+':proposal','Nhập nhanh / Hỏi AI')],[btn('aiusage','Chi phí AI')],[btn('reports','Báo cáo V1.1')]]);
   if(action==='canhbao'){
    const open=v.alerts.filter(i=>i.status==='open');
    return say('Đang xử lý '+open.length+' · Cần cấu hình '+v.rules.filter(r=>r.state==='Cần cấu hình').length+' · Chờ nguồn dữ liệu '+v.rules.filter(r=>r.state==='Chờ nguồn dữ liệu').length,open.slice(0,15).map(i=>[btn('info:'+i.id,i.code+' '+String(i.sourceId).slice(0,30))]));

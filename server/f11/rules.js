@@ -91,7 +91,7 @@ export function factsFor(db,branch,day){
   if(o.type==='close'){
    v.pending=v.pendingReceipt=rows.some(r=>r.type==='remit'&&r.ref===o.id&&!db.journal.some(a=>a.transfer===r.id));
    v.unsettled=v.due>0;
-   v.wrongRatio=BigInt(o.amount)*10000n!==BigInt(o.revenue)*BigInt(o.bps);
+   v.wrongRatio=BigInt(o.kitchenShare??o.amount)*10000n!==BigInt(o.revenue)*BigInt(o.bps);
   }
   facts.push(v);
  }
