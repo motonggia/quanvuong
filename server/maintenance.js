@@ -16,7 +16,7 @@ export async function maintenance(rpc,env=process.env,send=telegramCall){
   await notify('⚠️ Chưa xác minh được bản sao dữ liệu. Kiểm tra Nhật ký.').catch(()=>{});
   throw Error('BACKUP_UNVERIFIED');
  }
- const {due,payable}=financeSummary(await rpc({op:'finance'}));
+ const {due,payable}=env.QV_FINANCE11==='true'?{due:0,payable:0}:financeSummary(await rpc({op:'finance'}));
  const {reports}=await rpc({op:'ops_status'});
  const {slots,targets}=await rpc({op:'schedule'});
  const day=new Date(Date.parse(copy.day)-86400000).toISOString().slice(0,10).replaceAll('-','');

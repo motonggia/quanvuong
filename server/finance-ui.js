@@ -1,3 +1,4 @@
+import {ui11} from './f11/ui.js';
 // Loaded into the existing dashboard; all reads and writes are also role-checked on the server.
 export const financeUI=String.raw`
 function selection(list){
@@ -24,8 +25,13 @@ function registerLists(panel,box){
 async function financePage(){
  const x=card(),status=e('p','Đang đọc sổ…','notice');
  x.append(title('THU CHI & CÔNG NỢ','Chỉ ghi sổ sau khi kiểm tra thực tế. Mã QR không xác nhận thanh toán.'),status);mount(x);
+ if(typeof center11==='function')x.prepend(button('Trung tâm tài chính V1.1',center11));
  try{
- const [j,master]=await Promise.all([orderApi('finance'),orderApi('master')]);
+ const [j,master]=await Promise.all([typeof center11==='function'?null:orderApi('finance'),orderApi('master')]);
+ if(typeof center11==='function'){
+  status.textContent='Mở trung tâm V1.1 để xem sổ theo cơ sở, thu chi và quyết toán.';
+  productionForm(x,master.data.items||[]);return;
+ }
  status.textContent='';
  const period=selection([['0','Hôm nay · '+j.today],['1','Tháng này'],['2','Toàn kỳ']]),stats=e('div');
  function totals(){
@@ -113,4 +119,4 @@ async function auditPage(){
  const result=await orderApi('operations');status.textContent=result.text||''
  }catch(err){x.append(e('p',err.message))}
 }
-`;
+`+(process.env.QV_FINANCE11==='true'?ui11:'');

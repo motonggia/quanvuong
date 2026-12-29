@@ -1,0 +1,13 @@
+{
+ "zone":"Asia/Ho_Chi_Minh",
+ "cutoff":"00:00",
+ "bps":5500,
+ "categories":[
+  {"id":"sale","name":"Thu bán hàng"},
+  {"id":"income","name":"Thu khác"},
+  {"id":"purchase","name":"Mua hàng"},
+  {"id":"operation","name":"Chi vận hành"},
+  {"id":"periodic","name":"Chi định kỳ"},
+  {"id":"other","name":"Chi khác"}
+ ]
+}

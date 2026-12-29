@@ -1,3 +1,4 @@
+import {finance11} from '../server/f11/service.js';
 import {batch,statusText} from '../server/business.js';
 import {financeView,postEntry} from '../server/finance.js';
 import {invoiceNumber} from '../server/invoice-number.js';
@@ -42,6 +43,22 @@ export async function handleOrders(request,loadEnv=getEnvironment){
   const env=await loadEnv();if(!env)return fail('Chưa kết nối được cơ sở dữ liệu.',503);
   const DB=env.DB,user=await session(request,DB);if(!user)return fail('Vui lòng đăng nhập.',401);
    const rpc=env.googleRpc||googleRpc;
+   if(process.env.QV_FINANCE11==='true'&&['finance','audit','operations'].includes(action)&&(!process.env.QV_FINANCE11_OWNER||user.username!==process.env.QV_FINANCE11_OWNER))return fail('Không có quyền.',403);
+   if(action==='finance11'){
+    if(process.env.QV_FINANCE11!=='true')return fail('Chưa bật Finance V1.1.',404);
+    if(user.role!=='admin')return fail('Không có quyền.',403);
+    const write=request.method==='POST';
+    if(write&&request.headers.get('x-qv-confirm')!=='1')return fail('Chưa xác nhận.',400);
+    try{
+     const raw=write?await request.text():'';
+     if(raw.length>16000)return fail('Phiếu quá lớn.',413);
+     const owner=!!process.env.QV_FINANCE11_OWNER&&user.username===process.env.QV_FINANCE11_OWNER;
+     return json(await finance11(rpc,{id:'web:'+user.username,owner},'portal',write?JSON.parse(raw):Object.fromEntries(u.searchParams),write));
+    }catch(e){
+     const code=/^[A-Z_]{3,40}$/.test(e.message)?e.message:'INVALID_REQUEST';
+     return fail(code,code==='FORBIDDEN'?403:409);
+    }
+   }
    if(action==='operations'||action==='batch'){
     if(user.role!=='admin')return fail('Không có quyền truy cập.',403);
     if(action==='operations'&&request.method==='GET')return json({text:statusText(await rpc({op:'ops_status'}))});

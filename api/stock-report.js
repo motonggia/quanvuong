@@ -1,3 +1,4 @@
+import {runFinanceJobs} from '../server/f11/worker.js';
 import {alertZalo,retryZalo} from '../server/zalo-delivery.js';
 import {timingSafeEqual} from 'node:crypto';
 import {googleRpc} from '../server/google-data.js';
@@ -24,6 +25,13 @@ function slotOf(request,now){
 export async function handleStockReportSchedule(request,{env=process.env,now=new Date(),loadStock=loadCurrentStock,send=telegramCall,sendZalo=sendZaloText,alert=alertZalo,rpc=googleRpc}={}){
  if(request.method!=='GET')return json({status:'method_not_allowed'},405);
  if(!auth(request.headers.get('authorization'),env.CRON_SECRET))return json({status:'unauthorized'},401);
+ if(request.headers.get('ce-vssschedulename')==='qv-finance11'){
+  if(env.QV_FINANCE11!=='true')return json({status:'disabled'});
+  const at=Date.parse(request.headers.get('ce-vssscheduledat'));
+  if(!Number.isFinite(at)||at>+now||+now-at>3600000)return json({status:'invalid'},400);
+  try{await runFinanceJobs(rpc,env);return json({status:'ok'})}
+  catch{return json({status:'failed'},503)}
+ }
  const slot=slotOf(request,now);
  if(!slot)return json({status:'skipped'});
  const ids={manager:String(env.TELEGRAM_MANAGER_CHAT_ID||''),group:String(env.TELEGRAM_GROUP_CHAT_ID||'')};

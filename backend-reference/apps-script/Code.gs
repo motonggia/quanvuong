@@ -33,6 +33,7 @@ if(p.op==='invoice_claim')return invoiceClaim(p);
 if(p.op==='invoice_finish')return invoiceFinish(p);
 if(p.op==='stock_count')return stockCount(p);
 if(['finance','finance_add','audit_list'].includes(p.op))return businessRecords(p);
+if(p.op==='f11_read'||p.op==='f11_append')return financeJournal(p);
 if(p.op==='ops_status')return operationsStatus();
 if(p.op==='backup')return verifiedCopy();
 if(['batch_preview','batch_commit'].includes(p.op))return productionBatch(p);
@@ -58,6 +59,18 @@ if(p.op==='purge')return purge();
 if(p.op==='put'||p.op==='get'){const name=archiveName(p),now=Date.now();if(p.month!==previous(monthNow())||now>=expires(p.month))throw Error('MONTH_EXPIRED');const folder=archiveFolder(),iter=folder.getFilesByName(name),files=[];while(iter.hasNext())files.push(iter.next());if(p.op==='get'){const f=files[0];return f?{base64:Utilities.base64Encode(f.getBlob().getBytes()),hash:f.getDescription()}:null}if(!/^[a-f0-9]{64}$/.test(p.hash||'')||typeof p.base64!=='string'||p.base64.length>7000000)throw Error('INVALID_ARCHIVE');if(files.length===1&&files[0].getDescription()===p.hash)return {changed:false};const bytes=Utilities.base64Decode(p.base64);if(bytes[0]!==80||bytes[1]!==75)throw Error('INVALID_ARCHIVE');const f=folder.createFile(Utilities.newBlob(bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',name));f.setDescription(p.hash);files.forEach(removeFile);return {changed:true}}
 throw Error('UNKNOWN_OP')}
 function place(p){if(typeof p.customer!=='string'||!p.customer||p.customer.length>100||!(/^[a-f0-9-]{36}$/i.test(p.requestId||''))||!['Tại cửa hàng','Giao tận nơi'].includes(p.receiving)||!Array.isArray(p.lines)||p.lines.length<1||p.lines.length>18)throw Error('INVALID_ORDER');const s=snapshot(),r=s.rows,customer='KH-'+p.customer,req=p.requestId.toLowerCase(),delivery=p.invoice===undefined?null:invoiceDelivery(p.invoice),inv=delivery?invoiceTab():null;const old=r[0].slice(1).filter(x=>x[3]===customer&&String(x[7]).toLowerCase()===req);const clean=p.lines.slice().sort((a,b)=>a.sku.localeCompare(b.sku));if(old.length>1)throw Error('DUPLICATE_ROW');if(old.length){const o=old[0],lines=r[1].slice(1).filter(x=>x[0]===o[0]).sort((a,b)=>String(a[1]).localeCompare(String(b[1])));if(o[6]!==p.receiving||JSON.stringify(lines.map(x=>[x[1],x[4]]))!==JSON.stringify(clean.map(x=>[x.sku,x.quantity])))throw Error('REQUEST_CONFLICT');const result={id:o[0],total:o[4],date:o[2],duplicate:true};if(delivery){const m=invoiceRow(inv,o[0]);if(!m||JSON.stringify(m.slice(4,8))!==JSON.stringify([delivery.name,delivery.phone,delivery.address,delivery.time]))throw Error('REQUEST_CONFLICT');result.invoiceCode=m[1]}return result}if(p.lookupOnly===true)return {missing:true};const ids=new Set(),d=new Date(),at=localString(d),day=at.slice(0,10),id=Utilities.getUuid(),details=[],events=[],requests=[];const {version,data}=master(),items=activeItems(data);
+let financeDay=day;
+if(data.branch){
+ const log=dynamicTab('QV_AUDIT');
+ const past=log.getRange(1,1,log.getLastRow(),7).getValues().slice(1).filter(x=>x[3]==='finance11'&&x[4]===data.branch).map(x=>JSON.parse(x[6]));
+ const policy=past.filter(x=>x.type==='policy'&&x.effective<=day).sort((a,b)=>a.effective.localeCompare(b.effective)).pop();
+ if(policy){
+  const wall=Utilities.formatDate(d,policy.zone,"yyyy-MM-dd'T'HH:mm");
+  const key=wall.slice(11)<policy.cutoff?new Date(Date.parse(wall.slice(0,10))-86400000).toISOString().slice(0,10):wall.slice(0,10);
+  if(past.some(x=>x.type==='close'&&x.day===key))throw Error('DAY_CLOSED');
+  financeDay=key;
+ }
+}
 let total=0;
 for(const l of clean){
  const item=items.find(i=>i.kind==='product'&&i.sku===l.sku);
@@ -66,7 +79,7 @@ for(const l of clean){
  if(ids.has(l.sku)||typeof l.quantity!=='number'||!Number.isSafeInteger(l.quantity/(item.step??1))||l.quantity<=0||!Number.isSafeInteger(l.quantity*l.price)||l.quantity>999||!Number.isSafeInteger(l.price)||l.price<1||typeof l.name!=='string'||typeof l.unit!=='string')throw Error('INVALID_ORDER');ids.add(l.sku);const found=[];for(let t=3;t<=4;t++)for(let i=1;i<r[t].length;i++)if(r[t][i][0]===l.sku)found.push({t,i,v:r[t][i]});if(found.length!==1)throw Error('STOCK_UNAVAILABLE');const {t,i,v}=found[0];if(v[1]!==l.name||v[2]!==l.unit)throw Error('STOCK_CONFLICT');if(v[4]!==''&&typeof v[4]!=='number')throw Error('STOCK_CONFLICT');const balance=v[4]===''?'':Math.round((v[4]-l.quantity)*1000)/1000,amount=l.price*l.quantity;total+=amount;details.push([id,l.sku,l.name,l.unit,l.quantity,l.price,amount]);events.push([id+':'+l.sku,at,id,l.sku,'XUẤT ĐƠN',-l.quantity,balance,'']);requests.push({updateCells:{start:{sheetId:s.ids[t],rowIndex:i,columnIndex:4},rows:[row([balance,at])],fields:'userEnteredValue'}})}
 const cost=consumeMaterials(s,items,details,events,requests,id,at);
 const append=(t,rows)=>({appendCells:{sheetId:s.ids[t],rows:rows.map(row),fields:'userEnteredValue'}});requests.push(append(0,[[id,at,day,customer,total,'Đã xác nhận',p.receiving,req]]),append(1,details),append(2,events));let invoiceCode=null;if(delivery){invoiceCode=nextInvoiceCode(inv.rows,day);requests.push(appendTo(inv.id,[[id,invoiceCode,day,customer,delivery.name,delivery.phone,delivery.address,delivery.time,total,'pending','pending','pending']]))}if(!Number.isSafeInteger(total))throw Error('INVALID_ORDER');
-requests.push(audit(p.customer,'website','place',id,null,{version,branch:data.branch,details,total,cost},'order',req));
+requests.push(audit(p.customer,'website','place',id,null,{version,branch:data.branch,financeDay,details,total,cost},'order',req));
 const marker='QV_REQ_'+sha(p.customer+':'+req);requests.push({addNamedRange:{namedRange:{name:marker,range:{sheetId:s.ids[0],startRowIndex:0,endRowIndex:1,startColumnIndex:0,endColumnIndex:1}}}});Sheets.Spreadsheets.batchUpdate({requests},s.id);return {id,total,date:day,duplicate:false,...(invoiceCode?{invoiceCode}:{})}}
 
 function selfTest(){setup();const s=snapshot();const check=Sheets.Spreadsheets.get(s.id,{fields:"spreadsheetId"});if(check.spreadsheetId!==s.id)throw Error("SHEETS_API_FAILED");const f=archiveFolder().createFile("QV_BRIDGE_TEST_"+Utilities.getUuid(),"test",MimeType.PLAIN_TEXT);try{if(f.getBlob().getDataAsString()!=="test")throw Error("DRIVE_READ_FAILED")}finally{removeFile(f)}console.log("PASS Sheets and Drive create/read/delete; tab counts: "+JSON.stringify(s.rows.map(r=>r.slice(1).filter(x=>x[0]!=="").length)));}
@@ -436,7 +449,15 @@ function businessRecords(p){
   }
   events.push(v);
  }
+ if(!p.raw11)for(const r of rows){
+  if(r[3]!=='finance11')continue;
+  const v=JSON.parse(r[6]);
+  if(v.type==='payment'&&byId.has(v.ref)){
+   const o=byId.get(v.ref);o.paid=Math.min(o.amount,o.paid+v.amount);
+  }
+ }
  if(p.op==='finance')return {sales,bills,events};
+ if(rows.some(r=>r[3]==='finance11'&&JSON.parse(r[6]).type==='policy'))throw Error('USE_FINANCE11');
  const x=p.entry;
  if(!x||!p.actor||!['portal','telegram'].includes(p.source)||!x.confirmed||x.confirmed!==true||!/^[a-f0-9-]{32,36}$/.test(x.id||'')||
  !['receipt','bill','supplier','income','expense'].includes(x.type)||!Number.isSafeInteger(x.amount)||x.amount<1||x.amount>1e12||
@@ -547,4 +568,28 @@ function productionBatch(p){
  requests.push(appendTo(s.ids[2],events),audit(p.actor,p.source,'production',item.sku,null,preview,'Sản xuất theo định lượng',id),requestMarker(s,id.replace(/-/g,'')));
  Sheets.Spreadsheets.batchUpdate({requests},s.id);
  return {id,...preview};
+}
+
+// V1.1 uses the existing signed RPC and script lock. One immutable row per command.
+function financeJournal(p){
+ const t=dynamicTab('QV_AUDIT'),revision=t.getLastRow();
+ if(p.op==='f11_read'){
+  const rows=t.getRange(1,1,revision,9).getValues().slice(1);
+  const ledger=businessRecords({op:'finance',raw11:true}),m=master();
+  const byOrder=new Map(rows.filter(r=>r[3]==='place').map(r=>[r[4],JSON.parse(r[6])]));
+  for(const o of ledger.sales){
+   const x=byOrder.get(o.id)||{};o.branch=x.branch||null;o.day=x.financeDay||o.day;o.singleSku=x.details?.length===1?x.details[0][1]:null;
+  }
+  return {revision,inbound:rows.filter(r=>r[3]==='inbound').map(r=>({id:r[4],branch:JSON.parse(r[6]).branch})),branches:m.data.branches,categories:m.data.categories,ledger,
+    journal:rows.filter(r=>r[3]==='finance11').map(r=>JSON.parse(r[6]))};
+ }
+ if(revision!==p.revision)throw Error('VERSION_CONFLICT');
+ const v=p.event;
+ if(!v||!v.actor||!v.type||!v.branch||!/^[a-f0-9-]{32,36}$/.test(v.id)||JSON.stringify(v).length>40000)throw Error('INVALID_ENTRY');
+ const s=snapshot();
+ Sheets.Spreadsheets.batchUpdate({requests:[
+  audit(v.actor,v.source,'finance11',v.branch,null,v,v.type,v.id),
+  requestMarker(s,'QV_F11_'+sha(v.id))
+ ]},s.id);
+ return {revision:revision+1,id:v.id};
 }

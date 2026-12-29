@@ -1,0 +1,48 @@
+import {check,command,project,scope,last,report,consolidated,businessDay} from './ledger.js';
+import {catalog} from './catalog.js';
+import {configured} from './rules.js';
+import {alertAction,monitor,settings} from './alerts.js';
+
+export function calendar(db,branch,now){
+ const policies=db.journal.filter(e=>e.type==='policy'&&(e.branch===branch||e.kitchen===branch)&&e.effective<=businessDay(now,e));
+ const p=policies.sort((a,b)=>a.effective.localeCompare(b.effective)).at(-1);
+ return p?businessDay(now,p):null;
+}
+export function view(db,user,{branch,start,end},now){
+ const allowed=db.branches.filter(b=>{
+  try{scope(db,user,b.id);return true}catch{return false}
+ }).map(({id,name})=>({id,name}));
+ if(!branch)return {branches:allowed};
+ const rows=scope(db,user,branch),cfg=settings(rows);
+ const today=calendar(db,branch,now);
+ const {funds,obligations}=project(db,branch);
+ const grant=last(rows.filter(e=>e.member===user.id),'grant');
+ const rules=Object.entries(catalog).map(([code,name])=>({code,name,state:configured(code,cfg[code])?'Đang bật':cfg[code]?.active===false?'Đã tắt':'Cần cấu hình',config:user.owner?cfg[code]:undefined}));
+ const displayFunds=funds.filter(f=>user.owner||grant?.funds.includes(f.id));
+ const businessDate=today?new Date(Date.parse(today)-86400000).toISOString().slice(0,10):null;
+ const alerts=monitor(db,branch,now,businessDate).cases.filter(v=>user.owner||[v.approver,v.assignee].includes(user.id));
+ const pending=db.journal.filter(e=>e.type==='remit'&&e.kitchen===branch&&!rows.some(a=>a.transfer===e.id)).map(({id,branch,amount})=>({id,branch,amount}));
+ const a=start||today,b=end||today;
+ if(a&&b)check(/^\d{4}-\d\d-\d\d$/.test(a)&&/^\d{4}-\d\d-\d\d$/.test(b)&&a<=b);
+ const proposals=rows.filter(x=>x.type==='proposal'&&!rows.some(y=>y.proposal===x.id)).map(x=>({id:x.id,...x.draft}));
+ const reversible=rows.filter(x=>['income','expense','purchase','transfer'].includes(x.type)&&!rows.some(y=>y.type==='adjust'&&y.ref===x.id)&&[x.from,x.to].every(id=>!id||displayFunds.some(f=>f.id===id))).map(({id,note,amount})=>({id,note,amount}));
+ return {proposals,reversible,branches:allowed,branch,today,rules,alerts,pending,funds:displayFunds,obligations,revision:db.revision,
+  categories:last(rows,'categories')?.categories||db.categories,policy:last(rows,'policy'),inbound:db.inbound?.filter(v=>v.branch===branch),
+  report:a&&b?report(db,branch,a,b):null,system:user.owner&&a&&b?consolidated(db,user,a,b):null};
+}
+
+export async function finance11(rpc,user,source,input,write=false,now=Date.now()){
+ check(user?.id&&['portal','telegram','bank'].includes(source),'FORBIDDEN');
+ const db=await rpc({op:'f11_read'});
+ if(!write)return view(db,user,input,now);
+ check(input&&input.confirmed===true&&input.id,'CONFIRM_REQUIRED');
+ const existing=db.journal.find(v=>v.id===input.id);
+ if(existing)check(existing.actor===user.id&&existing.branch===input.branch&&existing.type===input.type,'CONFLICT');
+ const workflow=['rule','resolve','extend','requestExtension','evidence','explain'];
+ const issue=workflow.includes(input.type)&&(input.type==='rule'||db.journal.some(r=>r.id===input.ref&&r.type==='open'));
+ if(issue&&existing)return {duplicate:true,id:input.id};
+ const event=issue?alertAction(db,user,input,source,now):command(db,user,input,source,now);
+ if(event.duplicate)return event;
+ if(input.revision!=null)check(input.revision===db.revision,'VERSION_CONFLICT');
+ return rpc({op:'f11_append',event,revision:db.revision});
+}

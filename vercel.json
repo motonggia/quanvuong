@@ -37,6 +37,12 @@
       "timezone": "Asia/Ho_Chi_Minh",
       "path": "/api/stock-report",
       "requestMethod": "GET"
+    },
+    "qv-finance11": {
+      "schedule": "*/5 * * * *",
+      "timezone": "Asia/Ho_Chi_Minh",
+      "path": "/api/stock-report",
+      "requestMethod": "GET"
     }
   }
 }
