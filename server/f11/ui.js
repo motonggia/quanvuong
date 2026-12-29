@@ -68,7 +68,9 @@ async function center11(){
       if(type==='bill'){
        select('recurring','Nghĩa vụ định kỳ nếu có',[['rent','Thuê'],['utilities','Điện nước'],['salary','Lương'],['software','Internet và phần mềm'],['tax','Thuế'],['other','Khác']]);
       }
-      if(type==='purchase')select('inbound','Phiếu nhập',v.inbound.map(i=>[i.id,i.id]));
+      if(type==='purchase'||type==='bill'){
+       select('inbound',type==='purchase'?'Phiếu nhập đã trả tiền':'Phiếu nhập mua chịu (nếu có)',v.inbound.map(i=>[i.id,[i.id,...(i.lines||[]).map(l=>l.name+' × '+l.quantity+' '+l.unit)].join(' · ')]));
+      }
      }
      if(['payment','remit'].includes(type)){
       const opts=v.obligations.filter(o=>o.due>0&&(type==='remit')===(o.type==='close'));
