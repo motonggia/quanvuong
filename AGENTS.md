@@ -10,7 +10,7 @@
 - Theo dõi từng việc đã chốt, kể cả các việc trong danh sách cũ. Giữ mã việc, danh sách gốc, trạng thái và bước tiếp theo trong checklist của dự án. Đầu mỗi phiên, rà lại các mục còn mở và cập nhật khi có tiến triển.
 - Khi chuyển chủ đề, thay đổi ưu tiên hoặc kết thúc phiên, giữ nguyên các mục chưa xong để tiếp tục. Không tự ý xóa, hủy hay thu hẹp phạm vi đã chốt. Chỉ hủy khi người dùng đồng ý và ghi rõ quyết định đó.
 - Chủ động tiếp tục các bước đã được duyệt trong phạm vi cho phép. Nếu còn vướng, ghi rõ nguyên nhân, phần có thể làm tiếp và quyết định hoặc quyền cần từ người dùng.
-- Khi báo cáo tiến độ, chủ động nhắc người dùng về các danh sách còn dang dở, nêu từng việc còn mở, trạng thái và bước tiếp theo. Tiếp tục nhắc cho đến khi hoàn tất hoặc người dùng quyết định dừng.
+- Trước khi chuyển việc và cuối mỗi phiên làm việc, chủ động nhắc người dùng bằng một bảng ngắn gồm tất cả việc còn mở, trạng thái và bước tiếp theo. Không bỏ qua danh sách cũ hoặc chỉ nêu các việc ưu tiên. Tiếp tục nhắc cho đến khi hoàn tất hoặc người dùng quyết định dừng.
 - Chỉ đóng từng mục khi có bằng chứng đáp ứng các điều kiện đã chốt, bao gồm kiểm thử, nghiệm thu và vận hành nếu áp dụng. Còn một mục chưa xong hoặc chưa xác minh thì cả danh sách vẫn mở.
 
 ### Việc đang chờ xác minh thực tế
