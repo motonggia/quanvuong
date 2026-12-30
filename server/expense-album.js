@@ -24,7 +24,7 @@ export function amount(text,transfer){
  const values=found.size?found:fallback;
  return values.size===1?[...values][0]:null;
 }
-export async function recognize(inputs){
+export async function recognize(inputs,extract=amount){
  const {createWorker}=await import('tesseract.js');
  const {default:vie}=await import('@tesseract.js-data/vie');
  const {default:sharp}=await import('sharp');
@@ -34,7 +34,7 @@ export async function recognize(inputs){
   for(const input of inputs){
    const png=await sharp(input,{limitInputPixels:24000000}).rotate().resize({width:1800,height:2600,fit:'inside',withoutEnlargement:true}).flatten({background:'white'}).greyscale().normalize().png().toBuffer();
    const {data}=await worker.recognize(png);
-   values.push(amount(data.text,values.length===1));
+   values.push(extract(data.text,values.length===1));
   }
   return values;
  }finally{await worker.terminate()}

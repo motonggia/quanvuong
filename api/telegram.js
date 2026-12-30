@@ -1,3 +1,4 @@
+import {groupBalance} from '../server/group-balance.js';
 import {expenseAlbum} from "../server/expense-album.js";
 import {voucher} from '../server/vouchers.js';
 import {ownerPanel} from '../server/telegram-owner.js';
@@ -32,6 +33,14 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
    try{await send('answerCallbackQuery',{callback_query_id:callback.id,text:'Chỉ chủ quán được phép nhập kho.',show_alert:true});}catch{}
   }
   return reply('ignored');
+ }
+ if(chatId===group&&env.QV_FINANCE11==='true'&&(!callback||callback.data?.startsWith('sb:'))){
+  try{if(await groupBalance({m,callback,chatId,env,send,rpc}))return reply('sent')}
+  catch{
+   console.warn('QV_GROUP_BALANCE_UNAVAILABLE');
+   await send('sendMessage',{chat_id:chatId,text:'Chưa đối chiếu được số dư. Sổ vẫn giữ nguyên.'}).catch(()=>{});
+   return reply('balance_unavailable');
+  }
  }
  const retryAlbum=chat.type==='private'&&m?.text?.trim().toLowerCase()==='/doichieu';
  const imageOf=msg=>msg?.photo?.length||msg?.document?.mime_type?.startsWith('image/');
