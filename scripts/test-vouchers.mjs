@@ -165,3 +165,39 @@ const before=reads;
 await handleTelegram(request({...commandMsg,text:'100',reply_to_message:{...oldPrompt,from:{is_bot:true,id:999}}}),g);
 assert.equal(reads,before);
 console.log('PASS balance recovery via old and new Telegram prompts, owner only');
+import {groupBooks} from '../server/group-books.js';
+import {project} from '../server/f11/ledger.js';
+const bookDb={branches:[{name:'Quán',id:'A',active:true}],ledger:{events:[],sales:[]},journal:[{type:'policy',branch:'A',effective:'2020-01-01',zone:'Asia/Ho_Chi_Minh',cutoff:'00:00'},{type:'categories',branch:'A',categories:[{name:'Phí',id:'operation'}]}]};
+Object.assign(context,{snapshot:()=>({ids:[0,1,2]}),sha:()=>randomUUID(),requestMarker:()=>['marker']});
+const bookRpc=async p=>{
+ if(p.op==='f11_read')return structuredClone({...bookDb,revision:rows.length+1});
+ if(p.op==='f11_append'){assert.equal(p.revision,rows.length+1);bookDb.journal.push(p.event);return {id:p.event.id}}
+ const res=context.operate(p);
+ if(p.op==='tg_book_pair')bookDb.journal.push(p.event);
+ return res;
+};
+assert.equal(await bookRpc({op:'tg_book_version'}),1);
+let mid=200;
+const input=async(text='',action,amounts=[230000,230000])=>{
+ const parent={...last,message_id:mid++,from:{id:456,is_bot:true}};
+ const message={...source,message_id:mid++,text,photo:text?undefined:[{file_id:String(mid),file_unique_id:String(mid)}],reply_to_message:parent};
+ await groupBooks({...g,rpc:bookRpc,m:action?undefined:message,callback:action?{id:'c',data:action,message:parent}:undefined,ocr:async()=>amounts,read:async f=>sharp(images[0]).resize(300+Number(f.file_id)).png().toBuffer()});
+};
+await input('/dauky');await input('',null,[500000]);await input('',button(0));await input('Quỹ A');
+assert.equal(bookDb.journal.length,2);
+const open=button(0);await input('',open);await input('',open);assert.equal(bookDb.journal.length,3);
+await input('/dauky');await input('',null,[0]);await input('',button(0));await input('quỹ a');assert.match(last.text,/đã tồn tại/);
+const beginExpense=async()=>{
+ await input('/phieuchi');await input();await input('',null,[235000,230000]);
+ assert.match(last.text,/Tạm khóa/);await input('Lý do: giảm giá');await input('',button(0));
+};
+await beginExpense();await input('Chi vận hành | HD001 | REF001 | 1');
+const commit=button(0),prior=rows.length;
+assert.equal(bookDb.journal.length,3);await input('',commit);
+assert.match(last.text,/Đã ghi sổ/);
+assert.equal(rows.slice(prior).filter(r=>r[3]==='voucher').length,2);
+assert.equal(rows.slice(prior).filter(r=>r[3]==='finance11').length,1);
+await input('',commit);assert.equal(project(bookDb,'A').funds[0].balance,270000);
+await beginExpense();await input('Chi vận hành | HD002 | REF001 | 1');assert.match(last.text,/đã được dùng/);
+assert.equal(bookDb.journal.length,4);
+console.log('PASS owner opening and atomic expense, two vouchers, balance, duplicate, mismatch, replay');

@@ -20,6 +20,9 @@ async function verify(){
  console.log("PASS Google backend and private Drive",history.length,stock.length);
  if(process.env.VERCEL_ENV==='production'){
   await verifyFinance();
+  assert.equal(await googleRpc({op:'tg_book_version'}),1);
+  const db=await googleRpc({op:'f11_read'});
+  console.log('QV_BOOK_BRIDGE_OK',JSON.stringify({branches:db.branches.filter(x=>x.active).length,banks:db.journal.filter(x=>x.type==='fund'&&x.kind==='bank').length,policies:db.journal.filter(x=>x.type==='policy').length}));
   const docs=await googleRpc({op:'voucher_list'});
   assert.ok(Array.isArray(docs)&&docs.every(d=>!d.file&&!d.data));
   console.log('QV_VOUCHER_PRIVATE_INDEX_OK');

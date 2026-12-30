@@ -33,6 +33,13 @@ if(p.op==='invoice_claim')return invoiceClaim(p);
 if(p.op==='invoice_finish')return invoiceFinish(p);
 if(p.op==='stock_count')return stockCount(p);
 if(['finance','finance_add','audit_list'].includes(p.op))return businessRecords(p);
+if(p.op==='tg_book_version')return 1;
+if(p.op==='tg_book_state')return bookState(p);
+if(p.op==='tg_book_pair'){
+ const v=p.event;
+ if(!v||v.type!=='expense'||v.source!=='telegram'||v.id!==p.ref||v.actor!==p.actor||!v.bankRef||!v.document||!v.from||!/^[a-f0-9]{32}$/.test(v.id))throw Error('INVALID_ENTRY');
+ return saveExpensePair(p,v);
+}
 if(p.op==='expense_album')return expenseAlbumState(p);
 if(p.op==='voucher_pair')return saveExpensePair(p);
 if(['voucher_save','voucher_get','voucher_list'].includes(p.op))return voucherStore(p);
@@ -733,10 +740,11 @@ function expenseAlbumState(p){
  if(p.done){a.saved=true;return put()}
  return a;
 }
-function saveExpensePair(p){
+function saveExpensePair(p,event){
  const a=expenseAlbumState({id:p.id,actor:p.actor,rev:p.rev});
  if(!a.amounts||a.amounts.some(x=>!x)||p.kind!=='expense'||!p.ref||!p.label||p.images.length!==2)throw Error('INVALID_ENTRY');
  const t=dynamicTab('QV_AUDIT'),n=t.getLastRow();
+ if(event&&(p.revision!==n||event.amount!==a.amounts[1]))throw Error('VERSION_CONFLICT');
  const docs=(n>1?t.getRange(2,1,n-1,9).getValues():[]).filter(r=>r[3]==='voucher').map(r=>JSON.parse(r[6]));
  const digest=b=>hex(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,b));
  const items=p.images.map(i=>{
@@ -767,6 +775,10 @@ function saveExpensePair(p){
    const doc={id,at,kind:'expense',ref:p.ref,label,size:item.bytes.length,format,file:file.getId(),sourceHash:item.sourceHash,digest:item.digest,pair,role,invoice,transfer,difference:transfer-invoice,manual:a.manual};
    return audit(p.actor,'telegram','voucher',p.ref,null,doc,'Lưu bộ chứng từ chi',id);
   });
+  if(event){
+   requests.push(audit(event.actor,'telegram','finance11',event.branch,null,event,event.type,event.id),
+    requestMarker(snapshot(),'QV_F11_'+sha(event.id)));
+  }
   submitted=true;
   Sheets.Spreadsheets.batchUpdate({requests},t.getParent().getId());
  }catch(e){
@@ -775,4 +787,16 @@ function saveExpensePair(p){
  }
  expenseAlbumState({id:p.id,actor:p.actor,rev:p.rev,done:true});
  return {pair};
+}
+
+// Short-lived prompts only. All mutations are serialized by the bridge lock.
+function bookState(p){
+ const cache=CacheService.getScriptCache(),key='book:'+p.actor+':'+p.key;
+ const old=cache.get(key),previous=old?JSON.parse(old):null;
+ if(p.read)return previous;
+ if((previous?.step||0)!==p.expected)throw Error('STALE_PROMPT');
+ const raw=JSON.stringify(p.next);
+ if(raw.length>30000||p.next.step!==p.expected+1)throw Error('INVALID_ENTRY');
+ cache.put(key,raw,600);
+ return true;
 }

@@ -1,3 +1,4 @@
+import {groupBooks} from '../server/group-books.js';
 import {groupBalance} from '../server/group-balance.js';
 import {expenseAlbum} from "../server/expense-album.js";
 import {voucher} from '../server/vouchers.js';
@@ -34,6 +35,7 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
   }
   return reply('ignored');
  }
+ if(chatId===group&&env.QV_FINANCE11==='true'&&await groupBooks({m,callback,chatId,env,send,rpc}))return reply('sent');
  if(chatId===group&&env.QV_FINANCE11==='true'&&(!callback||callback.data?.startsWith('sb:'))){
   try{if(await groupBalance({m,callback,chatId,env,send,rpc}))return reply('sent')}
   catch{

@@ -95,12 +95,13 @@ else{
       inherited=await telegramCall('getMyCommands',{scope:candidate});
       if(inherited.length)break;
      }
-     const commands=[{command:'sodu',description:'Đối chiếu số dư · Trả lời ảnh ngân hàng'},...inherited.filter(c=>c.command!=='sodu')];
+     const books=[{command:'dauky',description:'Nhập số dư đầu kỳ cho tài khoản mới'},{command:'phieuchi',description:'Tạo phiếu chi từ hóa đơn và chuyển khoản'},{command:'sodu',description:'Đối chiếu số dư · Trả lời ảnh ngân hàng'}];
+     const commands=[...books,...inherited.filter(c=>!books.some(b=>b.command===c.command))];
      const read=()=>telegramCall('getMyCommands',{scope:target});
      const same=list=>list.length===commands.length&&commands.every((c,i)=>list[i].command===c.command&&list[i].description===c.description);
      if(!same(await read()))await telegramCall('setMyCommands',{scope:target,commands});
      if(!same(await read()))throw Error('TELEGRAM_BALANCE_MENU_FAILED');
-     console.log('QV_GROUP_SODU_VERIFIED');
+     console.log('QV_GROUP_SODU_VERIFIED QV_BOOK_MENU_OK');
     }
    }
    const testCommit=process.env.TELEGRAM_TEST_COMMIT;
