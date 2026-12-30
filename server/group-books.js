@@ -1,3 +1,4 @@
+import {similar,warning} from './f11/bank-review.js';
 import {freezeSummary} from './slip-summary.js';
 import {fundName} from './f11/fund-labels.js';
 import {createHmac,createHash} from 'node:crypto';
@@ -120,7 +121,7 @@ export async function groupBooks({m,callback,launchId,env,chatId,send,rpc=google
     s.option=option;
     if(s.opening)return prompt('detail',option.name+' · '+fmt(s.amount)+'\nTrả lời tên tài khoản mới, dùng tên gợi nhớ, không ghi số tài khoản.',[],true);
     s.cats=categories(db,option.branch);
-    return prompt('detail',option.name+' · '+fmt(s.amount)+'\nTrả lời theo mẫu: Nội dung | Mã chứng từ | Mã chuyển khoản'+(s.cats.length?' | Số danh mục\n'+s.cats.map((c,i)=>(i+1)+'. '+c.name).join('\n'):''),[],true);
+    return prompt('detail',option.name+' · '+fmt(s.amount)+'\nTrả lời theo mẫu: Nội dung | Mã chứng từ | Mã chuyển khoản (có thể bỏ qua)'+(s.cats.length?' | Số danh mục\n'+s.cats.map((c,i)=>(i+1)+'. '+c.name).join('\n'):''),[],true);
    }
    s.optionHash=hash(JSON.stringify(s.options));
    return prompt('review',review+'\nĐể sửa, trả lời bằng '+(s.opening?'số dư đúng.':'hai số tiền theo thứ tự hóa đơn và chuyển khoản.'),s.options.map((o,i)=>[o.name,'pick'+i]),true);
@@ -133,16 +134,22 @@ export async function groupBooks({m,callback,launchId,env,chatId,send,rpc=google
     Object.assign(entry,{type:'fund',opening:s.amount,kind:'bank',name:text});
     unique(db,entry);
    }else{
-    const fields=text.split('|').map(x=>x.trim()),[note,document,bankRef,index]=fields;
+    const fields=text.split('|').map(x=>x.trim());
+    if(fields.length===(s.cats.length?3:2))fields.splice(2,0,'');
+    const [note,document,bankRef,index]=fields;
     const category=s.cats[Number(index)-1];
-    if(fields.length!==(s.cats.length?4:3)||!fields.every(valid)||s.cats.length&&!category)return say('Thiếu thông tin hoặc sai danh mục. Trả lời lại tin yêu cầu nội dung.');
+    if(fields.length!==(s.cats.length?4:3)||!fields.every((v,i)=>i===2&&!v||valid(v))||s.cats.length&&!category)return say('Thiếu thông tin hoặc sai danh mục. Trả lời lại tin yêu cầu nội dung.');
     Object.assign(entry,{type:'expense',amount:s.amount,from:o.from,note,document,bankRef,...category?{category:category.id}:{}});
    }
+   const near=similar(db,entry);
+   if(near)entry.review=near.id;
    const event=prepare(db,user,entry);
    s.entry=entry;s.day=event.day;s.categoryName=event.category?.name;
-   s.preview=title+' · '+o.name+'\n'+(s.opening?'Tạo tài khoản mới: '+entry.name+'\nSố dư đầu kỳ: '+fmt(s.amount):'Trừ quỹ: '+fmt(s.amount)+' · '+event.day+'\n'+entry.note+' · '+(event.category?.name||'')+'\nChứng từ '+entry.document+' · Chuyển khoản '+entry.bankRef+(s.reason?'\nHóa đơn '+fmt(s.amounts[0])+' · '+s.reason:''));
+   s.preview=title+' · '+o.name+'\n'+(s.opening?'Tạo tài khoản mới: '+entry.name+'\nSố dư đầu kỳ: '+fmt(s.amount):'Trừ quỹ: '+fmt(s.amount)+' · '+event.day+'\n'+entry.note+' · '+(event.category?.name||'')+'\nChứng từ '+entry.document+(entry.bankRef?' · Chuyển khoản '+entry.bankRef:'')+(s.reason?'\nHóa đơn '+fmt(s.amounts[0])+' · '+s.reason:''));
+   if(near)return prompt('duplicate',warning(near,entry.amount),[['Đã ghi rồi','cancel'],['Giao dịch khác','different']]);
    return prompt('confirm',s.preview+'\nChưa ghi sổ. Hiệu lực 10 phút.',[['Xác nhận ghi sổ','save']]);
   }
+  if(s.stage==='duplicate'&&action==='different')return prompt('confirm',s.preview+'\nChưa ghi sổ.',[['Xác nhận ghi sổ','save']]);
   if(s.stage!=='confirm'||action!=='save')return expired();
   const db=await dbRead(),entry=s.entry;
   const event=prepare(db,user,entry);
@@ -166,6 +173,8 @@ export async function groupBooks({m,callback,launchId,env,chatId,send,rpc=google
    }
    if(images.reduce((n,i)=>n+i.data.length,0)>7900000)throw Error('SIZE');
    freezeSummary(db,event,env);
+   // The existing pair bridge requires a non-empty reference. Mark it explicitly as internal.
+   if(!event.bankRef){event.bankRef='QV-INTERNAL-'+event.id;event.internalReference=true}
    await rpc({op:'tg_book_pair',actor,id:key,rev:a.rev,event,revision:db.revision,kind:'expense',ref:entry.id,label:entry.note+' · '+entry.document+(s.reason?' · Lý do lệch: '+s.reason:''),images});
   }
   return say('Đã ghi sổ · '+entry.id+'\n'+s.preview+(s.opening?'':'\nĐã gắn 2 ảnh chứng từ.'));

@@ -1,3 +1,4 @@
+import {similar,warning} from './bank-review.js';
 import {topupButton} from './topup-bot.js';
 import {fundLine,fundName,resolveFund} from './fund-labels.js';
 import {menu,preview as previewReport} from '../reports/service.js';
@@ -36,6 +37,10 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
   const text=callback?.message?.text;
   if(!text||!/^\d{13}$/.test(arg)||Math.abs(Date.now()-Number(arg))>600000||sign(arg,text)!==part)return say('Phiếu hết hạn hoặc bị thay đổi.');
   const entry=JSON.parse(text.split('\n').at(-1));
+  if(entry.reviewPending){
+   const {reviewPending,summary,...next}=entry;
+   return preview({...next,review:reviewPending},summary,true);
+  }
   let res;
   try{res=await finance11(rpc,user,'telegram',entry,true)}
   catch(err){
@@ -83,10 +88,10 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
   }else pair=[o,funds.find(f=>token(branch,o,f)===key)];
   if(!pair?.[1])return stale();
   const [sale,f]=pair;
-  if(action==='payvia')return ask('paidin',branch,sale.id+' · Còn '+money(sale.due)+' · '+method(f)+'\nNhập số đồng thực nhận (một phần hoặc đủ)'+(f.kind==='bank'?' | mã giao dịch ngân hàng':'')+'\n'+token(branch,sale)+'.'+key);
+  if(action==='payvia')return ask('paidin',branch,sale.id+' · Còn '+money(sale.due)+' · '+method(f)+'\nNhập số đồng thực nhận (một phần hoặc đủ)'+(f.kind==='bank'?' | mã giao dịch ngân hàng nếu có':'')+'\n'+token(branch,sale)+'.'+key);
   const fields=(m.text||'').split('|').map(x=>x.trim());
   const [raw,bankRef]=fields,amount=Number(raw);
-  if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(amount)||fields.length!==(f.kind==='bank'?2:1)||f.kind==='bank'&&!/^[a-z0-9._/-]{2,80}$/i.test(bankRef))return say('Chưa ghi tiền. Trả lời lại bằng số đồng nguyên'+(f.kind==='bank'?' | mã giao dịch ngân hàng':''));
+  if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(amount)||fields.length>(f.kind==='bank'?2:1)||bankRef&&!/^[a-z0-9._/-]{2,80}$/i.test(bankRef))return say('Chưa ghi tiền. Trả lời lại bằng số đồng nguyên'+(f.kind==='bank'?' | mã giao dịch ngân hàng nếu có':''));
   const entry={type:'payment',branch,id:messageId(chatId,m),confirmed:true,revision:db.revision,ref:o.id,to:f.id,amount,expected:o.due,note:'Thu đơn '+o.id,bankRef};
   return preview(entry,label+'\n'+method(f)+(bankRef?' · '+bankRef:'')+'\nThực nhận '+money(amount)+' · '+balance(o.due-amount));
  }
@@ -188,9 +193,14 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
  if(type==='accept'&&!v.pending.some(t=>t.id===a))return say('Không có khoản chuyển đang chờ.');
  if(type==='bill'&&f&&!Number.isFinite(x.dueAt))return say('Hạn không hợp lệ.');
  return preview(x,type==='proposal'?message+'\nPhiếu nháp · '+(x.draft.type==='expense'?'Chi':'Thu')+' '+x.draft.amount.toLocaleString('vi-VN')+'đ · '+x.draft.note+' · chưa ghi sổ':type==='accept'?'Nhận '+v.pending.find(t=>t.id===a).amount+'đ · '+message:attachment?'Ảnh chứng từ · chưa xác nhận tiền':message);
- function preview(entry,summary){
-  const stamp=String(Date.now()),text=['Kiểm tra · '+entry.branch+' · '+entry.type,summary,'Xác nhận trong 10 phút',JSON.stringify(entry)].join('\n');
+ function preview(entry,summary,reviewed=false){
+  const near=!reviewed&&similar(db,entry);
+  if(near){
+   entry={...entry,summary,reviewPending:near.id};
+   summary=warning(near,entry.amount);
+  }
+  const stamp=String(Date.now()),text=['Kiểm tra · '+entry.branch+' · '+entry.type,summary,'Chưa ghi sổ · Xác nhận trong 10 phút',JSON.stringify(entry)].join('\n');
   if(text.length>4000)return say('Nội dung quá dài.');
-  return say(text,[[btn('fconfirm:'+stamp+':'+sign(stamp,text),'Xác nhận'),btn('cancel','Hủy')]],foldPayload(text));
+  return say(text,[[btn('fconfirm:'+stamp+':'+sign(stamp,text),near?'Giao dịch khác':'Xác nhận'),btn('cancel',near?'Đã ghi rồi':'Hủy')]],foldPayload(text));
  }
 }

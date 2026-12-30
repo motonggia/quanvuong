@@ -50,7 +50,7 @@ export function describeSlip(db,e,index,proofs=[]){
   add('Hình thức',f?.kind==='bank'?'Chuyển khoản':f?.kind==='cash'?'Tiền mặt':null);
   add('Quỹ',f?fundName(f,process.env):null);
   if(e.document||e.ref)add('Tham chiếu',e.document||e.ref);
-  if(e.bankRef)add('Mã ngân hàng',e.bankRef);
+  if(e.bankRef&&!e.internalReference)add('Mã ngân hàng',e.bankRef);
   add('Chứng từ gốc',proofs.length+' ảnh tại thời điểm xuất');
  }else if(kind==='NB'){
   total=e.value??e.amount;

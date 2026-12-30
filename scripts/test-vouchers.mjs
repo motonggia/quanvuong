@@ -205,10 +205,11 @@ console.log('PASS owner opening and atomic expense, two vouchers, balance, dupli
 // Same prerequisites as the live installation before settlement configuration.
 bookDb.journal=bookDb.journal.filter(x=>x.type==='fund');
 bookDb.categories=[{id:'operation',name:'Phí',active:true}];
-await beginExpense();await input('Vận hành | HD003 | REF003 | 1');
+await beginExpense();await input('Vận hành | HD003 | 1');
 assert.match(last.text,/Chưa ghi sổ/);
 await input('',button(0));
 assert.match(last.text,/Đã ghi sổ/);
+assert.equal(bookDb.journal.at(-1).internalReference,true);
 assert.equal(bookDb.journal.at(-1).category.id,'operation');
 assert.match(bookDb.journal.at(-1).day,/^\d{4}-\d\d-\d\d$/);
 assert.equal(bookDb.journal.length,2);

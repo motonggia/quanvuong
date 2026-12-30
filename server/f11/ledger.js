@@ -1,3 +1,4 @@
+import {similar} from './bank-review.js';
 import {topupCommand} from './topup-core.js';
 import {validate as validateReport} from '../reports/config.js';
 import {createHash} from 'node:crypto';
@@ -272,6 +273,11 @@ export function command(db,user,input,source,now=Date.now(),expenseCalendar=null
   default:throw Error('INVALID_ENTRY');
  }
  if([e.from,e.to].some(k=>k&&fund(k).kind==='bank')){
+  if(!bankRef&&source==='telegram'&&user.owner){
+   const near=similar(db,e,now);
+   if(near){check(input.review===near.id,'CHECK_DUPLICATE');e.review=near.id}
+   return e;
+  }
   check(typeof bankRef==='string'&&/^[a-z0-9._/-]{2,80}$/i.test(bankRef),'BANK_REF');
   e.bankRef=bankRef.toUpperCase();
   check(![...db.journal,...db.ledger.events].some(r=>r.bankRef===e.bankRef),'BANK_CONFLICT');

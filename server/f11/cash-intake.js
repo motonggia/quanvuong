@@ -1,3 +1,4 @@
+import {similar,warning} from './bank-review.js';
 import {createHash} from 'node:crypto';
 import {token20} from './photo20.js';
 import {googleRpc} from '../google-data.js';
@@ -54,7 +55,7 @@ export async function intake({m,callback,chatId,send,env,rpc=googleRpc,image}){
     s.value=amount(text);
    }else if(s.field==='details'){
     const [ref,note,...extra]=text.split('|').map(x=>x.trim());
-    if(!/^[\w./-]{2,80}$/.test(ref)||extra.length||note&&!valid(note))return say('Kiểm tra mã và nội dung rồi trả lời lại.');
+    if(ref&&!/^[\w./-]{2,80}$/.test(ref)||extra.length||note&&!valid(note))return say('Kiểm tra mã và nội dung rồi trả lời lại.');
     s.reference=ref.toUpperCase();s.memo=note||'';
    }else if(s.field==='partner'){
     const [name,bank,tail,...extra]=text.split('|').map(x=>x.trim());
@@ -104,7 +105,7 @@ export async function intake({m,callback,chatId,send,env,rpc=googleRpc,image}){
   const debt=due.find(x=>x.id===s.debt);
   if(['sale','debt','bill'].includes(kind)&&!debt)return pick(due.map(x=>({...x,title:(x.code||x.note||x.id)+' · '+money(x.due)})),'khoản còn nợ','debt');
   if(debt&&s.value>debt.due)return show('🔴 Vượt số còn nợ '+money(debt.due),[[['Sửa số tiền','fix']],back]);
-  if(action==='details'||!s.reference)return show((f.kind==='bank'?'Mã chuyển khoản':'Mã chứng từ')+' | Nội dung (tùy chọn)\nHoặc gõ Hủy.',[],'details');
+  if(action==='details'||f.kind!=='bank'&&!s.reference)return show((f.kind==='bank'?'Mã chuyển khoản (có thể để trống)':'Mã chứng từ')+' | Nội dung (tùy chọn)\nHoặc gõ Hủy.',[],'details');
   if(!top&&f.kind==='bank'){
    if(action==='partner'){delete s.partner;delete s.matched;delete s.skip;return show('Tên đối tác | Ngân hàng | 4 số cuối\nChỉ lưu khi xác nhận ghi sổ. Hoặc gõ Hủy.',[],'partner')}
    if(action==='skip'){s.skip=true;delete s.partner;delete s.matched}
@@ -125,10 +126,15 @@ export async function intake({m,callback,chatId,send,env,rpc=googleRpc,image}){
     return show('Đối tác · '+label+(s.tail?'\nẢnh có đuôi '+s.tail+'. Kiểm tra đúng bên gửi hoặc nhận.':''),[...s.partners.map((p,i)=>[[p.name+' · '+p.bank+' • '+p.tail,'use'+i]]),[['Lưu tài khoản mới','partner'],['Bỏ qua','skip']],back]);
    }
   }
+  const near=similar(db,{branch,amount:s.value,reference:s.reference,from:top?source?.id:incoming?null:f.id,to:top||incoming?f.id:null});
+  if(near&&(action!=='different'||s.review!==near.id)){
+   s.review=near.id;
+   return show(warning(near,s.value),[[['Đã ghi rồi','stop'],['Giao dịch khác','different']],back]);
+  }
   const id=idFor(key+':'+step),base={branch,id,revision:db.revision,confirmed:true,...(s.photo20?{photo20:s.photo20}:{})};
   const v=s.value;
   if(top){
-   const input={...base,type:'topupDraft',origin:source?.id||null,destination:f.id,value:v,reference:s.reference,memo:s.memo||''};
+   const input={...base,type:'topupDraft',origin:source?.id||null,destination:f.id,value:v,reference:s.reference||'',memo:s.memo||''};
    const event=command(db,user,input,'telegram',Date.now(),approved);
    s.done=true;await save();
    await finance11(rpc,user,'telegram',input,true);
@@ -136,7 +142,7 @@ export async function intake({m,callback,chatId,send,env,rpc=googleRpc,image}){
    return say([label+' · '+money(v),s.reference,s.stamp,s.memo,'Ngày ghi sổ · '+event.day,source&&fundName(source,env)+' · '+money(source.balance)+' → '+money(source.balance-v),f.branchName+' · '+fundName(f,env)+' · '+money(f.balance)+' → '+money(f.balance+v),event.shortfall&&'🔴 Thiếu '+money(event.shortfall),'Chưa ghi sổ. Kiểm tra ngày và tiền đã nhận.'].filter(Boolean).join('\n'),[[button('Đúng · Xác nhận ghi sổ','confirm'),button('Sai · Sửa','edit')],[button('Chọn lại nguồn','redo'),button('Hủy','cancel')]]);
   }
   const category=(last(rows,'categories')?.categories||db.categories||approved.categories).find(c=>c.id===kind&&c.active!==false);
-  const entry={...base,type:debt?'payment':incoming?'income':'expense',amount:v,note:[label,s.memo].filter(Boolean).join(' · '),[incoming?'to':'from']:f.id,...(f.kind==='bank'?{bankRef:s.reference}:{}),...(debt?{ref:debt.id,expected:debt.due}:{document:s.reference,category:category?.id}),...(s.partner?{partner20:{...s.partner,dir:s.dir,kind},party:s.partner.name}:{})};
+  const entry={...base,...(near?{review:near.id}:{}),type:debt?'payment':incoming?'income':'expense',amount:v,note:[label,s.memo].filter(Boolean).join(' · '),[incoming?'to':'from']:f.id,...(f.kind==='bank'?{bankRef:s.reference}:{}),...(debt?{ref:debt.id,expected:debt.due}:{document:s.reference||'QV-'+id,category:category?.id}),...(s.partner?{partner20:{...s.partner,dir:s.dir,kind},party:s.partner.name}:{})};
   const event=command(db,user,entry,'telegram',Date.now(),approved);
   const after=f.balance+(incoming?v:-v);
   entry.intake20=event.day;s.entry=entry;s.warned=false;s.negative=after<0&&!incoming;

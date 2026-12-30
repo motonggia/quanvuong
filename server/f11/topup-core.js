@@ -1,3 +1,4 @@
+import {similar} from './bank-review.js';
 // No account numbers in source. Ambiguous account labels must not select a direction.
 export function role(f){
  if(f.kind!=='bank')return null;
@@ -6,9 +7,10 @@ export function role(f){
  if(words.has('THU')===words.has('CHI'))return null;
  return words.has('CHI')?'CHI':'THU';
 }
-export function parseTopup(text){
+export function parseTopup(text,optional=false){
+ if(optional&&!text.includes("|"))text+=" | ";
  const [raw,ref,note,...extra]=text.trim().split('|').map(v=>v.trim());
- if(extra.length||!ref||!/^[a-zA-Z0-9._/-]{2,80}$/.test(ref))return null;
+ if(extra.length||(!ref?!optional:!/^[a-zA-Z0-9._/-]{2,80}$/.test(ref)))return null;
  const match=raw.toLowerCase().match(/^(\d+)(?:,(\d+))?\s*(k|tr)$/);
  let amount;
  if(match){
@@ -35,8 +37,16 @@ export function topupCommand({db,user,input,e,rows,funds,day,check}){
  check(to&&(!origin||from&&from.id!==to.id),'INVALID_PAIR');
  check(Number.isSafeInteger(value)&&value>0&&Number.isSafeInteger(to.balance+value)&&(!from||Number.isSafeInteger(from.balance-value)));
  check(typeof memo==='string'&&memo.length<=160&&!/[<>\r\n]/.test(memo));
- check(typeof reference==='string'&&/^[A-Z0-9._/-]{2,80}$/.test(reference),'BANK_REF');
- check(![...db.journal,...(db.ledger.events||[])].some(r=>r.bankRef?.toUpperCase()===reference),'BANK_CONFLICT');
+ const near=similar(db,{branch:e.branch,amount:value,from:origin,to:destination,reference},at);
+ if(near){
+  if(!draft)e.review=near.id;
+  else{
+   check(draft.review===near.id&&input.review===near.id,'BALANCE_CHANGED');
+   e.review=near.id;
+  }
+ }
+ if(reference)check(typeof reference==='string'&&/^[A-Z0-9._/-]{2,80}$/.test(reference),'BANK_REF');
+ if(reference)check(![...db.journal,...(db.ledger.events||[])].some(r=>r.bankRef?.toUpperCase()===reference),'BANK_CONFLICT');
  check(!rows.some(r=>r.type==='close'&&r.day===day),'DAY_CLOSED');
  const photo20=(draft||input).photo20;
  if(photo20){
@@ -54,7 +64,7 @@ export function topupCommand({db,user,input,e,rows,funds,day,check}){
  }
  check(type===(from?'transfer':'capital'));
  if(shortfall)check(warning&&warning.actor===user.id&&warning.id===input.warning,'SECOND_REQUIRED');
- return {...e,day,topupId:draft.id,amount:value,bankRef:reference,to:destination,
+ return {...e,day,topupId:draft.id,amount:value,...(reference?{bankRef:reference}:{}),to:destination,
   ...(from?{from:origin}:{party:'Chủ quán'}),...(warning?{warning:warning.id}:{}),
   note:(from?'Chuyển THU → CHI':'Chủ quán bổ sung quỹ')+(memo?' · '+memo:'')};
 }

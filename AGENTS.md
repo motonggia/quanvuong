@@ -42,6 +42,7 @@
 | 19 | Nạp quỹ | /napquy và nút Nạp tiền, vốn chủ hoặc THU → CHI | Kiểm thử cách ly | Kiểm tra mã quỹ và giao dịch thật, không tự tạo số dư. |
 | 20 | Nạp quỹ từ ảnh | Chat riêng, chọn nguồn, Đúng hoặc Sai, sửa, hoàn, hủy | Đạt cách ly, chưa có giao dịch thật | Xác minh phiếu, chứng từ, số dư và ba đích sau khi chủ quán xác nhận. |
 | 21 | Thu và Chi | Ảnh hoặc chữ, 11 lựa chọn, lưu đối tác khi duyệt, sửa và hoàn | Kiểm thử cách ly | Đối chiếu giao dịch thật và chứng từ sau xác nhận. Khôi phục bản c0dc9e6 nếu cần, giữ lịch sử sổ. |
+| 22 | Mã chuyển khoản Telegram | Tùy chọn, kiểm tra nghi trùng cùng quỹ, chiều và số tiền trong QV_BANK_REVIEW_MINUTES (mặc định 15 phút) | Kiểm thử cách ly | Xác minh trên phiếu thật. Mốc khôi phục e811a85. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 
