@@ -45,6 +45,7 @@
 | 22 | Mã chuyển khoản Telegram | Tùy chọn, kiểm tra nghi trùng cùng quỹ, chiều và số tiền trong QV_BANK_REVIEW_MINUTES (mặc định 15 phút) | Kiểm thử cách ly | Xác minh trên phiếu thật. Mốc khôi phục e811a85. |
 | 23 | Phiếu chờ chuyển khoản | Duyệt trước, ghép ảnh, xác nhận riêng trong chat chủ quán, /phieucho | Kiểm thử cách ly | Kiểm tra giao dịch thật. QR chỉ khi QV_PAYMENT_FUND_ID khớp quỹ nhận đã cấu hình. Giữ lịch sử khi khôi phục. |
 | 24 | Danh bạ riêng và QR phiếu chi | /danhba, lưu từ QR, ảnh hoặc chữ, chọn người nhận | Kiểm thử cách ly | Xác nhận thực tế. Trước khi đổi QV_DIRECTORY_KEY hoặc khóa cầu nối dùng dự phòng cần chuyển khóa dữ liệu. Bản trước 03a7631. |
+| 25 | Trò chuyện tài chính phần 01 | Nhận lệnh qua câu tự nhiên trong chat chủ quán, tra quỹ, công nợ, danh bạ, dự thảo phiếu | Kiểm thử cách ly | Nghiệm thu giao dịch được chủ quán duyệt. Khôi phục 127258b nếu cần. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 
