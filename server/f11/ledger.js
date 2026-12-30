@@ -158,6 +158,12 @@ export function command(db,user,input,source,now=Date.now(),expenseCalendar=null
   check(user.owner&&source==='telegram'&&['income','expense','payment'].includes(type),'FORBIDDEN');
   check(!rows.some(r=>r.type==='close'&&r.day===e.day),'DAY_CLOSED');
   if(input.intake20){check(input.intake20===e.day,'DAY_CLOSED');e.intake20=true}
+  if(input.invoice24){
+   const {fileId,hash,document}=input.invoice24;
+   check(/^[a-f0-9]{64}$/.test(hash)&&/^[\w-]{1,512}$/.test(fileId));
+   check(!db.journal.some(x=>x.invoice24?.hash===hash||x.photo20?.hash===hash&&x.amount),'DUPLICATE_DOCUMENT');
+   e.invoice24={fileId,hash,document:!!document};
+  }
   if(input.photo20){
    const {hash,fileId,stamp}=input.photo20;
    check(/^[a-f0-9]{64}$/.test(hash)&&/^[\w-]{1,512}$/.test(fileId)&&typeof stamp==='string'&&stamp.length<32);
@@ -168,6 +174,12 @@ export function command(db,user,input,source,now=Date.now(),expenseCalendar=null
    const {name,bank,tail,dir,kind}=input.partner20;
    check(text(name)&&text(bank)&&!/[0-9]{5}/.test(name+bank)&&/^\d{4}$/.test(tail)&&['in','out'].includes(dir)&&text(kind));
    e.partner20={name,bank,tail,dir,kind};
+   if(input.partner20.contact){
+    const {contact,version}=input.partner20;
+    const latest=db.journal.findLast(x=>x.type==='payee24'&&x.actor===user.id&&x.contact===contact);
+    check(latest&&latest.id===version,'CONTACT_CHANGED');
+    Object.assign(e.partner20,{contact,version});
+   }
   }
  }
  const {amount,ref,note,bankRef}=input;

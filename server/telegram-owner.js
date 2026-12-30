@@ -92,7 +92,7 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
  if(callback)await send('answerCallbackQuery',{callback_query_id:callback.id}).catch(()=>{});
  const clear=()=>send('editMessageReplyMarkup',{chat_id:chatId,message_id:callback.message.message_id,reply_markup:{inline_keyboard:[]}});
  try{
-  if(['start','menu','help'].includes(action))return await say('🟩 QUÁN VUÔNG · Chủ quán\n'+(action==='help'?'Chọn tác vụ, trả lời trực tiếp câu hỏi của bot rồi kiểm tra trước khi xác nhận.\nNhập kho cộng thêm hàng. Kiểm kê đặt lại số tồn thực tế.\n/menu mở lại các nút.':'Chọn việc cần làm.'),[],{reply_markup:{inline_keyboard:env.QV_FINANCE11==='true'?[...main,...financeRows,...bookRows]:main}});
+  if(['start','menu','help'].includes(action))return await say('🟩 QUÁN VUÔNG · Chủ quán\n'+(action==='help'?'Chọn tác vụ, trả lời trực tiếp câu hỏi của bot rồi kiểm tra trước khi xác nhận.\nNhập kho cộng thêm hàng. Kiểm kê đặt lại số tồn thực tế.\n/menu mở lại các nút.':'Chọn việc cần làm.'),[],{reply_markup:{inline_keyboard:env.QV_FINANCE11==='true'?[...main,...financeRows,...bookRows,[{text:'🏦 Danh bạ tài khoản',callback_data:'dir:page:'},{text:'➕ Thêm tài khoản',callback_data:'dir:add:'}]]:main}});
   const legacy=env.QV_FINANCE11==='true'&&!arg&&['congno','taichinh'].includes(action)&&
    !(await rpc({op:'f11_read'})).journal.some(x=>x.type==='policy');
   if(!legacy&&env.QV_FINANCE11==='true'&&financeActions.includes(action)){

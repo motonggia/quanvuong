@@ -1,3 +1,4 @@
+import {accountTag} from './directory.js';
 import {matchWire,wireEnabled} from './transfer-first.js';
 import {createHash,createHmac} from 'node:crypto';
 import {amount,recognize} from '../expense-album.js';
@@ -7,11 +8,11 @@ import {suffix} from './fund-labels.js';
 import {googleRpc} from '../google-data.js';
 import {project} from './ledger.js';
 
-export function extractTransfer(raw){
+export function extractTransfer(raw,tag){
  const text=raw.normalize('NFD').replace(/\p{M}/gu,'').replaceAll('đ','d').toLowerCase();
  if(/khong thanh cong|that bai|dang xu ly|cho xu ly|da huy|pending|failed/.test(text))return {blocked:true};
  const start=text.search(/(?:chuyen (?:khoan|tien)|giao dich)\s+thanh cong/);
- if(start<0)return {value:amount(text,true)};
+ if(start<0){const total=amount(text,false);return {value:total||amount(text,true),invoice:!!total||/hoa don|invoice/.test(text)}}
  const body=text.slice(start);
  const match=body.match(/(\d\d?\/\d\d?\/\d{4}\s+\d\d?:\d\d)(?:\s*[•·|*]\s*([\w./-]{4,80}))?/);
  const ref=body.match(/ma (?:giao dich|tham chieu|gd)\s*[:#]?\s*([\w./-]{4,80})/)?.[1]||match?.[2];
@@ -22,7 +23,7 @@ export function extractTransfer(raw){
  const recipient=candidate&&/^[\p{L} ]{4,64}$/u.test(candidate)?candidate:undefined;
  const bank=at>=0?lines[at].split(accounts[0])[1]?.match(/^[^\p{L}]*([\p{L}]{2,28})/u)?.[1]:undefined;
  const memo=body.match(/\bqv[\s-]*(pt|pc|nb)[\s-]*(\d{6})[\s-]*(8\d{6,})\b/i);
- return {success:true,memo:memo?('QV'+memo[1]+memo[2]+memo[3]).toUpperCase():undefined,recipient,bank,value:amount(body,true),reference:ref?.toUpperCase(),stamp:match?.[1],tail:accounts.length===1?accounts[0].slice(-4):null};
+ return {success:true,...(accounts.length===1&&typeof tag==='function'?{accountTag:tag(accounts[0])}:{}),memo:memo?('QV'+memo[1]+memo[2]+memo[3]).toUpperCase():undefined,recipient,bank,value:amount(body,true),reference:ref?.toUpperCase(),stamp:match?.[1],tail:accounts.length===1?accounts[0].slice(-4):null};
 }
 export const token20=(env,s)=>createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(env.TELEGRAM_MANAGER_CHAT_ID+'|'+s).digest('base64url').slice(0,14);
 export async function photoMenu({m,env,send,chatId,rpc=googleRpc,read=download,ocr=recognize}){
@@ -30,16 +31,21 @@ export async function photoMenu({m,env,send,chatId,rpc=googleRpc,read=download,o
  try{
   const file=m.photo?.at(-1)||m.document;
   const bytes=await read(file,send,env);
-  const [r]=await ocr([bytes],extractTransfer).catch(()=>[{}]);
+  const [r]=await ocr([bytes],raw=>extractTransfer(raw,env.QV_DIRECTORY_KEY||env.QV_BRIDGE_SECRET?n=>accountTag(n,env):null)).catch(()=>[{}]);
   const hash=createHash('sha256').update(bytes).digest('hex');
   const db=await rpc({op:'f11_read'});
   const funds=db.branches.filter(b=>b.active).flatMap(b=>project(db,b.id).funds);
   const hits=funds.filter(f=>r.tail&&suffix(f,env)===r.tail);
-  const duplicate=[...db.journal,...db.ledger.events||[]].some(e=>e.amount&&e.photo20?.hash===hash||e.bankRef&&e.bankRef.toUpperCase()===r.reference);
+  const duplicate=[...db.journal,...db.ledger.events||[]].some(e=>e.amount&&(e.photo20?.hash===hash||e.invoice24?.hash===hash)||e.bankRef&&e.bankRef.toUpperCase()===r.reference);
   if(duplicate)intro='🔴 Trùng ảnh hoặc mã giao dịch. Kiểm tra /quytien. Chưa ghi thêm.';
   else if(r.blocked)intro='🔴 Giao dịch chưa thành công hoặc cần kiểm tra. Không mở phiếu nạp.';
   else{
    const image={...r,photo20:{hash,document:!!m.document,fileId:file.file_id,stamp:r.stamp||''}};
+   if(r.invoice){
+    image.invoice24=image.photo20;delete image.photo20;
+    image.warning='Hóa đơn · Chọn Chi để lập phiếu trước khi chuyển khoản.';
+    await intake({m,env,send,chatId,rpc,image});return;
+   }
    if(wireEnabled(env)&&await matchWire({m,env,send,chatId,rpc},db,image))return;
    if(wireEnabled(env))image.warning='Chưa có phiếu chờ. Chọn Thu hoặc Chi để lập phiếu bổ sung.';
    if(r.tail&&hits.length!==1)image.warning='🟡 Chưa khớp tài khoản. Kiểm tra lại khi chọn quỹ.';

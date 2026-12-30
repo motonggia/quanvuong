@@ -1,3 +1,4 @@
+import {verifyDirectory} from '../server/f11/directory.js';
 import {role} from '../server/f11/topup-core.js';
 import {setupGreetings} from './setup-greetings.mjs';
 import {chatCache,readChat,snapshotForChat} from '../server/assistant-cache.js';
@@ -37,6 +38,10 @@ async function verify(){
   console.log('QV_WISHES_VERIFIED',wishes.length,wishes.some(r=>r[0]==='Âm lịch'),wishes.some(r=>r[0]==='Dương lịch'));
   assert.equal(await googleRpc({op:'tg_book_version'}),1);
   const db=await googleRpc({op:'f11_read'});
+  if(process.env.VERCEL_ENV==='production'){
+   verifyDirectory(db,process.env);
+   console.log('QV_DIRECTORY_KEY_VERIFIED');
+  }
   if(process.env.QV_BANK_SUFFIXES){
    const suffixes=JSON.parse(process.env.QV_BANK_SUFFIXES);
    const verified=db.journal.filter(f=>f.type==='fund'&&f.kind==='bank'&&Object.hasOwn(suffixes,f.id)&&

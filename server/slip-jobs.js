@@ -75,13 +75,14 @@ export async function processSlips(rpc,env,{only,read=download,render=renderSlip
  const docs=await rpc({op:'voucher_list'});
  for(const {e,index,kind} of pending.slice(0,4)){
   try{
-   if(e.photo20&&e.amount){
-    const bytes=await read({file_id:e.photo20.fileId},telegramCall,env);
-    if(hash(bytes)!==e.photo20.hash)throw Error('IMAGE_CHANGED');
+   for(const proof of [e.invoice24,e.photo20].filter(Boolean)){
+    if(!e.amount)continue;
+    const bytes=await read({file_id:proof.fileId},telegramCall,env);
+    if(hash(bytes)!==proof.hash)throw Error('IMAGE_CHANGED');
     const img=await optimize(bytes);
-    const doc=await rpc({op:'voucher_save',actor:e.actor,kind:e.to?'income':'expense',ref:e.id,label:'Ảnh chuyển khoản',sourceHash:e.photo20.hash,format:img.format,data:img.bytes.toString('base64')});
+    const doc=await rpc({op:'voucher_save',actor:e.actor,kind:e.to?'income':'expense',ref:e.id,label:proof===e.invoice24?'Hóa đơn chi':'Ảnh chuyển khoản',sourceHash:proof.hash,format:img.format,data:img.bytes.toString('base64')});
     if(!doc?.id)throw Error('ARCHIVE_FAILED');
-    if(!docs.some(x=>x.id===doc.id))docs.push({id:doc.id,label:'Ảnh chuyển khoản',ref:e.id});
+    if(!docs.some(x=>x.id===doc.id))docs.push({id:doc.id,label:proof===e.invoice24?'Hóa đơn chi':'Ảnh chuyển khoản',ref:e.id});
    }
    const original=describeSlip(db,e,index,docs.filter(v=>v.ref===e.id&&!v.label.startsWith('QV · ')));
    const d=managerialSlip(original,e);

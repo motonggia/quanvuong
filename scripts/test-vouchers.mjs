@@ -239,11 +239,11 @@ assert.deepEqual(layout.slice(0,8).map(row=>row.map(b=>b.text)),[
  ['🧾 Đơn hàng','📊 Doanh thu'],['Công nợ','Thu chi'],['Sản xuất','Hệ thống'],['🎁 Cấp bù','❓ Hướng dẫn']
 ]);
 assert.deepEqual(layout.slice(0,8).flat().map(b=>b.callback_data),'q:banggia q:themon q:suamon q:doigia q:anmon q:kiemke q:tonkho nk:menu q:donhang q:doanhthu q:congno q:taichinh q:sanxuat q:hethong q:capbu q:help'.split(' '));
-assert.deepEqual(layout.slice(-2).flat().map(b=>b.callback_data),['book:dauky','book:phieuchi','book:sodu']);
+assert.deepEqual(layout.slice(-3,-1).flat().map(b=>b.callback_data),['book:dauky','book:phieuchi','book:sodu']);
 const originalHelp=await privateRequest({message:{...m,photo:undefined,text:'/help'}});
 assert.deepEqual(originalHelp.reply_markup.inline_keyboard,layout);
 assert.match(originalHelp.text,/Nhập kho cộng thêm hàng/);
-for(const [index,b] of layout.slice(-2).flat().entries()){
+for(const [index,b] of layout.slice(-3,-1).flat().entries()){
  const response=await privateRequest({callback_query:{id:'new'+index,from:m.from,message:{...ownerMenu,chat:m.chat,message_id:450},data:b.callback_data}});
  assert.match(response.text,[/SỐ DƯ ĐẦU KỲ/,/PHIẾU CHI/,/ĐỐI CHIẾU SỐ DƯ/][index]);
  assert.equal(response.chat_id,'123');

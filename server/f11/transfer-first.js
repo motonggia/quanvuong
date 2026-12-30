@@ -1,3 +1,4 @@
+import {recipient,accountTag} from './directory.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {businessDay,command,project,check} from './ledger.js';
 import {fundName,suffix} from './fund-labels.js';
@@ -22,13 +23,20 @@ async function display(ctx,p){
  const title=({PT:'Phiếu thu',PC:'Phiếu chi',NB:'Chuyển nội bộ'})[p.kind];
  const entries=[['Cơ sở',p.unit],['Nghiệp vụ',p.plan.note],...p.accounts,['Nội dung CK',p.memo]];
  let qr;
+ if(p.plan.partner20?.contact&&!p.plan.to&&!p.plan.photo20){
+  const data=await (ctx.rpc||googleRpc)({op:'f11_read'});
+  const v=recipient(data,p.plan.partner20,ctx.env);
+  const config={QV_PAYMENT_BANK_NAME:v.bank,QV_PAYMENT_BANK_BIN:v.bin,QV_PAYMENT_ACCOUNT:v.account,QV_PAYMENT_ACCOUNT_NAME:v.holder};
+  qr=(await (await import('../invoice-payment.js')).createWirePayment(p.memo,p.plan.amount,config)).qrDataUri;
+  entries.push(['Chủ tài khoản',v.holder]);
+ }
  if(!p.plan.photo20&&p.plan.to&&ctx.env.QV_PAYMENT_FUND_ID===p.plan.to&&p.tail&&ctx.env.QV_PAYMENT_ACCOUNT?.endsWith(p.tail)){
   try{qr=(await (await import('../invoice-payment.js')).createWirePayment(p.memo,p.plan.amount,ctx.env)).qrDataUri}catch{}
  }
  const status=p.plan.photo20?'Phiếu bổ sung · Không chuyển lại':'Chờ chuyển khoản · Chưa ghi sổ';
  try{
   const png=await renderSlip({code:p.code,title,at:stamp(p.at),entries,total:p.plan.amount,status,external:true,qr});
-  await ctx.send('sendPhoto',{chat_id:ctx.chatId,png,caption:p.code+' · '+status});
+  await ctx.send('sendPhoto',{chat_id:ctx.chatId,png,protect_content:true,caption:p.code+' · '+status});
  }catch{await say(ctx,'Chưa gửi được ảnh phiếu. Dùng /phieucho để xem lại.')}
  await say(ctx,[p.code+' · '+title,money(p.plan.amount),...p.accounts.map(a=>a.join(' · ')),status,p.plan.photo20?'':'Nội dung CK · '+p.memo,p.plan.photo20?'':'Chuyển xong, gửi lại ảnh thành công.'].filter(Boolean).join('\n'),p.plan.photo20?actions(p):[[{text:'Sao chép nội dung CK',copy_text:{text:p.memo}}],...actions(p)]);
 }
@@ -45,6 +53,7 @@ export async function issueWire(ctx,input){
  check(!plan.duplicate&&bankEntry(db,plan),'INVALID_ENTRY');
  const p={...draft(ctx,input.branch,'wireRequest'),id,plan,input};
  check(!open(db,actor.id).some(x=>plan.bankRef&&x.plan.bankRef===plan.bankRef||plan.photo20&&x.plan.photo20?.hash===plan.photo20.hash),'BANK_CONFLICT');
+ if(plan.partner20?.contact)recipient(db,plan.partner20,ctx.env);
  const {funds}=project(db,p.branch);
  const to=funds.find(f=>f.id===plan.to),from=funds.find(f=>f.id===plan.from);
  p.accounts=[];
@@ -72,6 +81,10 @@ async function review(ctx,db,p,img,rpc){
  if(!img.success)errors.push('Chưa xác minh trạng thái chuyển thành công');
  if(img.memo!==p.memo.replace(' ',''))errors.push('Nội dung CK chưa khớp');
  if(img.value!==plan.amount)errors.push('Số tiền trên ảnh · '+(img.value?money(img.value):'chưa xác định'));
+ if(plan.partner20?.contact&&img.tail===p.tail){
+  const dest=recipient(db,plan.partner20,ctx.env);
+  if(img.accountTag!==accountTag(dest.account,ctx.env))errors.push('Chưa khớp toàn bộ số tài khoản trong danh bạ');
+ }
  if(!p.tail||img.tail!==p.tail)errors.push('Tài khoản nhận chưa khớp hoặc thiếu 4 số cuối');
  if(img.photo20.stamp?.includes('/')){const [d,m,y]=img.photo20.stamp.split(' ')[0].split('/');if(y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0')!==plan.day)errors.push('Ngày trên ảnh khác ngày lập phiếu')}
  if(plan.bankRef&&img.reference&&plan.bankRef!==img.reference)errors.push('Mã ngân hàng khác nhau');
@@ -118,7 +131,7 @@ export async function wireAction(ctx){
   const p=pending.find(x=>x.id===(proof?.wireId||id));
   if(!p)return done('Phiếu đã đóng hoặc đã ghi trước đó. Không ghi thêm.');
   if(op==='show'){
-   await display(ctx,p);
+   try{await display(ctx,p)}catch{return done('Tài khoản đã đổi hoặc không tạo được QR. Kiểm tra trước khi hủy phiếu.',[[button('Hủy phiếu chờ','cancel',p.id)]])}
    if(p.plan.photo20)await review(ctx,db,p,{photo20:p.plan.photo20,value:p.plan.amount,reference:p.plan.bankRef},rpc);
    return true;
   }

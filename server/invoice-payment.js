@@ -66,3 +66,10 @@ export async function createWirePayment(memo,total,env){
  if(decoded.bin!==c.bin||decoded.account!==c.account||decoded.amount!==total||decoded.memo!==memo)fail();
  return {...c,memo,qrDataUri:uri};
 }
+
+export function readRecipientQR(raw){
+ if(!/^[\x20-\x7e]+$/.test(raw)||!raw.endsWith(crc16(raw.slice(0,-4))))fail();
+ const fields=tlv(raw),merchant=tlv(fields.get('38')||''),acct=tlv(merchant.get('01')||'');
+ if(fields.get('00')!=='01'||fields.get('58')!=='VN'||merchant.get('00')!=='A000000727'||merchant.get('02')!=='QRIBFTTA'||fields.get('63')!==raw.slice(-4))fail();
+ return {account:acct.get('01'),bin:acct.get('00'),holder:fields.get('59')||''};
+}

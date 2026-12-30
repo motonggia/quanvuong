@@ -16,7 +16,7 @@ export async function telegramCall(method,payload={}, {token=process.env.TELEGRA
  try{
   if(method==='sendPhoto'&&Buffer.isBuffer(payload.png)){
    const body=new FormData();
-   body.append('chat_id',payload.chat_id);body.append('caption',payload.caption);
+   if(payload.protect_content)body.append('protect_content','true');body.append('chat_id',payload.chat_id);body.append('caption',payload.caption);
    body.append('photo',new Blob([payload.png],{type:'image/png'}),'phieu.png');
    r=await request(apiBase+'/bot'+token+'/'+method,{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(12000)});
   }else r=await request(apiBase+'/bot'+token+'/'+method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(6000)});
