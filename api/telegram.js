@@ -1,3 +1,4 @@
+import {voucher} from '../server/vouchers.js';
 import {ownerPanel} from '../server/telegram-owner.js';
 import {timingSafeEqual} from 'node:crypto';
 import {telegramCall} from '../server/telegram.js';
@@ -30,6 +31,15 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
    try{await send('answerCallbackQuery',{callback_query_id:callback.id,text:'Chỉ chủ quán được phép nhập kho.',show_alert:true});}catch{}
   }
   return reply('ignored');
+ }
+ if(chat.type==='private'&&(m?.photo?.length||m?.document?.mime_type?.startsWith('image/')||callback?.data?.startsWith('vc:'))){
+  try{await voucher({m,callback,chatId,env,send,rpc});return reply('sent')}
+  catch(e){
+   const text=e.message==='SIZE'?'Ảnh quá lớn để lưu an toàn. Vui lòng gửi ảnh nhỏ hơn.':
+    e.message==='DUPLICATE_VOUCHER'?'Ảnh đã gắn với giao dịch khác.':'Chưa xác minh được kết quả lưu. Kiểm tra mục Chứng từ trước khi thử lại.';
+   await send('sendMessage',{chat_id:chatId,text}).catch(()=>{});
+   return reply('voucher_review');
+  }
  }
  const addressed=m?.text?.match?.(/^\/\w+@(\w+)(?:\s|$)/);
  if(addressed){

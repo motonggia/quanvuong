@@ -33,6 +33,7 @@ if(p.op==='invoice_claim')return invoiceClaim(p);
 if(p.op==='invoice_finish')return invoiceFinish(p);
 if(p.op==='stock_count')return stockCount(p);
 if(['finance','finance_add','audit_list'].includes(p.op))return businessRecords(p);
+if(['voucher_save','voucher_get','voucher_list'].includes(p.op))return voucherStore(p);
 if(p.op==='f11_read'||p.op==='f11_append')return financeJournal(p);
 if(p.op==='ops_status')return operationsStatus();
 if(p.op==='backup')return verifiedCopy();
@@ -430,7 +431,7 @@ function stockCount(p){
 function businessRecords(p){
  const auditText=v=>{try{return String(JSON.parse(v))}catch{return String(v)}};
  const tab=dynamicTab('QV_AUDIT'),rows=tab.getRange(1,1,Math.max(1,tab.getLastRow()),9).getValues().slice(1);
- if(p.op==='audit_list')return rows.slice(Math.max(0,rows.length-(p.offset||0)-200),Math.max(0,rows.length-(p.offset||0))).reverse().map(r=>({at:r[0],actor:auditText(r[1]),source:r[2],action:r[3],id:r[4],reason:auditText(r[7]),tx:r[8],before:r[5],after:r[6]}));
+ if(p.op==='audit_list')return rows.slice(Math.max(0,rows.length-(p.offset||0)-200),Math.max(0,rows.length-(p.offset||0))).reverse().map(r=>({at:r[0],actor:auditText(r[1]),source:r[2],action:r[3],id:r[4],reason:auditText(r[7]),tx:r[8],before:r[5],after:r[3]==='voucher'?'null':r[6]}));
  const s=snapshot(),inv=new Map(invoiceTab().rows.slice(1).map(r=>[r[0],r[1]]));
  const sales=s.rows[0].slice(1).filter(r=>r[0]&&r[5]==='Đã xác nhận').map(r=>({id:r[0],code:inv.get(r[0])||'',day:String(r[2]).slice(0,10),customer:String(r[3]).slice(3),amount:r[4],paid:0,cost:null}));
  const byId=new Map(sales.map(o=>[o.id,o])),events=[],bills=[];
@@ -656,4 +657,57 @@ function financeJournal(p){
   requestMarker(s,'QV_F11_'+sha(v.id))
  ]},s.id);
  return {revision:revision+1,id:v.id};
+}
+
+// Private evidence. The signed bridge holds the script lock for each request.
+function voucherStore(p){
+ checkPrivateCopy(archiveFolder());
+ const t=dynamicTab('QV_AUDIT'),n=t.getLastRow();
+ const rows=n>1?t.getRange(2,1,n-1,9).getValues():[];
+ const docs=rows.filter(r=>r[3]==='voucher').map(r=>JSON.parse(r[6])).reverse();
+ if(p.op==='voucher_list')return docs.map(({id,at,kind,ref,label,size,format})=>({id,at,kind,ref,label,size,format}));
+ const digest=b=>hex(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,b));
+ if(p.op==='voucher_get'){
+  const doc=docs.find(d=>d.id===p.id);
+  if(!doc)throw Error('NOT_FOUND');
+  const file=DriveApp.getFileById(doc.file);
+  checkPrivateCopy(file);
+  if(file.isTrashed())throw Error('NOT_FOUND');
+  const bytes=file.getBlob().getBytes();
+  if(digest(bytes)!==doc.digest)throw Error('INVALID_IMAGE');
+  return {format:doc.format,data:Utilities.base64Encode(bytes)};
+ }
+ if(!['inbound','order','income','expense'].includes(p.kind)||!p.ref||!p.actor||!p.label||
+  !/^[a-f0-9]{64}$/.test(p.sourceHash)||!['jpeg','png','webp'].includes(p.format)||!p.data||p.data.length>4000000)throw Error('INVALID_ENTRY');
+ const bytes=Utilities.base64Decode(p.data),sum=digest(bytes);
+ const prev=docs.find(d=>d.sourceHash===p.sourceHash||d.digest===sum);
+ if(prev){
+  if(prev.kind!==p.kind||prev.ref!==p.ref)throw Error('DUPLICATE_VOUCHER');
+  const saved=DriveApp.getFileById(prev.file);
+  checkPrivateCopy(saved);
+  if(saved.isTrashed()||digest(saved.getBlob().getBytes())!==prev.digest)throw Error('INVALID_IMAGE');
+  return {id:prev.id,duplicate:true};
+ }
+ const at=localString(new Date()),id=Utilities.getUuid();
+ let folder=archiveFolder();
+ checkPrivateCopy(folder);
+ for(const name of ['CHUNG_TU',...at.slice(0,10).split('-')]){
+  const found=folder.getFoldersByName(name);
+  folder=found.hasNext()?found.next():folder.createFolder(name);
+  checkPrivateCopy(folder);
+ }
+ const file=folder.createFile(Utilities.newBlob(bytes,'image/'+p.format,id+'.'+p.format));
+ let submitted=false;
+ try{
+  checkPrivateCopy(file);
+  if(digest(file.getBlob().getBytes())!==sum)throw Error('INVALID_IMAGE');
+  const doc={id,at,kind:p.kind,ref:p.ref,label:p.label,size:bytes.length,format:p.format,file:file.getId(),sourceHash:p.sourceHash,digest:sum};
+  const entry=audit(p.actor,'telegram','voucher',p.ref,null,doc,'Lưu chứng từ',id);
+  submitted=true;
+  Sheets.Spreadsheets.batchUpdate({requests:[entry]},t.getParent().getId());
+  return {id};
+ }catch(e){
+  if(!submitted||t.getLastRow()===n)file.setTrashed(true);
+  throw e;
+ }
 }

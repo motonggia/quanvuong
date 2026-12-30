@@ -22,10 +22,33 @@ function registerLists(panel,box){
   }catch(err){note.textContent=err.message}
  }),note);panel.append(d)
 }
+async function voucherPage(){
+ const x=card(),q=e('input'),day=e('input'),list=e('div'),msg=e('p');
+ q.placeholder='Mã đơn, phiếu hoặc nội dung';day.type='date';
+ x.append(title('CHỨNG TỪ','Tìm theo ngày lưu hoặc giao dịch'),q,day,button('Xóa lọc',()=>{q.value=day.value='';q.oninput?.()}),msg,list);mount(x);
+ try{
+  const rows=await orderApi('vouchers');
+  const names={inbound:'Nhập kho',order:'Đơn hàng',income:'Phiếu thu',expense:'Phiếu chi'};
+  const draw=()=>{
+   list.replaceChildren();
+   const items=rows.filter(r=>(!day.value||r.at.startsWith(day.value))&&[r.ref,r.label,names[r.kind]].join(' ').toLowerCase().includes(q.value.trim().toLowerCase()));
+   msg.textContent=items.length+' chứng từ';
+   for(const r of items){
+    const box=e('details'),img=e('img'),a=e('a','Tải ảnh');
+    const url='/api/orders?action=voucher&id='+encodeURIComponent(r.id);
+    a.href=url+'&download=1';a.download='';img.style.cssText='width:100%;height:auto;display:block';img.alt='Ảnh chứng từ '+r.ref;
+    box.ontoggle=()=>{if(box.open&&!img.src)img.src=url};
+    box.append(e('summary',r.at.slice(0,10)+' · '+names[r.kind]+' · '+r.label),e('p','Mã giao dịch '+r.ref+' · '+Math.ceil(r.size/1024)+' KB'),a,img);
+    list.append(box);
+   }
+  };
+  q.oninput=day.onchange=draw;draw();
+ }catch{msg.textContent='Chỉ chủ quán được xem. Vui lòng kiểm tra quyền và kết nối.'}
+}
 async function financePage(){
  const x=card(),status=e('p','Đang đọc sổ…','notice');
  x.append(title('THU CHI & CÔNG NỢ','Chỉ ghi sổ sau khi kiểm tra thực tế. Mã QR không xác nhận thanh toán.'),status);mount(x);
- if(typeof center11==='function')x.prepend(button('Trung tâm tài chính V1.1',center11));
+ if(typeof center11==='function')x.prepend(button('Chứng từ',voucherPage),button('Trung tâm tài chính V1.1',center11));
  try{
  const [initial,master]=await Promise.all([orderApi(typeof center11==='function'?'finance11':'finance'),orderApi('master')]);
  const j=initial.legacy?await orderApi('finance'):initial;

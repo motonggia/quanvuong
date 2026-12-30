@@ -44,6 +44,19 @@ export async function handleOrders(request,loadEnv=getEnvironment){
   const DB=env.DB,user=await session(request,DB);if(!user)return fail('Vui lòng đăng nhập.',401);
    const rpc=env.googleRpc||googleRpc;
    if(process.env.QV_FINANCE11==='true'&&['finance','audit','operations'].includes(action)&&(!process.env.QV_FINANCE11_OWNER||user.username!==process.env.QV_FINANCE11_OWNER))return fail('Không có quyền.',403);
+   if(action==='vouchers'||action==='voucher'){
+    if(user.role!=='admin'||!process.env.QV_FINANCE11_OWNER||user.username!==process.env.QV_FINANCE11_OWNER)return fail('Không có quyền.',403);
+    if(request.method!=='GET')return fail('Chỉ được xem.',405);
+    if(action==='vouchers')return json(await rpc({op:'voucher_list'}));
+    const id=u.searchParams.get('id');
+    if(!idPattern.test(id||''))return fail('Mã không hợp lệ.',400);
+    const file=await rpc({op:'voucher_get',id});
+    if(!['webp','jpeg','png'].includes(file.format))return fail('Ảnh không hợp lệ.',409);
+    return new Response(Buffer.from(file.data,'base64'),{headers:{
+     'cache-control':'private, no-store','content-type':'image/'+file.format,'x-content-type-options':'nosniff',
+     'content-disposition':(u.searchParams.get('download')==='1'?'attachment':'inline')+'; filename="QV-'+id+'.'+file.format+'"'
+    }});
+   }
    if(action==='finance11'){
     if(process.env.QV_FINANCE11!=='true')return fail('Chưa bật Finance V1.1.',404);
     if(user.role!=='admin')return fail('Không có quyền.',403);

@@ -15,7 +15,7 @@ for(const role of ['customer','admin']){
  await p.setRequestInterception(true);
  const html=dash.replace('__FINANCE_UI__',()=>role==='admin'?financeUI:'').replace('__QV_USER__',JSON.stringify({username:'test',role}));
  const fake={branches:[{id:'A',active:true,name:'Test'}],ledger:{sales:[],events:[]},journal:[],categories:[]};
- const data={finance11:view(fake,{owner:true},{branch:'A'},Date.now()),finance:financeView({sales:[{id:'D1',amount:5000,paid:0,day:'2026-12-29',customer:'KH'}],events:[],bills:[]}),master:{data:{suppliers:[],items:[{active:true,kind:'product',sku:'P1',name:'Món',batchMode:true}]}},audit:[{id:'DEMO',after:'NEW'}],operations:{text:'Tình trạng gửi thử'}};
+ const data={vouchers:[{label:'Don 01',id:'test',ref:'REF',kind:'order',size:1024,at:'2026-12-30T00:00:00+07:00'}],finance11:view(fake,{owner:true},{branch:'A'},Date.now()),finance:financeView({sales:[{id:'D1',amount:5000,paid:0,day:'2026-12-29',customer:'KH'}],events:[],bills:[]}),master:{data:{suppliers:[],items:[{active:true,kind:'product',sku:'P1',name:'Món',batchMode:true}]}},audit:[{id:'DEMO',after:'NEW'}],operations:{text:'Tình trạng gửi thử'}};
  p.on('request',r=>r.respond(r.isNavigationRequest()?{contentType:'text/html',body:html}:{contentType:'application/json',body:JSON.stringify(new URL(r.url()).searchParams.has("reportCode")?{text:render("BC14",{},0)}:data[new URL(r.url()).searchParams.get('action')]||[])}));
  await p.goto('https://test.invalid');
  assert.deepEqual(errors,[]);
@@ -25,6 +25,12 @@ for(const role of ['customer','admin']){
  assert.ok(body.includes(process.env.QV_FINANCE11==='true'?'Trung tâm tài chính':'Công nợ khách hàng'),body.slice(-200));
  assert.ok(body.includes('Xem trước sản xuất'));
  if(process.env.QV_FINANCE11==='true'){
+  assert.ok(body.includes('Chứng từ'));
+  await p.evaluate(()=>voucherPage());
+  assert.match(await p.evaluate(()=>document.body.innerText),/Don 01/);
+  assert.ok(await p.evaluate(()=>document.querySelector('#app a[download]').href.includes('download=1')));
+  await p.evaluate(()=>{const q=document.querySelector('#app input');q.value='missing';q.oninput()});
+  assert.ok(!(await p.evaluate(()=>document.body.innerText)).includes('Don 01'));
   await p.evaluate(()=>center11());
   await p.evaluate(()=>{
    const panel=[...document.querySelectorAll('details')].find(d=>d.textContent.includes('Báo cáo V1.1 · toàn hệ thống'));

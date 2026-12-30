@@ -18,6 +18,11 @@ async function verify(){
  {const capability=await googleRpc({op:'inbound_capabilities'});assert.equal(capability.version,1);console.log('PASS Live stock inbound capability');const report=await googleRpc({op:'stock_report_capabilities'});assert.equal(report.version,1);console.log('PASS Live stock report delivery ledger');}
  for(const p of products){const s=stock.find(x=>x.sku===p.sku);assert.ok(s&&s.name===p.name&&s.unit===p.unit)}
  console.log("PASS Google backend and private Drive",history.length,stock.length);
- if(process.env.VERCEL_ENV==='production')await verifyFinance();
+ if(process.env.VERCEL_ENV==='production'){
+  await verifyFinance();
+  const docs=await googleRpc({op:'voucher_list'});
+  assert.ok(Array.isArray(docs)&&docs.every(d=>!d.file&&!d.data));
+  console.log('QV_VOUCHER_PRIVATE_INDEX_OK');
+ }
 }
 try{await verify()}catch(e){console.error('FAIL Google live verification: '+(/^[A-Z_]{3,40}$/.test(e.message||'')?e.message:e.code==='ERR_ASSERTION'?'DATA_MISMATCH':'CONNECTION_ERROR'));process.exitCode=1}
