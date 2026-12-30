@@ -4,7 +4,7 @@ import {chunks} from '../reports/format.js';
 import {askModel,usageText,draftLines,analysisText} from './assistant.js';
 import {formatStockReport} from '../telegram-stock.js';
 import {extractDraft} from './intake.js';
-import {createHmac} from 'node:crypto';
+import {createHmac,createHash} from 'node:crypto';
 import {messageId,foldPayload} from '../telegram-finance.js';
 import {finance11,view} from './service.js';
 import {card,buttons} from './worker.js';
@@ -114,7 +114,7 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
    lines.push(...v.pending.map(t=>'Chờ bếp xác nhận · '+t.id+' · '+t.amount+'đ'));
    return say(lines.join('\n').slice(0,3800)||'Không có nợ mở.',[...(nav.length?[nav]:[]),...pageRows.filter(o=>o.type==='sale'&&o.due>0).map(o=>[btn('collect:'+arg+':'+token(arg,o),'Thu '+o.id+' · '+money(o.due))]),[btn('finput:'+arg+':settle','Ghi thanh toán'),btn('finput:'+arg+':accept','Bếp nhận')],[btn('finput:'+arg+':bill','Thêm khoản phải trả')]]);
   }
-  if(action==='quytien')return say(v.funds.map(f=>fundLine(f,env)).join('\n')||'Cần cấu hình quỹ.',[[btn('finput:'+arg+':count','Đối soát'),btn('finput:'+arg+':transfer','Chuyển quỹ')]]);
+  if(action==='quytien')return say(v.funds.map(f=>fundLine(f,env)).join('\n')||'Cần cấu hình quỹ.',[[btn('finput:'+arg+':count','Đối soát'),btn('finput:'+arg+':transfer','Chuyển quỹ')],...(v.internal?.configured?[[{text:'Chuyển tiền nội bộ',callback_data:'it:home:'+createHash('sha256').update(arg).digest('hex').slice(0,32)}]]:[])]);
   if(action==='soquy')return say('Ghi sổ '+arg,[[btn('finput:'+arg+':income','Thu khác'),btn('finput:'+arg+':expense','Chi phí')],[btn('finput:'+arg+':proposal','Nhập nhanh / Hỏi AI')],[btn('aiusage','Chi phí AI')],[btn('reports','Báo cáo V1.1')]]);
   if(action==='canhbao'){
    const open=v.alerts.filter(i=>i.status==='open');

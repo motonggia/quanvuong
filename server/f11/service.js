@@ -1,3 +1,4 @@
+import {internalCommand,internalView} from './internal.js';
 import {menu,preview} from '../reports/service.js';
 import {configOf} from '../reports/config.js';
 import {requestFingerprint,check,command,project,scope,last,report,consolidated,businessDay} from './ledger.js';
@@ -31,7 +32,7 @@ export function view(db,user,{branch,start,end},now){
  const proposals=rows.filter(x=>x.type==='proposal'&&!rows.some(y=>y.proposal===x.id)).map(x=>({id:x.id,...x.draft}));
  const reversible=rows.filter(x=>['income','expense','purchase','transfer'].includes(x.type)&&!rows.some(y=>y.type==='adjust'&&y.ref===x.id)&&[x.from,x.to].every(id=>!id||displayFunds.some(f=>f.id===id))).map(({id,note,amount})=>({id,note,amount}));
  const audit=user.owner?rows.slice(-100).reverse().map(({id,type,actor,source,at,ref})=>({id,type,actor,source,at,ref})):undefined;
- return {reports:user.owner?{menu,config:configOf(db)}:undefined,audit,proposals,reversible,branches:allowed,branch,today,rules,alerts,pending,funds:displayFunds,obligations,revision:db.revision,
+ return {internal:internalView(rows,user,now),reports:user.owner?{menu,config:configOf(db)}:undefined,audit,proposals,reversible,branches:allowed,branch,today,rules,alerts,pending,funds:displayFunds,obligations,revision:db.revision,
   categories:last(rows,'categories')?.categories||db.categories,policy:last(rows,'policy'),policyDraft:user.owner?last(rows,'policyDraft'):undefined,inbound:(db.inbound||[]).filter(v=>v.branch===branch&&!rows.some(r=>r.inbound===v.id)),
   report:a&&b?report(db,branch,a,b):null,system:user.owner&&a&&b?consolidated(db,user,a,b):null};
 }
@@ -51,7 +52,7 @@ export async function finance11(rpc,user,source,input,write=false,now=Date.now()
   check(existing.fingerprint===requestFingerprint(user,input),'CONFLICT');
   return {duplicate:true,id:input.id};
  }
- const event=issue?alertAction(db,user,input,source,now):command(db,user,input,source,now);
+ const event=input.type==='internal'?internalCommand(db,user,input,source,now):issue?alertAction(db,user,input,source,now):command(db,user,input,source,now);
  if(event.duplicate)return event;
  if(issue)event.fingerprint=requestFingerprint(user,input);
  if(input.revision!=null)check(input.revision===db.revision,'VERSION_CONFLICT');

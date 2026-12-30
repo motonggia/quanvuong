@@ -33,6 +33,9 @@
 | 10 | AGENTS.md | Đồng bộ quy tắc lên GitHub | Đã xác minh 60a251d | Đối chiếu lại sau mỗi lần cập nhật. |
 | 11 | Quỹ tiền | Tên và 4 số cuối, tiền V1.1 | Đã triển khai và xác minh cấu hình | Giữ mã nội bộ và kiểm tra trùng khi chọn quỹ. |
 | 12 | DeepSeek | Trò chuyện trong chat riêng của chủ quán | Kiểm thử mô phỏng đạt | Xác minh phản hồi thực tế. Giữ nguyên menu, quyền và quy trình duyệt giao dịch. |
+| 13 | Lời chào | Theo ngày và dịp lễ | Đã triển khai a727107 | Giữ cấu hình LOI_CHUC. |
+| 14 | Giờ giao nhận 3C | Chọn 10h00 hoặc 09h00 và sửa giờ | Chờ triển khai riêng | Kiểm thử trên giao diện đặt hàng điện thoại. |
+| 15 | Chuyển tiền nội bộ V1 | Ghi nhận thủ công THU → CHI | Kiểm thử cách ly, chưa vận hành | Chốt giao thoa Chuyển quỹ và mã ngân hàng, kiểm tra cặp quỹ thực, nghiệm thu. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 

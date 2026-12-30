@@ -228,8 +228,8 @@ export function report(db,branch,start,end){
  const expenses=sum(entries,x=>x.type==='expense'?x.amount:x.reverses==='expense'?-x.amount:0);
  const income=sum(entries,x=>x.type==='income'?x.amount:x.reverses==='income'?-x.amount:0);
  const received=sum(entries.filter(x=>x.type==='payment'&&x.to),x=>x.amount);
- const receipts=sum(entries.filter(x=>x.to&&x.type!=='transfer'&&x.reverses!=='transfer'),x=>x.amount);
- const payouts=sum(entries.filter(x=>x.from&&x.type!=='transfer'&&x.reverses!=='transfer'),x=>x.amount);
+ const receipts=sum(entries.filter(x=>x.to&&x.type!=='internal'&&x.type!=='transfer'&&x.reverses!=='transfer'),x=>x.amount);
+ const payouts=sum(entries.filter(x=>x.from&&x.type!=='internal'&&x.type!=='transfer'&&x.reverses!=='transfer'),x=>x.amount);
  const kitchenShare=sum(entries.filter(x=>x.type==='close'),x=>x.kitchenShare??x.amount);
  const contributions=sum(db.journal.filter(x=>x.type==='close'&&x.kitchen===branch&&period(x)),x=>x.kitchenShare??x.amount);
  const complete=orders.every(o=>entries.some(x=>x.type==='close'&&x.orders.includes(o.id)));

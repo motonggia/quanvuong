@@ -1,3 +1,4 @@
+import {current as currentTransfers} from './internal.js';
 import {catalog} from './catalog.js';
 import {check,project,report,consolidated} from './ledger.js';
 const valid=n=>Number.isSafeInteger(n)&&n>=0;
@@ -69,8 +70,11 @@ export function detect(facts,settings,now){
 }
 export function factsFor(db,branch,day){
  const {rows,obligations,funds}=project(db,branch);
- const settingsEvidence=rows.findLast(x=>x.type==='rule'&&x.code==='06.03')?.config?.requiresEvidence===true;
  const facts=funds.map(f=>({...f,kind:'fund'}));
+ for(const t of currentTransfers(rows)){
+  if(t.status==='pending'||t.status==='missing')facts.push({kind:'transfer',branch,pending:true,id:t.tx,pendingReceipt:true,amount:t.value,due:t.value,paid:0});
+ }
+ const settingsEvidence=rows.findLast(x=>x.type==='rule'&&x.code==='06.03')?.config?.requiresEvidence===true;
  for(const item of db.observations||[]){
   if(item.branch===branch&&Object.values(detectors).some(d=>d.kind===item.kind))facts.push(item);
  }

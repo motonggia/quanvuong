@@ -33,7 +33,7 @@ export function metrics(db,at){
  for(const kind of ['cash','bank']){
   const group=funds.filter(f=>f.kind===kind);
   if(!group.length)continue;
-  const flow=dir=>total(group,f=>total(entries.filter(x=>x[dir]===f.id),x=>x.amount));
+  const flow=dir=>total(group,f=>total(entries.filter(x=>x.type!=='internal'&&x[dir]===f.id),x=>x.amount));
   const counts=group.map(f=>{
    const changes=entries.filter(x=>x.fund===f.id||x.from===f.id||x.to===f.id);
    return changes.at(-1)?.type==='count'?changes.at(-1):null;
@@ -46,7 +46,7 @@ export function metrics(db,at){
   if(gap!=null){m[kind+'Gap']=Math.abs(gap);m[kind+'Direction']=gap<0?'Thiếu':gap>0?'Thừa':'✓'}
  }
  if(funds.length){
-  const external=entries.filter(e=>!['remit','accept','transfer'].includes(e.type)&&e.reverses!=='transfer');
+  const external=entries.filter(e=>!['remit','accept','transfer','internal'].includes(e.type)&&e.reverses!=='transfer');
   for(const kind of ['cash','bank'])if(funds.some(f=>f.kind===kind))m[kind+'ExternalIn']=total(external.filter(x=>funds.some(f=>f.kind===kind&&f.id===x.to)),x=>x.amount);
   m.in=total(external.filter(x=>x.to),x=>x.amount);
   m.out=total(external.filter(x=>x.from),x=>x.amount);

@@ -1,3 +1,4 @@
+import {internalBot} from '../server/f11/internal-bot.js';
 import {privateChat} from '../server/private-chat.js';
 import {groupBooks} from '../server/group-books.js';
 import {groupBalance} from '../server/group-balance.js';
@@ -29,6 +30,11 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
  const chat=m?.chat||callback?.message?.chat,sender=m?.from||callback?.from;
  const manager=String(env.TELEGRAM_MANAGER_CHAT_ID||''),group=String(env.TELEGRAM_GROUP_CHAT_ID||'');
  const chatId=String(chat?.id??''),from=String(sender?.id??'');
+ // Only transfer handlers may authorize delegated users. No access to the owner menu.
+ if(env.QV_FINANCE11==='true'&&chat?.type==='private'&&chatId===from&&sender?.is_bot===false&&/^[1-9]\d*$/.test(chatId)&&/^[1-9]\d*$/.test(manager)){
+  try{if(await internalBot({m,callback,chatId,env,send,rpc}))return reply('sent')}
+  catch{return reply('delivery_pending',503)}
+ }
  if(!/^[1-9]\d{0,18}$/.test(manager)||!/^-[1-9]\d+$/.test(group)||from!==manager||sender?.is_bot!==false||!((chatId===manager&&chat?.type==='private')||(chatId===group&&['group','supergroup'].includes(chat?.type)))){
   // Group report buttons are visible to everyone, but only the owner may open stock input.
   if(callback?.data==='nk:menu'&&chatId===group&&['group','supergroup'].includes(chat?.type)&&sender?.is_bot===false&&from!==manager&&typeof callback.id==='string'){

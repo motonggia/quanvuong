@@ -34,6 +34,61 @@ async function center11(){
     status.onchange=()=>list.replaceChildren(table(['Mã','Nguồn','Còn thiếu','Thừa','Phụ trách','Lần gửi','Trạng thái','Hạn','Lần tiếp'],v.alerts.filter(a=>!status.value||a.status===status.value).map(a=>[a.code,a.sourceId,money(a.due),money(a.excess),a.assignee,a.sent,a.status==='open'?'Đang xử lý':'Đã đóng',a.deadline?new Date(a.deadline).toLocaleString('vi-VN'):'—',a.next?new Date(a.next).toLocaleString('vi-VN'):'—'])));
     status.onchange();alerts.append(status,list);
     section('Quỹ và tài khoản',true).append(table(['Tên','Loại','Số dư'],v.funds.map(f=>[f.name,f.kind==='cash'?'Tiền mặt':'Ngân hàng',money(f.balance)])));
+    if(v.internal){
+     const t=v.internal,c=t.config,can=k=>t.permissions.includes(k);
+     const box=section('Chuyển tiền nội bộ · THU → CHI',!!t.drafts.length);
+     const write=async data=>{
+      if(seq!==generation||pick.value!==v.branch)return;
+      try{
+       await call('',{...data,id:crypto.randomUUID(),type:'internal',branch:v.branch,confirmed:true,revision:v.revision});
+       await refresh();
+      }catch(err){msg.textContent='Kiểm tra lại sổ trước khi thử lại · '+err.message}
+     };
+     if(v.audit){
+      const banks=[['','Chọn tài khoản'],...v.funds.filter(f=>f.kind==='bank').map(f=>[f.id,f.name])];
+      if(banks.length<3)box.append(e('p','Cần hai tài khoản ngân hàng khác nhau tại cơ sở này.'));
+      else{
+       const a=selection(banks),b=selection(banks),g=e('textarea'),dest=input('text',(c?.targets||['owner']).join(','));
+       a.value=c?.income||'';b.value=c?.expense||'';g.value=JSON.stringify(c?.grants||[]);
+       const config=e('details');
+       config.append(e('summary','Cấu hình chuyển nội bộ'),field('THU',a),field('CHI',b),
+        field('Quyền JSON · member tg:ID hoặc web:tên, rights gồm create, confirm, edit, cancel, history, reconcile',g),
+        field('Thông báo · owner, tg:ID có quyền history, stock-group (Zalo)',dest),
+        button('Lưu cấu hình',()=>{
+         let grants;
+         try{grants=JSON.parse(g.value)}catch{msg.textContent='Kiểm tra JSON phân quyền.';return}
+         if(a.value&&b.value&&a.value!==b.value&&confirm('Lưu cấu hình THU → CHI cho cơ sở đang chọn?'))
+          write({op:'setup',income:a.value,expense:b.value,grants,targets:dest.value.split(',').map(s=>s.trim()).filter(Boolean)});
+        }));
+       box.append(config);
+      }
+     }
+     if(t.configured&&can('create')){
+      const n=input('number'),note=input('text'),ref=input('text');
+      n.min='1';n.step='1';
+      box.append(field('Số tiền đã chuyển thủ công (đ)',n),field('Nội dung',note),field('Mã ngân hàng',ref),
+       button('Xem trước',()=>write({op:'draft',amount:Number(n.value),note:note.value,bankRef:ref.value})));
+     }
+     for(const d of t.drafts){
+      const line=e('p',d.display);line.style.whiteSpace='pre-line';box.append(line);
+      if(can('confirm'))box.append(button(d.warning?'Xác nhận lần hai':'Xác nhận',()=>write({op:d.warning?'again':'confirm',draftId:d.id,warning:d.warning})));
+      box.append(button('Bỏ phiếu nháp',()=>write({op:'discard',draftId:d.id})));
+     }
+     for(const row of [...t.transactions].reverse()){
+      const line=e('p',row.display);line.style.whiteSpace='pre-line';box.append(line);
+      if(row.status==='cancelled')continue;
+      const version={tx:row.tx,version:row.id};
+      for(const mode of ['edit','cancel'])if(can(mode))box.append(button(mode==='edit'?'Sửa':'Hủy giao dịch',()=>{
+       const amount=mode==='edit'?Number(prompt('Số tiền mới (đ)',row.value)):0;
+       if(mode==='edit'&&!amount)return;
+       const reason=prompt('Lý do điều chỉnh sổ');
+       if(reason)write({...version,op:'draft',mode,amount,reason});
+      }));
+      if(can('reconcile'))for(const status of ['matched','missing'])if(row.status!==status)
+       box.append(button(status==='matched'?'Đã nhận đủ':'CHI chưa nhận',()=>write({...version,op:'reconcile',status})));
+     }
+     if(t.history.length)box.append(table(['Thời gian','Mã','Thao tác','Người thực hiện','Lý do'],t.history.map(r=>[new Date(r.at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),r.tx,r.op+' · '+r.status,r.actor,r.reason||''])));
+    }
     section('Công nợ và quyết toán',true).append(table(['Nguồn','Ngày','Phải thanh toán','Đã xác nhận','Còn thiếu','Thừa'],v.obligations.map(o=>[o.code||o.id,o.day,money(o.amount),money(o.paid),money(o.due),money(o.excess)])));
     const actions={...(v.audit?{grant:'Phân quyền cơ sở'}:{}),fund:'Tạo quỹ',adjust:'Điều chỉnh đảo phiếu',categories:'Danh mục thu chi',policy:'Cấu hình quyết toán',income:'Thu khác',expense:'Chi phí',purchase:'Mua hàng',bill:'Phải trả',receivable:'Phải thu',payment:'Thanh toán công nợ',transfer:'Chuyển quỹ',count:'Đối soát',close:'Chốt doanh thu',remit:'Chuyển về bếp',accept:'Bếp xác nhận',rule:'Cấu hình quy tắc',evidence:'Chứng từ',explain:'Giải trình',extend:'Duyệt gia hạn',resolve:'Duyệt đóng'};
     const form=section('Tạo phiếu và cấu hình',true),kind=selection(Object.entries(actions)),fields=grid(),feedback=e('p');

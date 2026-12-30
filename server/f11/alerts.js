@@ -1,3 +1,4 @@
+import {configOf,posted} from './internal.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {check,last,scope} from './ledger.js';
 import {catalog} from './catalog.js';
@@ -82,6 +83,20 @@ export function monitor(db,branch,now,day){
     if(!configured('TB.18',retry)||result?.attempt!==attempts.length||!reminders['TB.18']({retryable:result.result==='retry',attempts:attempts.length,retryAt:result.at+retry.interval},retry,now))continue;
    }
    jobs.push({job,ref:issue.id,rule,code:v.code,attempt:attempts.length+1,channel:c.channel,recipient:rule==='TB.15'?c.supervisor:c.recipient,issue:v});
+  }
+ }
+ // Snapshot recipients at posting. Revocation also stops pending deliveries.
+ const pair=configOf(rows);
+ if(pair)for(const issue of posted(rows)){
+  const origin=rows.find(r=>r.id===issue.notificationConfig);
+  for(const recipient of origin?.targets||[]){
+   if(!pair.targets.includes(recipient))continue;
+   const job=hash(['internal',issue.id,recipient]),previous=rows.filter(r=>r.job===job);
+   const n=previous.filter(r=>r.type==='claim').length,result=previous.findLast(r=>r.type==='delivery');
+   if(n&&result?.attempt!==n)continue;
+   const retry=cfg['TB.18'];
+   if(n&&result.result!=='cancelled'&&!(configured('TB.18',retry)&&reminders['TB.18']({retryable:result.result==='retry',attempts:n,retryAt:result.at+retry.interval},retry,now)))continue;
+   jobs.push({job,ref:issue.id,rule:'internal',code:'internal',attempt:n+1,channel:recipient==='stock-group'?'zalo':'telegram',recipient,issue});
   }
  }
  const summary=jobs.filter(j=>j.rule==='TB.17');
