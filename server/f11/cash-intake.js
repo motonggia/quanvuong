@@ -1,0 +1,147 @@
+import {createHash} from 'node:crypto';
+import {token20} from './photo20.js';
+import {googleRpc} from '../google-data.js';
+import {money} from '../reports/format.js';
+import {command,project,last} from './ledger.js';
+import {finance11} from './service.js';
+import {fundName,suffix} from './fund-labels.js';
+import {parseTopup,role} from './topup-core.js';
+import {voucher} from '../vouchers.js';
+import {manageRows} from './manage20.js';
+import approved from '../../docs/finance-v1.1/approved.json' with {type:'json'};
+
+const menus={
+ in:{sale:'Thu bán hàng',debt:'Thu công nợ',capital:'Chủ quán bổ sung quỹ',transfer:'Nhận chuyển nội bộ',income:'Thu khác'},
+ out:{purchase:'Mua hàng trả ngay',bill:'Trả công nợ nhà cung cấp',operation:'Chi vận hành',periodic:'Chi định kỳ',transfer:'Chuyển nội bộ',other:'Chi khác'}
+};
+const idFor=s=>createHash('sha256').update(s).digest('hex').slice(0,32);
+const amount=s=>parseTopup(s.replace(/(?:đ|vnd)$/i,'').trim().replace(/^(\d{1,3}(?:,\d{3})+)$/,v=>v.replaceAll(',',''))+' | OK')?.value;
+const valid=s=>s&&s.length<=90&&!/[<>\r\n]/.test(s);
+export async function intake({m,callback,chatId,send,env,rpc=googleRpc,image}){
+ if(chatId!==String(env.TELEGRAM_MANAGER_CHAT_ID))return false;
+ const text=m?.text?.trim()||'',parent=m?.reply_to_message;
+ const reply=parent?.from?.is_bot&&String(parent.from.id)===env.TELEGRAM_BOT_TOKEN.split(':')[0]&&parent.text?.match(/#QVT ([\w-]{14}):(\d+)/);
+ const cb=callback?.data?.match(/^tc:([\w-]{14}):(\d+):(\w+)$/);
+ const line=!parent&&text.match(/^(?:(?:thu|chi|nạp|chuyển)\s+)?(\d[\d.,]*\s*(?:tr|k|đ|vnd)?)(?:\s+(.+))?$/i);
+ if(!image&&!reply&&!cb&&(!line||!amount(line[1])))return false;
+ const actor='tg:'+chatId,user={id:actor,owner:true},key=(cb||reply)?.[1]||token20(env,'tc:'+m.message_id);
+ const step=Number((cb||reply)?.[2]||0);
+ const state=data=>rpc({op:'tg_book_state',actor,key,...data});
+ const say=async(text,rows=[],force=false)=>{
+  await send('sendMessage',{chat_id:chatId,text,reply_markup:force?{force_reply:true}:{inline_keyboard:rows}});
+  return true;
+ };
+ const stale=()=>say('Phiếu đã đổi hoặc hết hạn. Kiểm tra sổ trước khi nhập lại.');
+ try{
+  if(cb)await send('answerCallbackQuery',{callback_query_id:callback.id}).catch(()=>{});
+  const s=step?await state({read:true}):image||{value:amount(line[1]),memo:valid(line[2])?line[2]:''};
+  if(!s||step&&(s.step!==step||s.done))return stale();
+  const save=()=>state({expected:step,next:{...s,step:step+1}});
+  const show=async(title,rows=[],field='')=>{
+   s.field=field;
+   await save();
+   const buttons=rows.map(row=>row.map(([text,op])=>({text,callback_data:'tc:'+key+':'+(step+1)+':'+op})));
+   if(image&&!field)return voucher({m,env,send,chatId,rpc,intro:title,extra:buttons,compact:true});
+   return say(title+(field?'\n#QVT '+key+':'+(step+1):''),buttons,!!field);
+  };
+  const back=[['Quay lại','back'],['Hủy','stop']];
+  const action=cb?.[3]||'';
+  if(action==='stop'||reply&&/^hủy$/i.test(text)){s.done=true;await save();return say('Đã hủy nháp. Chưa ghi sổ.')}
+  if(action==='fix'||!s.value&&!reply)return show('Nhập số tiền hoặc gõ Hủy.',[],'value');
+  if(reply){
+   if(s.field==='value'){
+    if(!amount(text))return say('Số tiền không hợp lệ. Trả lời lại tin vừa rồi.');
+    s.value=amount(text);
+   }else if(s.field==='details'){
+    const [ref,note,...extra]=text.split('|').map(x=>x.trim());
+    if(!/^[\w./-]{2,80}$/.test(ref)||extra.length||note&&!valid(note))return say('Kiểm tra mã và nội dung rồi trả lời lại.');
+    s.reference=ref.toUpperCase();s.memo=note||'';
+   }else if(s.field==='partner'){
+    const [name,bank,tail,...extra]=text.split('|').map(x=>x.trim());
+    if(!valid(name)||!valid(bank)||/\d{5}/.test(name+bank)||!/^\d{4}$/.test(tail)||extra.length)return say('Trả lời lại bằng Tên | Ngân hàng | 4 số cuối.');
+    s.partner={name,bank,tail};s.remember=true;
+   }else return stale();
+  }
+  if(!step||action==='back'||s.field==='value'){
+   for(const k of ['dir','kind','fund','source','debt','partner','remember','entry','skip','matched','options','partners','warned'])delete s[k];
+   const title=['■ GIAO DỊCH MỚI ■','▪ Số tiền · '+money(s.value),s.stamp,s.reference,s.recipient,s.bank,s.tail&&'▪ Đuôi tài khoản đọc từ ảnh · '+s.tail,s.memo,s.warning,'🟡 Thu hay Chi? Chưa ghi sổ.'].filter(Boolean).join('\n');
+   return show(title,[[['🟢 THU','in'],['🔴 CHI','out']],[['Sửa số tiền','fix'],['Hủy','stop']]]);
+  }
+  if(['in','out'].includes(action)){
+   s.dir=action;
+   return show(money(s.value)+' · Chọn loại '+(action==='in'?'thu':'chi'),[...Object.entries(menus[action]).map(([k,v])=>[[v,k]]),back]);
+  }
+  const db=await rpc({op:'f11_read'});
+  if(action==='yes'||action==='again'){
+   if(!s.entry||s.entry.revision!==db.revision||s.entry.type==='topupDraft')return stale();
+   if(s.negative&&action==='yes'){s.warned=true;return show('🔴 Số dư sẽ âm. Xác nhận lần hai?',[[['Xác nhận lần hai','again']],back])}
+   if(s.negative&&!s.warned)return stale();
+   s.done=true;await save();
+   await finance11(rpc,user,'telegram',s.entry,true);
+   return say('Đã ghi sổ · '+money(s.value)+'\n/quytien',manageRows(s.entry.id,s.photo20));
+  }
+  if(Object.hasOwn(menus[s.dir]||{},action))s.kind=action;
+  const kind=s.kind,label=menus[s.dir]?.[kind],incoming=s.dir==='in';
+  if(!label)return stale();
+  const top=['capital','transfer'].includes(kind);
+  const accounts=db.branches.filter(b=>b.active).flatMap(b=>project(db,b.id).funds.map(f=>({...f,branchName:b.name})));
+  const options=accounts.filter(f=>!top||role(f)==='CHI');
+  const pick=(list,title,field)=>{
+   if(!list.length)return show('Chưa có '+title+'. Chưa ghi sổ.',[back]);
+   s.options=list.map(x=>x.id);s.select=field;
+   return show('Chọn '+title,[...list.map((x,i)=>[[x.title||x.branchName+' · '+fundName(x,env),'pick'+i]]),back]);
+  };
+  if(/^pick\d+$/.test(action)&&s.options){s[s.select]=s.options[Number(action.slice(4))];delete s.options}
+  if(!s.fund&&options.length===1&&(!s.tail||!incoming||suffix(options[0],env)===s.tail))s.fund=options[0].id;
+  const f=options.find(x=>x.id===s.fund);
+  if(!f)return pick(options,(s.tail&&incoming?'quỹ nhận, kiểm tra lại đuôi '+s.tail:'quỹ giao dịch'),'fund');
+  const branch=f.branch,{rows,obligations}=project(db,branch);
+  const sources=accounts.filter(x=>x.branch===branch&&role(x)==='THU');
+  if(kind==='transfer'&&sources.length===1)s.source=sources[0].id;
+  const source=sources.find(x=>x.id===s.source);
+  if(kind==='transfer'&&!source)return pick(sources,'quỹ THU cùng cơ sở','source');
+  const due=obligations.filter(x=>x.due>0&&({sale:['sale'],debt:['sale','receivable'],bill:['bill']}[kind]||[]).includes(x.type));
+  const debt=due.find(x=>x.id===s.debt);
+  if(['sale','debt','bill'].includes(kind)&&!debt)return pick(due.map(x=>({...x,title:(x.code||x.note||x.id)+' · '+money(x.due)})),'khoản còn nợ','debt');
+  if(debt&&s.value>debt.due)return show('🔴 Vượt số còn nợ '+money(debt.due),[[['Sửa số tiền','fix']],back]);
+  if(action==='details'||!s.reference)return show((f.kind==='bank'?'Mã chuyển khoản':'Mã chứng từ')+' | Nội dung (tùy chọn)\nHoặc gõ Hủy.',[],'details');
+  if(!top&&f.kind==='bank'){
+   if(action==='partner'){delete s.partner;delete s.matched;delete s.skip;return show('Tên đối tác | Ngân hàng | 4 số cuối\nChỉ lưu khi xác nhận ghi sổ. Hoặc gõ Hủy.',[],'partner')}
+   if(action==='skip'){s.skip=true;delete s.partner;delete s.matched}
+   const saved=new Map();
+   for(const r of rows)if(r.partner20&&r.partner20.dir===s.dir&&!rows.some(x=>x.ref===r.id&&x.type==='adjust'&&!x.newAmount)){
+    const p=r.partner20;saved.set(JSON.stringify([p.name,p.bank,p.tail]),p);
+   }
+   const partners=[...saved.values()];
+   const norm=x=>x?.trim().toLowerCase();
+   const matches=partners.filter(p=>!incoming&&s.tail===p.tail&&(!s.bank||norm(s.bank)===norm(p.bank))&&(!s.recipient||norm(s.recipient)===norm(p.name)));
+   if(partners.filter(p=>p.tail===s.tail).length===1&&matches.length===1&&!s.partner&&!s.skip&&!action.startsWith('use')){
+    s.partner=matches[0];
+    s.matched=true;
+   }
+   if(action.startsWith('use')&&s.partners)s.partner=s.partners[Number(action.slice(3))];
+   if(!s.partner&&!s.skip){
+    s.partners=partners.slice(-25);
+    return show('Đối tác · '+label+(s.tail?'\nẢnh có đuôi '+s.tail+'. Kiểm tra đúng bên gửi hoặc nhận.':''),[...s.partners.map((p,i)=>[[p.name+' · '+p.bank+' • '+p.tail,'use'+i]]),[['Lưu tài khoản mới','partner'],['Bỏ qua','skip']],back]);
+   }
+  }
+  const id=idFor(key+':'+step),base={branch,id,revision:db.revision,confirmed:true,...(s.photo20?{photo20:s.photo20}:{})};
+  const v=s.value;
+  if(top){
+   const input={...base,type:'topupDraft',origin:source?.id||null,destination:f.id,value:v,reference:s.reference,memo:s.memo||''};
+   const event=command(db,user,input,'telegram',Date.now(),approved);
+   s.done=true;await save();
+   await finance11(rpc,user,'telegram',input,true);
+   const button=(text,op)=>({text,callback_data:'nq:'+op+':'+id});
+   return say([label+' · '+money(v),s.reference,s.stamp,s.memo,'Ngày ghi sổ · '+event.day,source&&fundName(source,env)+' · '+money(source.balance)+' → '+money(source.balance-v),f.branchName+' · '+fundName(f,env)+' · '+money(f.balance)+' → '+money(f.balance+v),event.shortfall&&'🔴 Thiếu '+money(event.shortfall),'Chưa ghi sổ. Kiểm tra ngày và tiền đã nhận.'].filter(Boolean).join('\n'),[[button('Đúng · Xác nhận ghi sổ','confirm'),button('Sai · Sửa','edit')],[button('Chọn lại nguồn','redo'),button('Hủy','cancel')]]);
+  }
+  const category=(last(rows,'categories')?.categories||db.categories||approved.categories).find(c=>c.id===kind&&c.active!==false);
+  const entry={...base,type:debt?'payment':incoming?'income':'expense',amount:v,note:[label,s.memo].filter(Boolean).join(' · '),[incoming?'to':'from']:f.id,...(f.kind==='bank'?{bankRef:s.reference}:{}),...(debt?{ref:debt.id,expected:debt.due}:{document:s.reference,category:category?.id}),...(s.partner?{partner20:{...s.partner,dir:s.dir,kind},party:s.partner.name}:{})};
+  const event=command(db,user,entry,'telegram',Date.now(),approved);
+  const after=f.balance+(incoming?v:-v);
+  entry.intake20=event.day;s.entry=entry;s.warned=false;s.negative=after<0&&!incoming;
+  return show(['■ '+label.toUpperCase()+' ■',money(v)+' · '+event.day,s.stamp,s.reference,s.memo,s.matched&&'🟡 Đối tác gợi ý theo đuôi, kiểm tra trước khi ghi',s.partner&&s.partner.name+' · '+s.partner.bank+' • '+s.partner.tail,debt&&(debt.code||debt.note||debt.id)+' · Còn nợ '+money(debt.due-v),f.branchName+' · '+fundName(f,env),money(f.balance)+' → '+money(after),'🟡 Chưa ghi sổ. Kiểm tra ngày và thông tin.'].filter(Boolean).join('\n'),[[['Đúng · Ghi sổ','yes'],['Sai · Sửa','details']],[['Sửa số tiền','fix'],...(f.kind==='bank'?[['Sửa đối tác','partner'],['Bỏ đối tác','skip']]:[])],back]);
+ }catch(e){
+  return say(({BANK_CONFLICT:'🔴 Trùng giao dịch. Không ghi thêm.',DUPLICATE_DOCUMENT:'Trùng chứng từ.',DAY_CLOSED:'Ngày đã chốt.',CATEGORY_REQUIRED:'Kiểm tra danh mục tại cơ sở.'})[e.message]||'Chưa xác minh kết quả. Kiểm tra /quytien trước khi nhập lại.');
+ }
+}

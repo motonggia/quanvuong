@@ -41,6 +41,7 @@
 | 18 | Gửi ảnh quỹ | Telegram riêng đầy đủ, hai nhóm rút gọn | Mô phỏng đã đạt | Kiểm tra trạng thái từng đích khi có giao dịch thật, không tạo giao dịch thử. |
 | 19 | Nạp quỹ | /napquy và nút Nạp tiền, vốn chủ hoặc THU → CHI | Kiểm thử cách ly | Kiểm tra mã quỹ và giao dịch thật, không tự tạo số dư. |
 | 20 | Nạp quỹ từ ảnh | Chat riêng, chọn nguồn, Đúng hoặc Sai, sửa, hoàn, hủy | Đạt cách ly, chưa có giao dịch thật | Xác minh phiếu, chứng từ, số dư và ba đích sau khi chủ quán xác nhận. |
+| 21 | Thu và Chi | Ảnh hoặc chữ, 11 lựa chọn, lưu đối tác khi duyệt, sửa và hoàn | Kiểm thử cách ly | Đối chiếu giao dịch thật và chứng từ sau xác nhận. Khôi phục bản c0dc9e6 nếu cần, giữ lịch sử sổ. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 

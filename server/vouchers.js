@@ -52,7 +52,7 @@ export async function download(file,send,env){
  return Buffer.concat(chunks);
 }
 
-export async function voucher({m,callback,chatId,env,send,rpc=googleRpc,read=download,intro="",extra=[]}){
+export async function voucher({m,callback,chatId,env,send,rpc=googleRpc,read=download,intro="",extra=[],compact=false}){
  const original=m||callback?.message?.reply_to_message;
  const file=original?.photo?.at(-1)||original?.document;
  const id=original?.message_id;
@@ -76,6 +76,7 @@ export async function voucher({m,callback,chatId,env,send,rpc=googleRpc,read=dow
   cmd=s;
  }
  if(cmd==='cancel')return respond('Đã hủy. Không lưu chứng từ.');
+ if(cmd==='menu'&&compact)return respond(intro,[...extra,[btn('Chỉ lưu chứng từ','menu')]]);
  if(cmd==='menu')return respond(intro+'Đã nhận ảnh. Nếu đây là hóa đơn chi, hãy chọn Trả lời trên ảnh hóa đơn và gửi ảnh chuyển khoản để tự đối chiếu.\n\nNếu chỉ lưu một ảnh, chọn giao dịch bên dưới.',[...extra,...Object.entries(kinds).map(([k,v])=>[btn(v,k+'.0')]),cancel]);
  const [kind,action,key]=cmd.split('.');
  if(!Object.hasOwn(kinds,kind))throw Error('KIND');

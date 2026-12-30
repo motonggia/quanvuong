@@ -41,7 +41,7 @@ export function topupCommand({db,user,input,e,rows,funds,day,check}){
  const photo20=(draft||input).photo20;
  if(photo20){
   check(/^[a-f0-9]{64}$/.test(photo20.hash)&&/^[\w-]{1,512}$/.test(photo20.fileId)&&typeof photo20.stamp==='string'&&photo20.stamp.length<32);
-  check(!db.journal.some(r=>r.bankRef&&r.photo20?.hash===photo20.hash),'BANK_CONFLICT');
+  check(!db.journal.some(r=>r.amount&&r.photo20?.hash===photo20.hash),'BANK_CONFLICT');
   e.photo20=photo20;
  }
  const shortfall=from?Math.max(0,value-from.balance):0;

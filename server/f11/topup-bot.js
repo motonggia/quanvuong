@@ -131,6 +131,6 @@ export async function topupBot({m,callback,chatId,env,send,rpc=googleRpc}){
   }
   if(op==='again'&&!warning)return expired();
   const result=await submit(d.origin?'transfer':'capital',warning?{warning:warning.id}:{});
-  return say((result.duplicate?'Đã ghi trước đó.':'Đã ghi sổ.')+'\n'+label(choice.to)+' · Số dư sau giao dịch '+money(d.beforeTo+d.value)+'\n/quytien để xem số dư hiện tại.',manageRows(key('post',d.origin?'transfer':'capital',d.id)));
+  return say((result.duplicate?'Đã ghi trước đó.':'Đã ghi sổ.')+'\n'+label(choice.to)+' · Số dư sau giao dịch '+money(d.beforeTo+d.value)+'\n/quytien để xem số dư hiện tại.',manageRows(key('post',d.origin?'transfer':'capital',d.id),d.photo20));
  }catch(err){return say(errors[err.message]||'Chưa xác minh được kết quả. Kiểm tra /quytien trước khi nhập lại.')}
 }

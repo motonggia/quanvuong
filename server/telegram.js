@@ -11,7 +11,7 @@ function config(env=process.env){
 // Never output raw Telegram responses or exceptions: a request URL may contain the token.
 export async function telegramCall(method,payload={}, {token=process.env.TELEGRAM_BOT_TOKEN,request=fetch}={}){
  if(typeof token!=='string'||!/^\d+:[A-Za-z0-9_-]+$/.test(token))throw Error('TELEGRAM_TOKEN_INVALID');
- if(!['getMe','getChatMember','getFile','editMessageText','getUpdates','getChat','sendMessage','setWebhook','getWebhookInfo','setMyCommands','getMyCommands','editMessageReplyMarkup','answerCallbackQuery'].includes(method))throw Error('TELEGRAM_METHOD_INVALID');
+ if(!['getMe','getChatMember','sendPhoto','sendDocument','getFile','editMessageText','getUpdates','getChat','sendMessage','setWebhook','getWebhookInfo','setMyCommands','getMyCommands','editMessageReplyMarkup','answerCallbackQuery'].includes(method))throw Error('TELEGRAM_METHOD_INVALID');
  let r;
  try{
   r=await request(apiBase+'/bot'+token+'/'+method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(6000)});

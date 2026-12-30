@@ -47,11 +47,11 @@ const [recognized]=await recognize([fs.readFileSync('scripts/fixtures/chi1.png')
 assert.equal(recognized.value,230000);
 assert.equal(extractTransfer('Chuyển tiền không thành công').blocked,true);
 db.journal[0].last4='1234';
-const sample='Chuyển tiền thành công\n3,000,000 VND\n20/01/2026 17:11 • XYZ-2026\n123451234 • Bank';
+const sample='Chuyển tiền thành công\n3,000,000 VND\n20/01/2026 17:11 • XYZ-2026\n123454565 • Bank';
 const image=()=>tg({message:{message_id:++seq,from,chat,date:Math.floor(Date.now()/1000),photo:[{file_id:'file1',file_unique_id:'img'}]}});
 const balance=()=>project(db,'b').funds[0].balance;
 await image();assert.match(last.text,/3tr/);
-await tap('Nạp tiền');await tap('Bếp');assert.equal(balance(),50);
+await tap('🟢 THU');await tap('Chủ quán');assert.match(last.text,/4565/);await tap('Bếp');assert.equal(balance(),50);
 await tap('Sai');await msg('2tr | XYZ-2026',last);
 assert.match(last.text,/2tr/);
 const draft=last;
@@ -87,3 +87,43 @@ assert.equal(archived[0].ref,event.id);
 assert.equal(archived[0].sourceHash,event.photo20.hash);
 assert.equal(buttons.inline_keyboard[1][2].text,'Hủy phiếu');
 console.log('PASS 20 proof and slip archival with isolated storage and private Telegram buttons');
+await msg('chi 2tr');await tap('🔴 CHI');await tap('Chi vận hành');
+await msg('CT-1 | điện',last);await tap('Lưu tài khoản');await msg('Nhà cung cấp | Bank | 0099',last);
+assert.equal(balance(),50);
+await tap('Đúng');assert.match(last.text,/lần hai/);
+await tap('Xác nhận lần hai');assert.equal(balance(),50-2000000);
+assert.equal(db.journal.at(-1).partner20.tail,'0099');
+await msg('3tr');await tap('🔴 CHI');await tap('Chi khác');await msg('CT-2',last);
+await tap('Nhà cung cấp');await tap('Hủy');assert.equal(balance(),50-2000000);
+await msg('3,000,000');await tap('🟢 THU');await tap('Thu khác');await msg('TT-1',last);
+await tap('Bỏ qua');await tap('Đúng');assert.equal(balance(),1000050);
+db.ledger.sales.push({branch:'b',id:'order',code:'DH01',amount:100000,paid:0});
+await msg('100k');await tap('🟢 THU');await tap('Thu bán hàng');await tap('DH01');
+await msg('TT-2',last);await tap('Bỏ qua');await tap('Đúng');assert.equal(balance(),1100050);
+assert.equal(project(db,'b').obligations[0].due,0);
+console.log('PASS 20 Thu Chi wrong suffix, text, saved partner, overspend, cancel and order collection');
+await tap('Hủy phiếu');await msg('nhầm đơn',last);await tap('Đúng');
+assert.equal(project(db,'b').obligations[0].due,100000);
+assert.equal(balance(),1000050);
+console.log('PASS 20 payment cancellation restores order debt and fund');
+for(const [i,title] of ['Mua hàng trả ngay','Chi định kỳ','Chi khác'].entries()){
+ await msg('1k');await tap('🔴 CHI');await tap(title);await msg('COST-'+i,last);
+ await tap('Bỏ qua');const choice=last;await tap('Đúng');await tap('Đúng',choice);
+ assert.equal(balance(),1000050-(i+1)*1000);
+}
+db.journal.push({branch:'b',type:'bill',id:'invoice',note:'NCC01',amount:85000});
+await msg('15k');await tap('🔴 CHI');await tap('Trả công nợ');await tap('NCC01');
+await msg('NCC-1',last);await tap('Bỏ qua');await tap('Đúng');
+assert.equal(project(db,'b').obligations.find(x=>x.id==='invoice').due,70000);
+await msg('1k');await tap('🟢 THU');await tap('Nhận chuyển nội bộ');
+assert.match(last.text,/Chưa có quỹ THU/);
+await msg('1k');await tap('🟢 THU');await tap('Thu công nợ');await tap('DH01');
+await msg('DH-01',last);await tap('Bỏ qua');await tap('Đúng');
+assert.equal(project(db,'b').obligations[0].due,99000);
+db.journal.push({type:'fund',id:'thu',branch:'b',kind:'bank',name:'THU',opening:2000});
+for(const [direction,title,ref] of [['🔴 CHI','Chuyển nội bộ','NB01'],['🟢 THU','Nhận chuyển nội bộ','NB02']]){
+ await msg('1k');await tap(direction);await tap(title);await msg(ref,last);await tap('Đúng');
+ assert.match(last.text,/Đã ghi sổ/);
+}
+assert.equal(project(db,'b').funds[1].balance,0);
+console.log('PASS 20 all 11 options, supplier and customer debts, replay, one-way transfer');

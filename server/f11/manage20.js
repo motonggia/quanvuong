@@ -9,7 +9,7 @@ import {googleRpc} from '../google-data.js';
 
 const names={edit:'Sửa số tiền',reverse:'Hoàn sổ',cancel:'Hủy phiếu'};
 const btn=(text,op,id)=>({text,callback_data:'mg:'+op+':'+id});
-export const manageRows=id=>[[btn('Xem phiếu','view',id),btn('Gửi lại ảnh phiếu','resend',id)],[...Object.entries(names).map(([op,name])=>btn(name,op,id))]];
+export const manageRows=(id,photo=false)=>[[btn('Xem phiếu','view',id),btn('Gửi lại ảnh phiếu','resend',id),...(photo?[btn('Xem chứng từ','proof',id)]:[])],[...Object.entries(names).map(([op,name])=>btn(name,op,id))]];
 export async function manage20({m,callback,chatId,env,send,rpc=googleRpc}){
  const cb=callback?.data?.match(/^mg:([a-z]+):([\w-]{14,36})$/);
  const parent=m?.reply_to_message;
@@ -28,13 +28,18 @@ export async function manage20({m,callback,chatId,env,send,rpc=googleRpc}){
   const s=await state({read:true});
   if(form&&s?.step!==1||['yes','no'].includes(op)&&s?.step!==2)return stale();
   const db=await rpc({op:'f11_read'});
-  const e=db.journal.find(x=>x.id===(s?.ref||cb?.[2])&&['capital','transfer','income','expense','purchase'].includes(x.type));
+  const e=db.journal.find(x=>x.id===(s?.ref||cb?.[2])&&(['capital','transfer','income','expense','purchase'].includes(x.type)||x.type==='payment'&&x.intake20&&!x.operation));
   if(!e)return stale();
-  const last=db.journal.findLast(x=>x.type==='adjust'&&x.ref===e.id);
+  const last=db.journal.findLast(x=>x.type==='adjust'&&x.ref===e.id||x.type==='payment'&&x.adjustRef===e.id);
   const old=last?last.newAmount||0:e.amount;
   const version=last?.id||e.id;
   const title=(e.note||e.type)+' · '+money(old)+'\n'+(e.bankRef||'')+' · '+e.day;
-  if(op==='view')return say(title+(last?'\n'+last.note:'')+(old?'':'\nĐã hoàn hoặc hủy.'),old?manageRows(e.id):[]);
+  if(op==='proof'&&e.photo20){
+   const method=e.photo20.document?'sendDocument':'sendPhoto';
+   await send(method,{chat_id:chatId,[e.photo20.document?'document':'photo']:e.photo20.fileId});
+   return true;
+  }
+  if(op==='view')return say(title+(last?'\n'+last.note:'')+(old?'':'\nĐã hoàn hoặc hủy.'),old?manageRows(e.id,e.photo20):[]);
   if(op==='resend'){
    const claim=db.journal.find(x=>x.type==='slipClaim'&&x.slip===e.id);
    if(!claim)return say('Chưa có ảnh phiếu lưu trữ.');
@@ -61,9 +66,9 @@ export async function manage20({m,callback,chatId,env,send,rpc=googleRpc}){
   }
   if(!['yes','no'].includes(op))return stale();
   await state({expected:2,next:{step:3}});
-  if(op==='no')return say('Đã bỏ thay đổi.',manageRows(e.id));
+  if(op==='no')return say('Đã bỏ thay đổi.',manageRows(e.id,e.photo20));
   const id=createHash('sha256').update(key).digest('hex').slice(0,32);
-  await finance11(rpc,{owner:true,id:actor},'telegram',{id,type:'adjust',operation:s.op,branch:e.branch,ref:e.id,version,amount:old,newAmount:s.value,note:names[s.op]+' · '+s.reason,confirmed:true,revision:s.revision},true);
-  return say('Đã điều chỉnh sổ · '+money(old)+' → '+money(s.value),s.value?manageRows(e.id):[]);
+  await finance11(rpc,{owner:true,id:actor},'telegram',{id,...(e.type==='payment'?{type:'payment',adjustRef:e.id}:{type:'adjust'}),operation:s.op,branch:e.branch,ref:e.id,version,amount:old,newAmount:s.value,note:names[s.op]+' · '+s.reason,confirmed:true,revision:s.revision},true);
+  return say('Đã điều chỉnh sổ · '+money(old)+' → '+money(s.value),s.value?manageRows(e.id,e.photo20):[]);
  }catch(err){return err.message==='DAY_CLOSED'?say('Ngày đã chốt. Không điều chỉnh.'):stale()}
 }

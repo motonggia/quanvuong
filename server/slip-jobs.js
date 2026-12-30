@@ -42,7 +42,7 @@ async function notify(target,png,d,env,request){
  if(!env.TELEGRAM_BOT_TOKEN||!(target==='owner'?/^[1-9]\d*$/:/^-[1-9]\d*$/).test(chat))return 'failed';
  const body=new FormData();
  body.append('chat_id',chat);body.append('caption',caption);
- if(target==='owner'&&d.manageId)body.append('reply_markup',JSON.stringify({inline_keyboard:manageRows(d.manageId)}));
+ if(target==='owner'&&d.manageId)body.append('reply_markup',JSON.stringify({inline_keyboard:manageRows(d.manageId,d.hasProof)}));
  body.append('photo',new Blob([png],{type:'image/png'}),d.code+'.png');
  try{
   const res=await request('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN+'/sendPhoto',{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(15000)});
@@ -75,17 +75,17 @@ export async function processSlips(rpc,env,{only,read=download,render=renderSlip
  const docs=await rpc({op:'voucher_list'});
  for(const {e,index,kind} of pending.slice(0,4)){
   try{
-   if(e.photo20&&e.bankRef){
+   if(e.photo20&&e.amount){
     const bytes=await read({file_id:e.photo20.fileId},telegramCall,env);
     if(hash(bytes)!==e.photo20.hash)throw Error('IMAGE_CHANGED');
     const img=await optimize(bytes);
-    const doc=await rpc({op:'voucher_save',actor:e.actor,kind:'income',ref:e.id,label:'Ảnh chuyển khoản',sourceHash:e.photo20.hash,format:img.format,data:img.bytes.toString('base64')});
+    const doc=await rpc({op:'voucher_save',actor:e.actor,kind:e.to?'income':'expense',ref:e.id,label:'Ảnh chuyển khoản',sourceHash:e.photo20.hash,format:img.format,data:img.bytes.toString('base64')});
     if(!doc?.id)throw Error('ARCHIVE_FAILED');
     if(!docs.some(x=>x.id===doc.id))docs.push({id:doc.id,label:'Ảnh chuyển khoản',ref:e.id});
    }
    const original=describeSlip(db,e,index,docs.filter(v=>v.ref===e.id&&!v.label.startsWith('QV · ')));
    const d=managerialSlip(original,e);
-   if(['income','expense','purchase','capital','transfer'].includes(e.type))d.manageId=e.id;
+   if(['income','expense','purchase','capital','transfer'].includes(e.type)||e.intake20){d.manageId=e.id;d.hasProof=!!e.photo20}
    const png=await render(d);
    if(png.length>2999999||png.length<100)throw Error('INVALID_SIZE');
    // Drive's legacy collection key is separate from the visible document type.

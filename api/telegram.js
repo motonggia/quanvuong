@@ -1,3 +1,4 @@
+import {intake} from '../server/f11/cash-intake.js';
 import {photoMenu} from '../server/f11/photo20.js';
 import {topupBot} from '../server/f11/topup-bot.js';
 import {privateChat} from '../server/private-chat.js';
@@ -54,7 +55,7 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
   }catch{return reply('delivery_pending',503)}
  }
  if(ownerPrivate&&env.QV_FINANCE11==='true'){
-  try{if(await topupBot({m,callback,chatId,env,send,rpc}))return reply('sent')}
+  try{if(await intake({m,callback,chatId,env,send,rpc}))return reply('sent');if(await topupBot({m,callback,chatId,env,send,rpc}))return reply('sent')}
   catch{return reply('delivery_pending',503)}
  }
  const launch=ownerPrivate&&callback?.data?.match(/^book:(dauky|phieuchi|sodu)$/);

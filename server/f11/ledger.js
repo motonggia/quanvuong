@@ -153,8 +153,39 @@ export function command(db,user,input,source,now=Date.now(),expenseCalendar=null
  const calendar=policy||db.journal.findLast(r=>r.type==='policy'&&r.kitchen===branch);
  // Receipts and expenses need a business date even before settlement is configured.
  e.day=businessDay(now,calendar||(['income','expense','payment','adjust'].includes(type)?expenseCalendar:null));
+ if(input.photo20||input.partner20||input.intake20){
+  check(user.owner&&source==='telegram'&&['income','expense','payment'].includes(type),'FORBIDDEN');
+  check(!rows.some(r=>r.type==='close'&&r.day===e.day),'DAY_CLOSED');
+  if(input.intake20){check(input.intake20===e.day,'DAY_CLOSED');e.intake20=true}
+  if(input.photo20){
+   const {hash,fileId,stamp}=input.photo20;
+   check(/^[a-f0-9]{64}$/.test(hash)&&/^[\w-]{1,512}$/.test(fileId)&&typeof stamp==='string'&&stamp.length<32);
+   check(!db.journal.some(r=>r.amount&&r.photo20?.hash===hash),'BANK_CONFLICT');
+   e.photo20={hash,fileId,stamp,document:input.photo20.document===true};
+  }
+  if(input.partner20){
+   const {name,bank,tail,dir,kind}=input.partner20;
+   check(text(name)&&text(bank)&&!/[0-9]{5}/.test(name+bank)&&/^\d{4}$/.test(tail)&&['in','out'].includes(dir)&&text(kind));
+   e.partner20={name,bank,tail,dir,kind};
+  }
+ }
  const {amount,ref,note,bankRef}=input;
  check(integer(amount)&&text(note));
+ if(type==='payment'&&input.operation){
+  check(user.owner&&source==='telegram','FORBIDDEN');
+  const original=rows.find(x=>x.id===input.adjustRef&&x.type==='payment'&&x.intake20&&!x.operation);
+  check(original,'INVALID_ADJUSTMENT');
+  const prior=rows.findLast(x=>x.type==='payment'&&x.adjustRef===original.id);
+  const {version,newAmount,operation}=input;
+  check(version===(prior?.id||original.id)&&amount===(prior?prior.newAmount:original.amount)&&amount>0,'INVALID_ADJUSTMENT');
+  check(operation==='edit'?integer(newAmount)&&newAmount>0&&newAmount!==amount:['reverse','cancel'].includes(operation)&&newAmount===0);
+  check(!rows.some(x=>x.type==='close'&&[original.day,e.day].includes(x.day)),'DAY_CLOSED');
+  const debt=obligations.find(o=>o.id===original.ref),delta=newAmount-amount;
+  check(debt&&debt.due>=delta&&debt.paid+delta>=0,'BALANCE_CHANGED');
+  const side=original.to?'to':'from',account=fund(original[side]);
+  check(Number.isSafeInteger(account.balance+(original.to?delta:-delta)),'OVERFLOW');
+  return {...e,adjustRef:original.id,ref:original.ref,oldAmount:amount,newAmount,amount:delta,version,note,operation,[side]:account.id};
+ }
  if(type==='adjust'){
   scope(db,user,branch,'approve');
   const original=rows.find(r=>r.id===ref&&['income','expense','purchase','transfer','capital'].includes(r.type));
@@ -198,7 +229,7 @@ export function command(db,user,input,source,now=Date.now(),expenseCalendar=null
  if(input.dueAt!=null){check(integer(input.dueAt));e.dueAt=input.dueAt}
  switch(type){
   case 'income':case 'expense':case 'purchase':case 'bill':case 'receivable':{
-   const categories=last(rows,'categories')?.categories;
+   const categories=last(rows,'categories')?.categories||(input.intake20?(db.categories||expenseCalendar?.categories):null);
    if(categories){
     const selected=categories.find(c=>c.id===input.category);
     check(selected,'CATEGORY_REQUIRED');e.category=selected;

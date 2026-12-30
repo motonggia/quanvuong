@@ -4,6 +4,7 @@ import {stamp} from './reports/format.js';
 const base=readFileSync(new URL('./invoice-template-v1_16.html',import.meta.url),'utf8');
 export const titles={HD:'Hóa đơn bán lẻ',CB:'Phiếu cấp bù',DC:'Điều chỉnh đơn hàng',HDH:'Phiếu hủy đơn hàng',PT:'Phiếu thu',PC:'Phiếu chi',NB:'Chuyển tiền nội bộ',DK:'Số dư đầu kỳ',DS:'Đối soát số dư',CN:'Xác nhận công nợ',QT:'Phiếu quyết toán',DCT:'Điều chỉnh giao dịch',NK:'Phiếu nhập kho',XK:'Phiếu xuất kho',KK:'Phiếu kiểm kê',SX:'Phiếu sản xuất',HH:'Phiếu hao hụt',CK:'Phiếu chuyển kho'};
 export function slipType(e){
+ if(e.type==='payment'&&e.adjustRef)return 'DCT';
  if(e.type==='payment')return e.to?'PT':'PC';
  if(e.type==='internal')return ['posted','reconciled'].includes(e.op)?'NB':null;
  return ({capital:'PT',income:'PT',expense:'PC',purchase:'PC',fund:'DK',count:'DS',bill:'CN',receivable:'CN',close:'QT',adjust:'DCT',transfer:'NB',remit:'PC',accept:'PT',free:'CB',inventory:'KK',production:'SX',inbound:'NK',outbound:'XK',loss:'HH',move:'CK',orderEdit:'DC',orderCancel:'HDH'})[e.type]||null;
@@ -72,7 +73,7 @@ export function describeSlip(db,e,index,proofs=[]){
  }else if(kind==='CN'){
   add('Loại',e.type==='bill'?'Phải trả':'Phải thu');add('Nội dung',e.note);add('Chứng từ',e.document);add('Đến hạn',e.dueAt?stamp(e.dueAt):null);
  }else if(['DCT','HDH','DC'].includes(kind)){
-  add('Phiếu gốc',e.ref);add('Trước điều chỉnh',vnd(e.oldAmount??source?.amount));add('Sau điều chỉnh',vnd(e.newAmount??(kind==='DC'?null:0)));add('Lý do',e.note);
+  add('Phiếu gốc',e.adjustRef||e.ref);add('Trước điều chỉnh',vnd(e.oldAmount??source?.amount));add('Sau điều chỉnh',vnd(e.newAmount??(kind==='DC'?null:0)));add('Lý do',e.note);
  }else{
   if(e.receipt&&kind==='NK')add('Phiếu nhập gốc',e.receipt);
   if(e.sku)add('Mã hàng',e.sku);
