@@ -2,7 +2,9 @@ import {verifyDirectory} from '../server/f11/directory.js';
 import {role} from '../server/f11/topup-core.js';
 import {setupGreetings} from './setup-greetings.mjs';
 import {chatCache,readChat,snapshotForChat} from '../server/assistant-cache.js';
-import {fundLine} from '../server/f11/fund-labels.js';
+import {createWirePayment} from '../server/invoice-payment.js';
+import {receivingConfig} from '../server/f11/transfer-first.js';
+import {fundLine,suffix} from '../server/f11/fund-labels.js';
 import {verifyFinance} from './verify-finance-release.mjs';
 import {checkSource} from './check-business-source.mjs';
 import assert from 'node:assert/strict';
@@ -50,6 +52,18 @@ async function verify(){
   }
   const banks=db.journal.filter(f=>f.type==='fund'&&db.branches.some(b=>b.active&&b.id===f.branch));
   const dest=banks.filter(f=>role(f)==='CHI');
+  if(process.env.VERCEL_ENV==='production'&&process.env.QV_RECEIVING_QR){
+   const target=JSON.parse(process.env.QV_RECEIVING_QR);
+   const f=dest.find(x=>x.id===target.fund);
+   if(!f||!suffix(f,process.env)||!target.account.endsWith(suffix(f,process.env)))throw Error('RECEIVING_FUND_MISMATCH');
+   const config=receivingConfig(process.env,f.id,suffix(f,process.env));
+   const pending=db.journal.filter(p=>p.type==='wireRequest'&&p.plan.type==='capital'&&p.plan.to===f.id&&!p.plan.photo20&&!db.journal.some(x=>x.wireId===p.id&&x.type!=='wireCheck'));
+   for(const p of pending){
+    if(p.tail!==suffix(f,process.env))throw Error('RECEIVING_TAIL_MISMATCH');
+    await createWirePayment(p.memo,p.plan.amount,config);
+   }
+   console.log('QV_RECEIVING_QR_OK pending='+pending.length);
+  }
   console.log('QV_TOPUP_AVAILABLE',JSON.stringify({destinations:dest.length,paired:dest.filter(d=>banks.some(f=>f.branch===d.branch&&role(f)==='THU')).length}));
   console.log('QV_BOOK_BRIDGE_OK',JSON.stringify({branches:db.branches.filter(x=>x.active).length,banks:db.journal.filter(x=>x.type==='fund'&&x.kind==='bank').length,policies:db.journal.filter(x=>x.type==='policy').length}));
   const docs=await googleRpc({op:'voucher_list'});

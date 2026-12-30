@@ -23,7 +23,8 @@ export async function topupBot({m,callback,chatId,env,send,rpc=googleRpc}){
  const prompt=parent?.from?.is_bot&&String(parent.from.id)===env.TELEGRAM_BOT_TOKEN.split(':')[0]&&parent.text?.match(/#QVN ([a-f0-9]{32}) (\d{13}) ([\w-]+)$/);
  const pic=callback?.data?.match(/^pic:([\w-]{14})(?::(\d+):(\w+))?$/);
  const form=parent?.from?.is_bot&&String(parent.from.id)===env.TELEGRAM_BOT_TOKEN.split(':')[0]&&parent.text?.match(/#QVP ([\w-]{14}):(\d+):([\w-]{14})$/);
- if(!pic&&!form&&!start&&!cb&&!prompt)return false;
+ const purpose=parent?.from?.is_bot&&String(parent.from.id)===env.TELEGRAM_BOT_TOKEN.split(':')[0]&&parent.text?.match(/#QVLY ([\w-]{14})$/);
+ if(!purpose&&!pic&&!form&&!start&&!cb&&!prompt)return false;
  const say=async(text,rows=[],force=false)=>{
   await send('sendMessage',{chat_id:chatId,text,reply_markup:force?{force_reply:true}:{inline_keyboard:rows}});
   return true;
@@ -104,6 +105,19 @@ export async function topupBot({m,callback,chatId,env,send,rpc=googleRpc}){
    await write(c.b.id,'topupDraft',data,uid);
    return preview(c,{...data,id:uid,beforeTo:c.to.balance,beforeFrom:c.from?.balance,shortfall:c.from?Math.max(0,input.value-c.from.balance):0});
   }
+  if(purpose){
+   const state=extra=>rpc({op:'tg_book_state',actor:'tg:'+chatId,key:purpose[1],...extra});
+   const s=await state({read:true}),memo=m.text?.trim();
+   if(s?.step!==1||s.stage!=='purpose')return expired();
+   if(!memo||memo.length>90||/[<>\r\n]|\d{8}/.test(memo))return say('Trả lời lại bằng lý do nạp quỹ ngắn, không chứa số tài khoản.');
+   const choice=choices.find(c=>c.token===s.token&&!c.from);
+   if(!choice)return expired();
+   await state({expected:1,next:{step:2}});
+   if(/^hủy$/i.test(memo))return say('Đã hủy. Chưa ghi sổ.');
+   const data={...s.input,memo,origin:null,destination:choice.to.id};
+   await write(choice.b.id,'topupDraft',data,s.uid);
+   return preview(choice,{...data,id:s.uid,beforeTo:choice.to.balance,shortfall:0});
+  }
   if(prompt){
    const [,token,at,signature]=prompt;
    const choice=choices.find(c=>c.token===token);
@@ -111,6 +125,11 @@ export async function topupBot({m,callback,chatId,env,send,rpc=googleRpc}){
    const input=parseTopup(m.text||'',true);
    if(!input)return say('Kiểm tra số tiền và mã chuyển khoản. Trả lời lại tin yêu cầu theo mẫu Số tiền | Mã chuyển khoản | Nội dung.');
    const uid=key('topup',chatId,m.message_id);
+   if(wireEnabled(env)&&!choice.from&&!input.memo){
+    const k=token20(env,'purpose:'+uid);
+    await rpc({op:'tg_book_state',actor:'tg:'+chatId,key:k,expected:0,next:{stage:'purpose',step:1,input,uid,token}});
+    return say('Nhập lý do nạp quỹ hoặc gõ Hủy.\n#QVLY '+k,[],true);
+   }
    const result=await write(choice.b.id,'topupDraft',{...input,destination:choice.to.id,origin:choice.from?.id||null},uid);
    if(result.duplicate)return say('Đã tiếp nhận phiếu này. Kiểm tra /quytien trước khi thực hiện lại.');
    return preview(choice,{...input,id:uid,beforeTo:choice.to.balance,beforeFrom:choice.from?.balance,shortfall:choice.from?Math.max(0,input.value-choice.from.balance):0});

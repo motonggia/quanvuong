@@ -62,6 +62,9 @@ export async function intake({m,callback,chatId,send,env,rpc=googleRpc,image}){
    if(s.field==='value'){
     if(!readAmount(text))return say('Số tiền không hợp lệ. Trả lời lại tin vừa rồi.');
     s.value=readAmount(text);
+   }else if(s.field==='purpose'){
+    if(!valid(text)||/\d{8}/.test(text))return show('Nhập lý do ngắn, tối đa 90 ký tự, không chứa số tài khoản.',[],'purpose');
+    s.memo=text;s.purpose=true;
    }else if(s.field==='details'){
     const [ref,note,...extra]=text.split('|').map(x=>x.trim());
     if(ref&&!/^[\w./-]{2,80}$/.test(ref)||extra.length||note&&!valid(note))return say('Kiểm tra mã và nội dung rồi trả lời lại.');
@@ -76,7 +79,7 @@ export async function intake({m,callback,chatId,send,env,rpc=googleRpc,image}){
   if(quick&&!s.kind)action=s.dir;
   if(action==='back')delete s.natural;
   if(!quick&&(!step||action==='back'||s.field==='value')){
-   for(const k of ['dir','kind','fund','source','debt','partner','remember','entry','skip','matched','options','partners','warned'])delete s[k];
+   for(const k of ['dir','kind','fund','source','debt','partner','remember','entry','skip','matched','options','partners','warned','purpose'])delete s[k];
    const title=['■ GIAO DỊCH MỚI ■','▪ Số tiền · '+money(s.value),s.stamp,s.reference,s.recipient,s.bank,s.tail&&'▪ Đuôi tài khoản đọc từ ảnh · '+s.tail,s.memo,s.warning,'🟡 Thu hay Chi? Chưa ghi sổ.'].filter(Boolean).join('\n');
    return show(title,[[['🟢 THU','in'],['🔴 CHI','out']],[['Sửa số tiền','fix'],['Hủy','stop']]]);
   }
@@ -116,6 +119,7 @@ export async function intake({m,callback,chatId,send,env,rpc=googleRpc,image}){
   const f=options.find(x=>x.id===s.fund);
   if(!f)return pick(options,(s.tail&&incoming?'quỹ nhận, kiểm tra lại đuôi '+s.tail:'quỹ giao dịch'),'fund');
   const branch=f.branch,{rows,obligations}=project(db,branch);
+  if(kind==='capital'&&wireEnabled(env)&&!s.purpose)return show('Bổ sung quỹ · '+money(s.value)+' · '+fundName(f,env)+'\nNhập lý do nạp quỹ hoặc gõ Hủy. Nội dung chuyển khoản do bot tạo.',[],'purpose');
   const sources=accounts.filter(x=>x.branch===branch&&role(x)==='THU');
   if(kind==='transfer'&&sources.length===1)s.source=sources[0].id;
   const source=sources.find(x=>x.id===s.source);
