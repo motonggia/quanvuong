@@ -1,3 +1,4 @@
+import {scheduleChat} from '../server/assistant-cache.js';
 import {advice} from '../server/reports/advice.js';
 import {configOf,daily} from '../server/reports/config.js';
 import {preview} from '../server/reports/service.js';
@@ -38,6 +39,7 @@ export async function handleStockReportSchedule(request,{env=process.env,now=new
  }
  const slot=slotOf(request,now);
  if(!slot)return json({status:'skipped'});
+ if(rpc===googleRpc)scheduleChat(rpc,env);
  const ids={manager:String(env.TELEGRAM_MANAGER_CHAT_ID||''),group:String(env.TELEGRAM_GROUP_CHAT_ID||'')};
  if(!/^[1-9]\d{0,18}$/.test(ids.manager)||!/^-[1-9]\d{0,18}$/.test(ids.group)||!env.TELEGRAM_BOT_TOKEN)return json({status:'not_configured'},503);
  try{

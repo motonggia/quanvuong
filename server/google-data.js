@@ -1,3 +1,4 @@
+import {changesAssistant,scheduleChat} from './assistant-cache.js';
 import {invoiceNumber} from './invoice-number.js';
 import {createHmac,createHash} from 'node:crypto';
 import {createMonthlyWorkbook} from './monthly-xlsx.js';
@@ -14,6 +15,7 @@ export async function googleRpc(payload,{url=process.env.QV_BRIDGE_URL,key=proce
  }
  if(!r.ok)throw Error('BRIDGE_HTTP');let data;try{data=await r.json()}catch{throw Error('BRIDGE_RESPONSE')}
  if(!data?.ok){const m=String(data?.error||'');throw Error(/^[A-Z_]{3,40}$/.test(m)?m:'BRIDGE_RESPONSE')}
+ if(request===fetch&&url===process.env.QV_BRIDGE_URL&&changesAssistant(payload))scheduleChat(googleRpc,process.env);
  return data.result;
 }
 const assertRows=rows=>{if(!Array.isArray(rows)||rows.length!==5||rows.some(r=>!Array.isArray(r)||!r.length))throw Error('BRIDGE_RESPONSE');return rows};

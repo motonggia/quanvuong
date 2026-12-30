@@ -5,6 +5,7 @@
   "dependencies": {
     "@sparticuz/chromium": "158.0.1",
     "@tesseract.js-data/vie": "1.0.0",
+    "@vercel/functions": "4.0.9",
     "jsqr": "1.4.0",
     "pg": "8.23.1",
     "pngjs": "7.0.0",

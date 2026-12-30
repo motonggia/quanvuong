@@ -1,3 +1,4 @@
+import {chatCache,readChat,snapshotForChat} from '../server/assistant-cache.js';
 import {fundLine} from '../server/f11/fund-labels.js';
 import {verifyFinance} from './verify-finance-release.mjs';
 import {checkSource} from './check-business-source.mjs';
@@ -20,6 +21,15 @@ async function verify(){
  for(const p of products){const s=stock.find(x=>x.sku===p.sku);assert.ok(s&&s.name===p.name&&s.unit===p.unit)}
  console.log("PASS Google backend and private Drive",history.length,stock.length);
  if(process.env.VERCEL_ENV==='production'){
+  const current=snapshotForChat(await googleRpc({op:'master'}),raw,Date.now());
+  assert.ok(products.every(p=>current.products.some(i=>i.active&&i.sku===p.sku&&i.price===p.price&&i.step===(p.step??1))));
+  console.log('QV_CHAT_SOURCE_OK',current.products.length,current.stock.length);
+  const cache=chatCache(process.env);
+  if(cache&&process.env.RUNTIME_CACHE_ENDPOINT&&process.env.RUNTIME_CACHE_HEADERS){
+   const warm=await readChat(googleRpc,cache);
+   const check=await readChat(async()=>{throw Error('MISS')},cache);
+   console.log('QV_CHAT_WARM',!!warm.data&&check.data?.at===warm.data.at);
+  }
   await verifyFinance();
   assert.equal(await googleRpc({op:'tg_book_version'}),1);
   const db=await googleRpc({op:'f11_read'});

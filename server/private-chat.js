@@ -1,7 +1,9 @@
+import {answerLocal} from './assistant-answers.js';
 import {askModel} from './f11/assistant.js';
 import {googleRpc} from './google-data.js';
 import {messageId} from './telegram-finance.js';
 
+const localPrefix='QUÁN VUÔNG · ';
 const prefix='DeepSeek · QUÁN VUÔNG\n';
 const sensitive=/(?:\d[ .-]*){8}|\b(?:otp|pin|password|mật khẩu|mã xác thực|api[ _-]?key|số tài khoản|stk)\b|sk-[\w-]{8,}|[\w.+-]+@[\w.-]+\.[a-z]{2,}/iu;
 export async function privateChat({m,env,send,rpc=googleRpc,modelFetch=fetch}){
@@ -11,7 +13,7 @@ export async function privateChat({m,env,send,rpc=googleRpc,modelFetch=fetch}){
  const raw=m.text.trim(),match=raw.match(/^\/ai(?:@\w+)?(?:\s+([\s\S]+))?$/i);
  const parent=m.reply_to_message;
  if(parent&&(!parent.from?.is_bot||String(parent.from.id)!==env.TELEGRAM_BOT_TOKEN?.split(':')[0]||
-   String(parent.chat?.id)!==chatId||!parent.text?.startsWith(prefix)))return false;
+   String(parent.chat?.id)!==chatId||(!parent.text?.startsWith(prefix)&&!parent.text?.startsWith(localPrefix))))return false;
  if(!match&&(raw.startsWith('/')||(!parent&&env.QV_PRIVATE_CHAT!=='auto')))return false;
  const text=match?(match[1]||''):raw;
  const respond=async answer=>{
@@ -20,14 +22,17 @@ export async function privateChat({m,env,send,rpc=googleRpc,modelFetch=fetch}){
  };
  if(!text)return respond('Gõ /ai kèm câu hỏi để trò chuyện với DeepSeek. Không gửi thông tin cá nhân, ngân hàng hoặc mật khẩu.');
  if(text.length>600)return respond('Vui lòng rút gọn câu hỏi còn tối đa 600 ký tự.');
- if(sensitive.test(text))return respond('Tin có thể chứa thông tin nhạy cảm. Hãy bỏ thông tin đó trước khi hỏi AI.');
+ if(sensitive.test(text)||/\b(?:cccd|cmnd|sđt|địa chỉ|số điện thoại|mật khẩu|khách hàng tên|họ tên)\s*[:=]?\s+\S/iu.test(text)||m.entities?.some(e=>['phone_number','email','text_mention','text_link'].includes(e.type)))return respond('Tin có thể chứa thông tin nhạy cảm. Hãy bỏ thông tin đó trước khi hỏi AI.');
+ const answer=await answerLocal(text,rpc,env);
+ if(answer)return respond(answer);
+ if(parent?.text?.startsWith(localPrefix))return respond('Bạn hỏi rõ tên món, mã hàng hoặc nội dung cần tra nhé.');
  if(!env.DEEPSEEK_API_KEY?.trim())return respond('DeepSeek chưa được cấu hình.');
- const previous=parent?.text.slice(prefix.length,600);
+ const filtered=text.replace(/https?:\/\/\S+|@[\w.]+|\b[0-9a-f]{24,}\b/gi,'[đã ẩn]');
  let result;
  try{
   const db=await rpc({op:'f11_read'});
   const entry={id:messageId(chatId,m),branch:'system'};
-  result=await askModel(rpc,db,entry,{text,previous:previous&&!sensitive.test(previous)?previous:null},'tg:'+chatId,env,modelFetch,'chat');
+  result=await askModel(rpc,db,entry,{text:filtered,previous:null},'tg:'+chatId,env,modelFetch,'chat');
  }catch(e){
   if(e.message==='AI_REPLAY')return true;
   const limit=['AI_LIMIT','AI_CONFIG'].includes(e.message);

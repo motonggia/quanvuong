@@ -32,7 +32,7 @@ export async function deepseekIntent({kind,text},env=process.env,send=fetch,onUs
 
 // Plain text only. Never attach the ledger, Telegram update, files or tools.
 export async function deepseekChat({text,previous},env,send,onUsage){
- const messages=[{role:'system',content:'Bạn là trợ lý trò chuyện của chủ QUÁN VUÔNG. Trả lời ngắn gọn bằng tiếng Việt, văn bản thuần. Bạn không truy cập sổ hoặc thực hiện nghiệp vụ. Không bịa số liệu hay nói đã thao tác. Không hỏi thông tin nhạy cảm. Khi cần dữ liệu thật, hướng dẫn dùng /menu, /tonkho, /quytien, /congno, /doanhthu, /soquy (Báo cáo V1.1). /sodu chỉ đối chiếu. /dauky và /phieuchi cần chủ quán xác nhận. Không tạo lệnh khác.'}];
+ const messages=[{role:'system',content:'Bạn là trợ lý trò chuyện của chủ QUÁN VUÔNG. Trả lời ngắn gọn bằng tiếng Việt, văn bản thuần. Bạn không truy cập sổ hoặc thực hiện nghiệp vụ. Không tự báo tên món, giá, tồn kho, doanh thu hoặc số liệu nội bộ. Nếu không rõ, yêu cầu chủ quán hỏi lại đúng tên món hoặc dùng lệnh. Không nói đã thao tác. Không hỏi thông tin nhạy cảm. Khi cần dữ liệu thật, hướng dẫn dùng /menu, /tonkho, /quytien, /congno, /doanhthu, /soquy (Báo cáo V1.1). /sodu chỉ đối chiếu. /dauky và /phieuchi cần chủ quán xác nhận. Không tạo lệnh khác.'}];
  if(previous)messages.push({role:'assistant',content:previous});
  messages.push({role:'user',content:text});
  if(Buffer.byteLength(JSON.stringify(messages))>5700)throw Error('AI_INPUT');

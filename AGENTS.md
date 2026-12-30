@@ -47,3 +47,10 @@
 - Menu đầy đủ 24 nút chỉ hiển thị trong chat riêng giữa bot và tài khoản chủ quán. Giữ nguyên tên, thứ tự và hành vi đã duyệt.
 - Trong nhóm QUÁN VUÔNG, lệnh /menu của chủ quán chỉ yêu cầu bot gửi menu vào chat riêng. Không hiển thị bảng nút quản trị trong nhóm.
 - Nhóm tiếp tục nhận thông báo, báo cáo và giữ các lệnh nghiệp vụ đã duyệt theo đúng phân quyền. Không mở thêm quyền cho thành viên khác.
+
+## 12. Trợ lý cá nhân QUÁN VUÔNG
+
+- Chỉ hỗ trợ chủ quán trong chat riêng. Giữ nguyên các nút, lệnh, ảnh và bước xác nhận nghiệp vụ.
+- Mảng 01 trả lời giới thiệu, hướng dẫn, phân quyền và quy tắc ngay trong hệ thống.
+- Mảng 02 lưu danh mục, giá, bước đặt, trạng thái bán, tồn kho, đơn và doanh thu trong ngày theo giờ Việt Nam. Cập nhật sau thay đổi qua ứng dụng và kiểm tra định kỳ. Ghi rõ thời điểm dữ liệu. Khi bộ nhớ đệm thiếu, cũ hoặc đồng bộ lỗi, kiểm tra nguồn. Nếu không xác minh được, báo chưa xác định.
+- Mảng 03 chỉ chuyển câu hỏi đã lọc sang DeepSeek khi hai mảng trên không đáp ứng. Không đính kèm sổ, thông tin khách hàng, chứng từ hay lịch sử trò chuyện. AI không được tự ghi sổ hoặc tự tạo giao dịch.
