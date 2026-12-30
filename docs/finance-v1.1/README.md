@@ -83,3 +83,13 @@ Kiểm thử bằng node scripts/test-summary17.mjs và node scripts/test-slip-j
 Một slipClaim cho mỗi phiếu. Gửi đồng thời theo từng đích, thử lại một lần riêng đích bị từ chối rõ ràng. Mất kết nối, hết thời gian hay phản hồi không rõ thì báo riêng chủ quán, không tự gửi lại. slipResult lưu states, attempts và kết quả báo chủ. Khi lịch tài chính gặp claim quá 5 phút thiếu kết quả, ghi slipUncertain và cảnh báo một lần. Không tự gửi lại ảnh đã nhận hay ghi lại bút toán.
 
 Kiểm thử bằng node scripts/test-slip18.mjs và npm test. Nếu cần khôi phục mã về f0ca036, giữ nguyên nhật ký, đối chiếu từng đích còn chờ và không phát lại giao dịch.
+
+## 19. Nạp tiền vào quỹ chi
+
+Chỉ chủ quán trong chat riêng. Vào /napquy hoặc /quytien, chọn cơ sở và Nạp tiền. Chọn Chủ quán bổ sung quỹ hoặc Chuyển THU → CHI. Bot nhận số tiền | mã chuyển khoản | nội dung tùy chọn bằng trả lời trực tiếp. Nhập đồng, k hoặc tr với dấu phẩy thập phân. Chỉ ghi khoản đã chuyển thủ công. Không tự tạo tài khoản hoặc tự gửi tiền ngân hàng.
+
+Quỹ ngân hàng xác định theo role THU, CHI hoặc từ độc lập THU, CHI trong tên. Loại bỏ cụm Chi nhánh. Tên thiếu hoặc mơ hồ không dùng được. Cần hai quỹ ngân hàng khác nhau cùng cơ sở khi chuyển. Chưa có THU thì không dùng vốn cá nhân thay thế. Chỉ mở quỹ mới với số dư đúng mốc trước giao dịch.
+
+Nháp, cảnh báo và hủy nháp không mang trường from/to. Khi xác nhận, kiểm tra lại người lập, số dư, hạn 10 phút, ngày, mã ngân hàng và phiên bản sổ. Vượt quỹ THU cần xác nhận lần hai. Một dòng transfer cập nhật cả hai bên. Vốn chủ dùng capital, tăng dòng tiền vào, không tính thu nhập hoặc lợi nhuận. Phiếu PT và NB theo quy tắc 17–18. Mục 15 về đối soát riêng, phân quyền mở rộng và OCR chuyển khoản vẫn theo dõi độc lập.
+
+Kiểm tra node scripts/test-topup.mjs và npm test. Nếu cần tạm dừng, không xóa nhật ký, kiểm tra lại các phiếu đã ghi trước khi khôi phục ứng dụng về b0f890f. Bản cũ vẫn cộng from/to nhưng không tạo phiếu cho capital nên phải rà soát phiếu chờ.

@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {parseTopup,role} from '../server/f11/topup-core.js';
+import {finance11} from '../server/f11/service.js';
+import {project,report} from '../server/f11/ledger.js';
+import {markSlip,groupCopy} from '../server/slip-delivery.js';
+import {describeSlip} from '../server/slips.js';
+import {managerialSlip} from '../server/slip-summary.js';
+const now=Date.parse('2026-12-30T02:00:00Z'),day='2026-12-30';
+const db={branches:[{id:'b',active:true,name:'Bếp'}],revision:1,ledger:{sales:[],events:[]},journal:[{type:'fund',id:'chi',name:'Bank – Tài khoản chi',branch:'b',opening:50,kind:'bank'}]};
+async function rpc(p){
+ if(p.op==='f11_read')return structuredClone(db);
+ assert.equal(p.op,'f11_append');
+ if(p.revision!==db.revision)throw Error('VERSION_CONFLICT');
+ db.journal.push(p.event);db.revision++;return {id:p.event.id};
+}
+const call=(type,data,owner=true,t=now)=>finance11(rpc,{id:'tg:123',owner},'telegram',{id:randomUUID(),branch:'b',confirmed:true,type,...data},true,t);
+const balances=()=>project(db,'b').funds.map(f=>f.balance);
+const totals=()=>report(db,'b',day,day);
+for(const input of ['-1 | ID','0 | ID','1tr','1,1234k | abc','1.5 | ab'])assert.equal(parseTopup(input),null);
+assert.equal(parseTopup('1,25tr | abc').value,1250000);
+assert.equal(role({kind:'bank',name:'Thu chi'}),null);
+const draft={destination:'chi',...parseTopup('100 | ID01')};
+await assert.rejects(call('topupDraft',draft,false),/FORBIDDEN/);
+await assert.rejects(call('topupDraft',{...draft,origin:'chi'}),/INVALID_PAIR/);
+const d=await call('topupDraft',draft);
+assert.deepEqual(balances(),[50]);
+await assert.rejects(call('capital',{topupId:d.id},true,now+600001),/STALE_TOPUP/);
+const x={topupId:d.id,id:randomUUID()};
+await call('capital',x);assert.ok((await call('capital',x)).duplicate);
+assert.deepEqual(balances(),[150]);
+const capital=db.journal.at(-1),slip=describeSlip(db,capital,1);
+assert.equal(slip.kind,'PT');assert.equal(markSlip(capital).dispatchVersion,18);
+assert.match(managerialSlip(slip,capital).caption,/150đ/);
+assert.doesNotMatch(groupCopy(slip,capital).caption,/150đ/);
+assert.equal(totals().receipts,100);assert.equal(totals().profit,0);
+await assert.rejects(call('topupDraft',draft),/BANK_CONFLICT/);
+db.journal.push({type:'fund',id:'thu',branch:'b',name:'Quỹ THU',opening:90,kind:'bank'});
+const transfer={...draft,origin:'thu',reference:'ID02'};
+await assert.rejects(call('topupDraft',{...transfer,origin:'chi',destination:'thu'}),/INVALID_PAIR/);
+const t={topupId:(await call('topupDraft',transfer)).id};
+await assert.rejects(call('transfer',t),/SECOND_REQUIRED/);
+const warning=await call('topupWarning',t);assert.deepEqual(balances(),[150,90]);
+await call('transfer',{...t,warning:warning.id});
+assert.deepEqual(balances(),[250,-10]);
+assert.equal(totals().revenue,0);assert.equal(totals().profit,0);assert.equal(totals().receipts,100);
+assert.equal(describeSlip(db,db.journal.at(-1),1).kind,'NB');
+const n={topupId:(await call('topupDraft',{...draft,reference:'ID03'})).id};
+await call('topupCancel',n);await assert.rejects(call('capital',n),/STALE_TOPUP/);
+console.log('PASS topup owner, bank reference, no profit, one-way, double confirmation, cancel, slips and replay');
+import {handleTelegram} from '../api/telegram.js';
+const env={QV_FINANCE11:'true',TELEGRAM_MANAGER_CHAT_ID:'123',TELEGRAM_GROUP_CHAT_ID:'-123',TELEGRAM_BOT_TOKEN:'999:dummy',TELEGRAM_WEBHOOK_SECRET:'x'.repeat(40)};
+let seq=0,last;
+const from={id:123,is_bot:false},chat={id:123,type:'private'};
+async function tg(update){
+ last=null;
+ const request=new Request('https://test.invalid',{method:'POST',headers:{'x-telegram-bot-api-secret-token':env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify(update)});
+ await handleTelegram(request,{env,rpc,send:async(method,p)=>{
+  if(method==='sendMessage')last={...p,chat,message_id:++seq,from:{is_bot:true,id:999}};
+  return {message_id:seq};
+ }});
+ return last;
+}
+const msg=(text,reply_to_message)=>tg({message:{message_id:++seq,from,chat,text,reply_to_message}});
+function tap(name,parent=last){
+ const b=parent.reply_markup.inline_keyboard.flat().find(b=>b.text.startsWith(name));
+ assert.ok(b,parent.text);
+ return tg({callback_query:{message:parent,from,id:String(++seq),data:b.callback_data}});
+}
+await tg({message:{message_id:++seq,from:{...from,id:444},chat:{...chat,id:444},text:'/napquy'}});assert.equal(last,null);
+await msg('/quytien');await tap('Bếp');await tap('Nạp tiền');await tap('Chủ quán');
+const prompt=last;
+await msg('1,5k | BANK-99 | Bổ sung',prompt);
+assert.match(last.text,/1,5k/);
+const first=last;
+await tap('Xác nhận ghi sổ');assert.match(last.text,/Đã ghi sổ/);
+await tap('Xác nhận ghi sổ',first);assert.match(last.text,/trước đó/);
+assert.deepEqual(balances(),[1750,-10]);
+await msg('/napquy');await tap('Chuyển THU');await msg('11 | BANK-100',last);
+await tap('Xác nhận ghi sổ');assert.match(last.text,/Thiếu/);
+assert.deepEqual(balances(),[1750,-10]);
+await tap('Xác nhận lần hai');assert.deepEqual(balances(),[1761,-21]);
+db.journal=db.journal.filter(r=>r.id!=='thu');
+await msg('/napquy');await tap('Chuyển THU');assert.match(last.text,/Chưa có tài khoản THU/);
+console.log('PASS private /napquy, Quỹ tiền button, signed replies, owner, double-confirm, repeat and missing source');

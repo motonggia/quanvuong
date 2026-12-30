@@ -1,3 +1,4 @@
+import {role} from '../server/f11/topup-core.js';
 import {setupGreetings} from './setup-greetings.mjs';
 import {chatCache,readChat,snapshotForChat} from '../server/assistant-cache.js';
 import {fundLine} from '../server/f11/fund-labels.js';
@@ -42,6 +43,9 @@ async function verify(){
     fundLine({...f,balance:f.opening},process.env).startsWith(f.name+' • '+suffixes[f.id]+' · '));
    console.log('QV_BANK_LABELS_MATCHED',verified.length);
   }
+  const banks=db.journal.filter(f=>f.type==='fund'&&db.branches.some(b=>b.active&&b.id===f.branch));
+  const dest=banks.filter(f=>role(f)==='CHI');
+  console.log('QV_TOPUP_AVAILABLE',JSON.stringify({destinations:dest.length,paired:dest.filter(d=>banks.some(f=>f.branch===d.branch&&role(f)==='THU')).length}));
   console.log('QV_BOOK_BRIDGE_OK',JSON.stringify({branches:db.branches.filter(x=>x.active).length,banks:db.journal.filter(x=>x.type==='fund'&&x.kind==='bank').length,policies:db.journal.filter(x=>x.type==='policy').length}));
   const docs=await googleRpc({op:'voucher_list'});
   assert.ok(Array.isArray(docs)&&docs.every(d=>!d.file&&!d.data));

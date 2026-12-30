@@ -9,7 +9,7 @@ export function records(db,kind){
  const reversed=new Set(all.filter(v=>v.type==='adjust').map(v=>v.ref));
  const rows=kind==='order'?db.ledger.sales:kind==='inbound'?db.inbound:all.filter(v=>{
   if(reversed.has(v.id))return false;
-  return kind==='income'?['receipt','income','accept'].includes(v.type)||v.type==='payment'&&v.to:
+  return kind==='income'?['receipt','income','accept','capital'].includes(v.type)||v.type==='payment'&&v.to:
    ['expense','purchase','supplier','remit'].includes(v.type)||v.type==='payment'&&v.from;
  });
  return rows.slice().reverse().map(v=>({

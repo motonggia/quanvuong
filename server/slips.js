@@ -6,7 +6,7 @@ export const titles={HD:'Hóa đơn bán lẻ',CB:'Phiếu cấp bù',DC:'Điề
 export function slipType(e){
  if(e.type==='payment')return e.to?'PT':'PC';
  if(e.type==='internal')return ['posted','reconciled'].includes(e.op)?'NB':null;
- return ({income:'PT',expense:'PC',purchase:'PC',fund:'DK',count:'DS',bill:'CN',receivable:'CN',close:'QT',adjust:'DCT',transfer:'NB',remit:'PC',accept:'PT',free:'CB',inventory:'KK',production:'SX',inbound:'NK',outbound:'XK',loss:'HH',move:'CK',orderEdit:'DC',orderCancel:'HDH'})[e.type]||null;
+ return ({capital:'PT',income:'PT',expense:'PC',purchase:'PC',fund:'DK',count:'DS',bill:'CN',receivable:'CN',close:'QT',adjust:'DCT',transfer:'NB',remit:'PC',accept:'PT',free:'CB',inventory:'KK',production:'SX',inbound:'NK',outbound:'XK',loss:'HH',move:'CK',orderEdit:'DC',orderCancel:'HDH'})[e.type]||null;
 }
 const missing='Chưa xác định';
 const vnd=n=>Number.isSafeInteger(n)?n.toLocaleString('vi-VN')+'đ':missing;
@@ -87,7 +87,7 @@ export function describeSlip(db,e,index,proofs=[]){
   if(e.reason)add('Lý do',e.reason);
  }
  const actor=id=>String(id??missing).replace(/^tg:\d+$/,'Người dùng Telegram').replace(/^\d{6,}$/,'Người dùng Telegram');
- return {code,kind,title:titles[kind],entries,total,at:stamp(e.at),creator:actor(e.createdBy??e.actor),approver:actor(e.approvedBy??e.actor),status:e.status==='cancelled'?'Đã hủy':({PT:'Đã thu',PC:'Đã chi',DCT:'Đã điều chỉnh',HDH:'Đã hủy'})[kind]||'Đã ghi nhận'};
+ return {code,kind,title:e.type==='capital'?'Phiếu thu – Bổ sung quỹ':titles[kind],entries,total,at:stamp(e.at),creator:actor(e.createdBy??e.actor),approver:actor(e.approvedBy??e.actor),status:e.status==='cancelled'?'Đã hủy':({PT:'Đã thu',PC:'Đã chi',DCT:'Đã điều chỉnh',HDH:'Đã hủy'})[kind]||'Đã ghi nhận'};
 }
 export function slipHTML(d,sample=false){
  const css=base.split('<style>')[1].split('.customer')[0];

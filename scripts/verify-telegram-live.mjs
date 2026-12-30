@@ -87,6 +87,7 @@ else{
     if(!matches(await telegramCall('getMyCommands',{scope})))await telegramCall('setMyCommands',{scope,commands:ownerCommands});
     if(!matches(await telegramCall('getMyCommands',{scope})))throw Error('TELEGRAM_COMMAND_MENU_FAILED');
     console.log('QV_OWNER_MENU_VERIFIED');
+    if(ownerCommands.some(c=>c.command==='napquy'))console.log('QV_TOPUP_COMMAND_VERIFIED');
     if(process.env.QV_FINANCE11==='true')console.log('QV_CHAT_CONFIG',!!process.env.DEEPSEEK_API_KEY?.trim(),ownerCommands.some(c=>c.command==='ai'),process.env.QV_PRIVATE_CHAT==='auto'?'auto':'command');
     if(process.env.QV_FINANCE11==='true'){
      // Only the manager in this group gets the balance command.

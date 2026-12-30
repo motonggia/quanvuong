@@ -1,3 +1,4 @@
+import {topupBot} from '../server/f11/topup-bot.js';
 import {privateChat} from '../server/private-chat.js';
 import {groupBooks} from '../server/group-books.js';
 import {groupBalance} from '../server/group-balance.js';
@@ -50,6 +51,10 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
    console.log('QV_GROUP_OWNER_MENU_PRIVATE',sent.reply_markup?.inline_keyboard?.flat().length??'unverified');
    return reply('sent');
   }catch{return reply('delivery_pending',503)}
+ }
+ if(ownerPrivate&&env.QV_FINANCE11==='true'){
+  try{if(await topupBot({m,callback,chatId,env,send,rpc}))return reply('sent')}
+  catch{return reply('delivery_pending',503)}
  }
  const launch=ownerPrivate&&callback?.data?.match(/^book:(dauky|phieuchi|sodu)$/);
  const parent=m?.reply_to_message;

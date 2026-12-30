@@ -1,3 +1,4 @@
+import {topupCommand} from './topup-core.js';
 import {validate as validateReport} from '../reports/config.js';
 import {createHash} from 'node:crypto';
 export function check(ok,error='INVALID_ENTRY'){if(!ok)throw Error(error)}
@@ -106,6 +107,9 @@ export function command(db,user,input,source,now=Date.now(),expenseCalendar=null
  }
  const policy=rows.filter(r=>r.type==='policy'&&r.effective<=businessDay(now,r)).sort((a,b)=>a.effective.localeCompare(b.effective)).at(-1);
  const {funds,obligations,sales}=project(db,branch);
+ if(['topupDraft','topupCancel','topupWarning','capital'].includes(type)||type==='transfer'&&input.topupId){
+  return topupCommand({db,user,input,e,rows,funds,day:businessDay(now,policy||expenseCalendar),check});
+ }
  if(type==='fund'){
   check(text(input.name)&&integer(input.opening)&&['bank','cash'].includes(input.kind));
   if(input.observedAt!==undefined){
@@ -149,7 +153,7 @@ export function command(db,user,input,source,now=Date.now(),expenseCalendar=null
  check(integer(amount)&&text(note));
  if(type==='adjust'){
   scope(db,user,branch,'approve');
-  const original=rows.find(r=>r.id===ref&&['income','expense','purchase','transfer'].includes(r.type));
+  const original=rows.find(r=>r.id===ref&&['income','expense','purchase','transfer','capital'].includes(r.type));
   check(original&&!rows.some(r=>r.type==='adjust'&&r.ref===ref)&&amount===original.amount,'INVALID_ADJUSTMENT');
   check(!rows.some(x=>x.type==='close'&&x.day===e.day),'DAY_CLOSED');
   if(original.from)e.to=fund(original.from).id;

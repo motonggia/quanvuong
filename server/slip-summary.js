@@ -10,7 +10,7 @@ const key=o=>o?.partyId||o?.customer||null;
 // Freeze numbers from the same revision used by f11_append or tg_book_pair.
 // A competing write invalidates both the proposed posting and these figures.
 export function freezeSummary(db,e,env=process.env){
- if(!['payment','purchase','expense','income','remit','accept','transfer'].includes(e.type))return;
+ if(!['payment','purchase','expense','capital','income','remit','accept','transfer'].includes(e.type))return;
  const {funds,rows,obligations}=project(db,e.branch);
  const balances=funds.map(f=>({
   id:f.id,name:fundName(f,env)||'Chưa xác định',before:f.balance,

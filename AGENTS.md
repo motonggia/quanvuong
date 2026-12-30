@@ -39,6 +39,7 @@
 | 16 | Ảnh chứng từ | HD V1.16 và 17 loại phiếu | CB, PC, NK và PT đã kiểm tra ảnh cách ly | Đối chiếu Drive, Telegram và website sau giao dịch thật, xem docs/finance-v1.1/README.md. |
 | 17 | Số liệu quản trị | Phiếu và tin nhắn PT, PC, NB | Đã duyệt mẫu, kiểm thử cách ly | Xác minh số dư sổ, công nợ và quyền xem sau giao dịch thực. Không tự bật mục 15. |
 | 18 | Gửi ảnh quỹ | Telegram riêng đầy đủ, hai nhóm rút gọn | Mô phỏng đã đạt | Kiểm tra trạng thái từng đích khi có giao dịch thật, không tạo giao dịch thử. |
+| 19 | Nạp quỹ | /napquy và nút Nạp tiền, vốn chủ hoặc THU → CHI | Kiểm thử cách ly | Kiểm tra mã quỹ và giao dịch thật, không tự tạo số dư. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 
