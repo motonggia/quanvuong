@@ -21,7 +21,7 @@
 
 | STT | Mã | Việc | Trạng thái | Bước tiếp theo |
 | --- | --- | --- | --- | --- |
-| 01 | Menu chủ quán | 16 nút gốc và 3 nút bổ sung | Kiểm thử cách ly đạt | Xác minh trên tin /menu mới ở chat riêng khi có bằng chứng. |
+| 01 | Menu chủ quán | 16 nút gốc, 5 nút tài chính và cảnh báo, 3 nút bổ sung | Kiểm thử cách ly đạt | Xác minh trên tin /menu mới ở chat riêng khi có bằng chứng. |
 | 02 | /dauky | Nhập số dư đầu kỳ trong nhóm Telegram | Đã triển khai, chưa nghiệm thu thực tế | Khi có xác nhận thật của chủ quán, đối chiếu tài khoản và số dư với sổ. |
 | 03 | /phieuchi | Ghi chi từ hóa đơn và ảnh chuyển khoản | Đã triển khai, chưa nghiệm thu thực tế | Sau khi có tài khoản và phiếu thật được xác nhận, kiểm tra khoản trừ duy nhất và hai ảnh gắn đúng phiếu. |
 | 04 | /sodu | Đối chiếu số dư trong nhóm Telegram | Chưa xác minh kết quả trên ảnh thật | Kiểm tra số đọc từ ảnh, phản hồi đối chiếu và việc giữ nguyên sổ. |
@@ -30,7 +30,7 @@
 | 07 | 01.01–10.04, TB.01–TB.18 | Cảnh báo và nhắc nhở | 78 mục đạt mô phỏng, chưa đủ bằng chứng đầu cuối | Theo dõi từng dòng trong docs/finance-v1.1/matrix.csv. |
 | 08 | 01.1–01.5 | Nguồn động, API, quyền, audit, reset | Kiểm tra hồi quy đạt, chưa xác minh đủ lịch sử reset | Đối chiếu biên bản reset và dữ liệu cũ. Không chạy lại reset. |
 | 09 | Danh sách 23 bước | 73 → 05 → 06 → 07 → 08 → 09 → 10 → 31 → 32–46 | Chưa tìm thấy bảng gốc gắn tên và kết quả với từng mã | Giữ đủ mã, không tự suy diễn tên hoặc đánh dấu đã xong. |
-| 10 | AGENTS.md | Đồng bộ quy tắc lên GitHub | Chưa xác minh | Đối chiếu commit trên nhánh GitHub với bản cục bộ. |
+| 10 | AGENTS.md | Đồng bộ quy tắc lên GitHub | Đã xác minh 60a251d | Đối chiếu lại sau mỗi lần cập nhật. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 
@@ -39,3 +39,9 @@
 - Tái sử dụng và bảo toàn mã đã viết, kể cả phần chưa vận hành. Giữ nguyên chức năng, giao diện, dữ liệu, phân quyền và luồng đã chốt. Phải được duyệt trước khi xóa, ẩn, vô hiệu hóa, đổi tên, đổi vị trí hoặc thay thế phần hiện có.
 - Chỉ tự sửa lỗi nội bộ khi đã có kiểm thử bảo vệ hành vi đã duyệt. Nếu thiếu, bổ sung kiểm thử trước. Ghi nhận phiên bản gốc và cách khôi phục trước khi thay đổi.
 - Sau khi sửa, kiểm thử cả phần cũ bị ảnh hưởng và phần mới. Lưu kết quả, phạm vi chưa xác minh và cách khôi phục cùng hồ sơ thay đổi. Nếu kiểm thử thất bại, xử lý và kiểm tra lại trước khi triển khai. Nhắc đủ việc còn mở theo bảng trước khi chuyển việc và cuối phiên.
+
+## 01. Phân quyền Telegram đã chốt theo phương án A
+
+- Menu đầy đủ 24 nút chỉ hiển thị trong chat riêng giữa bot và tài khoản chủ quán. Giữ nguyên tên, thứ tự và hành vi đã duyệt.
+- Trong nhóm QUÁN VUÔNG, lệnh /menu của chủ quán chỉ yêu cầu bot gửi menu vào chat riêng. Không hiển thị bảng nút quản trị trong nhóm.
+- Nhóm tiếp tục nhận thông báo, báo cáo và giữ các lệnh nghiệp vụ đã duyệt theo đúng phân quyền. Không mở thêm quyền cho thành viên khác.
