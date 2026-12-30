@@ -148,3 +148,20 @@ cb.data=button(0);
 await groupCallback(m.from);assert.match(last.text,/thấp hơn sổ 100đ/);
 assert.equal(groupDb.journal.length,2);
 console.log('PASS group balance owner-only read-only, zero, ambiguous OCR and current balance');
+const oldPrompt={message_id:88,from:{is_bot:true,id:456},chat:source.chat,text:'Chọn Trả lời trên ảnh số dư của bạn và gửi /sodu@QuanVuongKhoOrderBot. Chỉ đối chiếu, không ghi sổ.'};
+await handleTelegram(request({...commandMsg,reply_to_message:undefined}),g);
+assert.equal(last.reply_markup.force_reply,true);
+assert.match(last.text,/Lệnh chưa kèm ảnh/);
+for(const prompt of [oldPrompt,{...oldPrompt,text:last.text}]){
+ const child={...commandMsg,text:'100',reply_to_message:prompt};
+ await handleTelegram(request(child),g);
+ assert.match(last.text,/100đ/);
+ cb.data=button(0);await groupCallback(m.from);
+ assert.match(last.text,/Khớp số dư/);
+ await groupBalance({...g,m:{...source,reply_to_message:prompt},read:async f=>{assert.equal(f.file_id,'test');return images[0]},ocr:async(_,extract)=>[extract('Số dư: 0 đ')]});
+ assert.match(last.text,/kiểm tra: 0đ/);
+}
+const before=reads;
+await handleTelegram(request({...commandMsg,text:'100',reply_to_message:{...oldPrompt,from:{is_bot:true,id:999}}}),g);
+assert.equal(reads,before);
+console.log('PASS balance recovery via old and new Telegram prompts, owner only');

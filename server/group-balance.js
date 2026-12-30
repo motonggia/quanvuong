@@ -30,9 +30,11 @@ export async function groupBalance({m,callback,chatId,env,send,rpc=googleRpc,rea
  const sign=s=>createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(chatId+'|'+env.TELEGRAM_MANAGER_CHAT_ID+'|'+s).digest('base64url').slice(0,14);
  const btn=(text,cmd)=>({text,callback_data:'sb:'+cmd+':'+sign(cmd)});
  const say=(text,rows=[],target=m?.message_id)=>send('sendMessage',{chat_id:chatId,text,reply_markup:{inline_keyboard:rows},...(target?{reply_parameters:{message_id:target,allow_sending_without_reply:true}}:{})});
- const guide='Chọn Trả lời trên ảnh số dư của bạn và gửi /sodu@QuanVuongKhoOrderBot. Chỉ đối chiếu, không ghi sổ.';
+ const previousGuide='Chọn Trả lời trên ảnh số dư của bạn và gửi /sodu@QuanVuongKhoOrderBot. Chỉ đối chiếu, không ghi sổ.';
  const header='ĐỐI CHIẾU SỐ DƯ';
- const manual=m?.reply_to_message?.from?.is_bot&&String(m.reply_to_message.from.id)===env.TELEGRAM_BOT_TOKEN?.split(':')[0]&&m.reply_to_message.text?.startsWith(header);
+ const guide=header+'\nTrả lời trực tiếp tin này bằng ảnh số dư hoặc số tiền theo đồng. Chỉ đối chiếu, không ghi sổ.';
+ const parent=m?.reply_to_message?.text;
+ const manual=m?.reply_to_message?.from?.is_bot&&String(m.reply_to_message.from.id)===env.TELEGRAM_BOT_TOKEN?.split(':')[0]&&(parent===previousGuide||parent?.startsWith(header));
  const requested=command.test(m?.text?.trim())||command.test(m?.caption?.trim())||/^số dư$/i.test(m?.caption?.trim());
  let value,selected,original;
  if(callback?.data?.startsWith('sb:')){
@@ -47,7 +49,8 @@ export async function groupBalance({m,callback,chatId,env,send,rpc=googleRpc,rea
    value=parse(raw);selected=key;
    if(value===null||!selected)return say(guide);
   }
- }else if(requested)original=photo(m)?m:m.reply_to_message;
+ }else if(manual&&photo(m))original=m;
+ else if(requested)original=photo(m)?m:m.reply_to_message;
  else if(manual&&m.text)value=parse(m.text);
  else if(photo(m)&&!m.media_group_id&&!m.caption){
   await say('Đã nhận ảnh. Nếu đây là ảnh số dư, chọn nút bên dưới để đọc và hiển thị trong nhóm.',[[btn('Đọc số dư','read.'+m.message_id)]]);
@@ -55,13 +58,18 @@ export async function groupBalance({m,callback,chatId,env,send,rpc=googleRpc,rea
  }else return false;
  if(original||requested){
   if(!photo(original)||String(original.from?.id)!==String(env.TELEGRAM_MANAGER_CHAT_ID)||String(original.chat?.id)!==chatId||original.sender_chat){
-   await say(guide);return true;
+   const issue=!original?'Lệnh chưa kèm ảnh.':!photo(original)?'Tin được trả lời không có ảnh JPG, PNG hoặc WebP đọc được.':'Không xác minh được ảnh của chủ quán trong nhóm này.';
+   console.log('QV_BALANCE_INPUT_REQUIRED',!original?'ABSENT':!photo(original)?'FORMAT':'SOURCE');
+   await send('sendMessage',{chat_id:chatId,text:guide+'\n'+issue,reply_parameters:{message_id:m?.message_id||callback.message.message_id,allow_sending_without_reply:true},reply_markup:{force_reply:true,selective:true,input_field_placeholder:'Ảnh hoặc số tiền theo đồng'}});
+   return true;
   }
+  console.log('QV_BALANCE_PHOTO_RECEIVED');
   try{[value]=await ocr([await read(photo(original),send,env)],balanceValue)}catch{value=null}
  }
  if(!Number.isSafeInteger(value)){
   await say(header+'\n🟡 Chưa đọc rõ. Trả lời tin này bằng số dư theo đồng, chỉ nhập số.');return true;
  }
+ console.log('QV_BALANCE_READ_LEDGER');
  const db=await rpc({op:'f11_read'});
  const banks=db.branches.filter(b=>b.active).flatMap(b=>project(db,b.id).funds.filter(f=>f.kind==='bank').map(f=>({
   name:b.name+' · '+f.name,balance:f.balance,key:sign(JSON.stringify([b.id,f.id]))
