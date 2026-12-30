@@ -52,3 +52,27 @@ const request=message=>new Request('https://test.invalid/api/telegram',{method:'
 last=null;await handleTelegram(request({...m,chat:{type:'group',id:-1001}}),{env,send,rpc});assert.equal(last,null);
 await handleTelegram(request(m),{env,send,rpc});assert.equal(last.reply_markup.inline_keyboard.length,5);
 console.log('PASS private Telegram, four transaction kinds, signed confirmation, Drive audit, deduplication and web owner download');
+
+import {expenseAlbum,amount,recognize} from '../server/expense-album.js';
+const cache=new Map();
+context.CacheService={getScriptCache:()=>({get:k=>cache.get(k),put:(k,v)=>cache.set(k,v)})};
+const bridge=async p=>p.op==='f11_read'?db:context.operate(p);
+const images=[0,1].map(i=>readFileSync('scripts/fixtures/chi'+i+'.png'));
+assert.deepEqual(await recognize(images),[234500,230000]);
+assert.equal(amount('Số tiền: 230.000 VND\nPhí: 3.000 VND',true),230000);
+assert.equal(amount('Tổng tiền: 123\nPhải trả: 345',false),null);
+const photo=i=>({...m,media_group_id:'album',message_id:51+i,photo:[{file_id:String(i)}]});
+const album=(msg,data)=>expenseAlbum({env,send,rpc:bridge,chatId:'123',m:msg,callback:data?{data,id:'cb'}:null,read:async f=>images[Number(f.file_id)]});
+last=null;await album(photo(1));await album(photo(1));assert.equal(last,null);
+await album(photo(0));assert.match(last.text,/thiếu 4.500/);
+const pick=button(0);await album(null,pick);const stale=button(0);
+assert.ok(stale.length<=64);assert.equal(rows.length,1);
+await album({text:'234500 234500',reply_to_message:last});assert.match(last.text,/Khớp/);
+const next=button(0);await album(null,stale);assert.equal(rows.length,1);
+await album(null,next);const confirm=button(0);await album(null,confirm);
+assert.equal(files.size,3);assert.equal(rows.length,3);
+await album(null,confirm);assert.equal(rows.length,3);
+const pair=rows.slice(1).map(r=>JSON.parse(r[6]));
+assert.equal(pair[0].pair,pair[1].pair);assert.equal(pair[0].ref,'X');assert.equal(pair[1].difference,0);
+assert.equal(pair[0].manual,true);assert.deepEqual(db.journal,[{id:'X',type:'expense'}]);
+console.log('PASS expense album Vietnamese OCR, mismatch, correction, stale buttons, private pair and unchanged ledger');

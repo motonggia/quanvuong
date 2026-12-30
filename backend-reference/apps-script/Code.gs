@@ -33,6 +33,8 @@ if(p.op==='invoice_claim')return invoiceClaim(p);
 if(p.op==='invoice_finish')return invoiceFinish(p);
 if(p.op==='stock_count')return stockCount(p);
 if(['finance','finance_add','audit_list'].includes(p.op))return businessRecords(p);
+if(p.op==='expense_album')return expenseAlbumState(p);
+if(p.op==='voucher_pair')return saveExpensePair(p);
 if(['voucher_save','voucher_get','voucher_list'].includes(p.op))return voucherStore(p);
 if(p.op==='f11_read'||p.op==='f11_append')return financeJournal(p);
 if(p.op==='ops_status')return operationsStatus();
@@ -710,4 +712,67 @@ function voucherStore(p){
   if(!submitted||t.getLastRow()===n)file.setTrashed(true);
   throw e;
  }
+}
+
+function expenseAlbumState(p){
+ const cache=CacheService.getScriptCache(),key='ea:'+p.actor+':'+p.id;
+ const raw=cache.get(key),a=raw?JSON.parse(raw):{files:[],rev:Date.now()%100000000};
+ const put=()=>{cache.put(key,JSON.stringify(a),3600);return a};
+ if(p.add){
+  if(a.files.some(f=>f.mid===p.add.mid)||a.cancelled||a.saved)return {skip:true};
+  if(a.files.length>=2){a.invalid=true;return put()}
+  a.files.push(p.add);a.files.sort((x,y)=>x.mid-y.mid);
+  a.rev++;return put();
+ }
+ if(!raw||String(a.rev)!==String(p.rev)||a.invalid||a.cancelled||a.saved||a.files.length!==2)return {invalid:true};
+ if(p.cancel){a.cancelled=true;return put()}
+ if(p.amounts){
+  if(p.amounts.length!==2||p.amounts.some(x=>x!==null&&(!Number.isSafeInteger(x)||x<=0)))throw Error('INVALID_ENTRY');
+  a.amounts=p.amounts;a.manual=!!p.manual;a.rev++;return put();
+ }
+ if(p.done){a.saved=true;return put()}
+ return a;
+}
+function saveExpensePair(p){
+ const a=expenseAlbumState({id:p.id,actor:p.actor,rev:p.rev});
+ if(!a.amounts||a.amounts.some(x=>!x)||p.kind!=='expense'||!p.ref||!p.label||p.images.length!==2)throw Error('INVALID_ENTRY');
+ const t=dynamicTab('QV_AUDIT'),n=t.getLastRow();
+ const docs=(n>1?t.getRange(2,1,n-1,9).getValues():[]).filter(r=>r[3]==='voucher').map(r=>JSON.parse(r[6]));
+ const digest=b=>hex(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,b));
+ const items=p.images.map(i=>{
+  if(!/^[a-f0-9]{64}$/.test(i.sourceHash)||!['jpeg','webp','png'].includes(i.format)||!i.data||i.data.length>4000000)throw Error('INVALID_ENTRY');
+  const bytes=Utilities.base64Decode(i.data);
+  return {bytes,format:i.format,sourceHash:i.sourceHash,digest:digest(bytes)};
+ });
+ const same=(x,y)=>x.sourceHash===y.sourceHash||x.digest===y.digest;
+ if(same(items[0],items[1])||items.some(i=>docs.some(d=>same(d,i))))throw Error('DUPLICATE_VOUCHER');
+ const at=localString(new Date()),pair=Utilities.getUuid(),created=[];
+ let folder=archiveFolder();
+ checkPrivateCopy(folder);
+ for(const name of ['CHUNG_TU',...at.slice(0,10).split('-')]){
+  const found=folder.getFoldersByName(name);
+  folder=found.hasNext()?found.next():folder.createFolder(name);
+  checkPrivateCopy(folder);
+ }
+ let submitted=false;
+ try{
+  const [invoice,transfer]=a.amounts;
+  const requests=items.map((item,index)=>{
+   const id=Utilities.getUuid(),format=item.format;
+   const file=folder.createFile(Utilities.newBlob(item.bytes,'image/'+format,id+'.'+format));
+   created.push(file);checkPrivateCopy(file);
+   if(digest(file.getBlob().getBytes())!==item.digest)throw Error('INVALID_IMAGE');
+   const role=index?'Chuyển khoản':'Hóa đơn';
+   const label=role+' · '+p.label+' · HĐ '+invoice+'đ · CK '+transfer+'đ · Lệch '+(transfer-invoice)+'đ';
+   const doc={id,at,kind:'expense',ref:p.ref,label,size:item.bytes.length,format,file:file.getId(),sourceHash:item.sourceHash,digest:item.digest,pair,role,invoice,transfer,difference:transfer-invoice,manual:a.manual};
+   return audit(p.actor,'telegram','voucher',p.ref,null,doc,'Lưu bộ chứng từ chi',id);
+  });
+  submitted=true;
+  Sheets.Spreadsheets.batchUpdate({requests},t.getParent().getId());
+ }catch(e){
+  if(!submitted||t.getLastRow()===n)created.forEach(f=>f.setTrashed(true));
+  throw e;
+ }
+ expenseAlbumState({id:p.id,actor:p.actor,rev:p.rev,done:true});
+ return {pair};
 }

@@ -1,0 +1,108 @@
+import {createHash,createHmac} from 'node:crypto';
+import {records,download,optimize} from './vouchers.js';
+import {googleRpc} from './google-data.js';
+
+const hash=b=>createHash('sha256').update(b).digest('hex');
+const money=n=>n==null?'Chưa đọc được':n.toLocaleString('vi-VN')+'đ';
+export function amount(text,transfer){
+ const lines=text.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replaceAll('đ','d').split('\n');
+ const label=transfer?/so tien(?: chuyen| giao dich)?|chuyen tien thanh cong/:/to+ng cong|tong (?:so )?tien(?: thanh toan)?|phai tra|khach can tra|thanh tien thanh toan|grand total/;
+ const found=new Set(),fallback=new Set();
+ for(let i=0;i<lines.length;i++){
+  let s=lines[i];
+  if(/\bphi\b|so du|giam gia|tien thua|truoc thue|tien khach dua|tam tinh|hoan tien/.test(s))continue;
+  const named=label.test(s);
+  if(named&&!/\d/.test(s))s+=' '+(lines[i+1]||'');
+  if(!named&&(!transfer||!/(vnd|d\b|₫)/.test(s)))continue;
+  const matches=s.match(/\d[\d.,]*\d|\d/g)||[];
+  if(matches.length!==1)continue;
+  const raw=matches[0].replace(/[.,]00$/,'');
+  if(!/^(?:\d{1,3}(?:[.,]\d{3})+|\d{1,13})$/.test(raw))continue;
+  const n=Number(raw.replace(/[.,]/g,''));
+  if(n>0&&Number.isSafeInteger(n))(named?found:fallback).add(n);
+ }
+ const values=found.size?found:fallback;
+ return values.size===1?[...values][0]:null;
+}
+export async function recognize(inputs){
+ const {createWorker}=await import('tesseract.js');
+ const {default:vie}=await import('@tesseract.js-data/vie');
+ const {default:sharp}=await import('sharp');
+ const worker=await createWorker('vie',1,{langPath:vie.langPath,cacheMethod:'none',errorHandler:()=>{}});
+ try{
+  const values=[];
+  for(const input of inputs){
+   const png=await sharp(input,{limitInputPixels:24000000}).rotate().resize({width:1800,height:2600,fit:'inside',withoutEnlargement:true}).flatten({background:'white'}).greyscale().normalize().png().toBuffer();
+   const {data}=await worker.recognize(png);
+   values.push(amount(data.text,values.length===1));
+  }
+  return values;
+ }finally{await worker.terminate()}
+}
+export async function expenseAlbum({m,callback,chatId,env,send,rpc=googleRpc,read=download,ocr=recognize}){
+ const sign=s=>createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(chatId+'|'+s).digest('base64url').slice(0,12);
+ const say=(text,rows=[])=>send('sendMessage',{chat_id:chatId,text,reply_markup:{inline_keyboard:rows}});
+ const expired=()=>say('Bộ ảnh đã thay đổi hoặc hết hạn. Dùng tin mới nhất hoặc gửi lại đúng hai ảnh.');
+ let id,cmd='0',rev;
+ const state=extra=>rpc({op:'expense_album',id,actor:'tg:'+chatId,...extra});
+ let a;
+ if(m?.media_group_id){
+  const file=m.photo?.at(-1)||m.document;
+  if(!file?.file_id||m.document&&!/^image\/(jpeg|png|webp)$/.test(file.mime_type))return say('Gửi đúng hai ảnh JPG, PNG hoặc WebP.');
+  id=sign('album:'+m.media_group_id);
+  a=await state({add:{mid:m.message_id,file}});
+  if(a.skip)return;
+  if(a.invalid)return expired();
+  if(a.files.length!==2)return;
+  const inputs=await Promise.all(a.files.map(f=>read(f.file,send,env)));
+  if(hash(inputs[0])===hash(inputs[1]))return say('Hai ảnh giống nhau. Gửi lại hóa đơn trước, chuyển khoản sau.');
+  const amounts=await ocr(inputs).catch(()=>[null,null]);
+  a=await state({rev:a.rev,amounts});
+ }else{
+  if(callback){
+   await send('answerCallbackQuery',{callback_query_id:callback.id}).catch(()=>{});
+   const [,key,v,c,sig]=callback.data.split(':');
+   if(sig!==sign(key+':'+v+':'+c))return expired();
+   id=key;rev=v;cmd=c;
+  }else{
+   const token=m.reply_to_message.text.match(/#QVCHI-([\w-]{12}):(\d+):([\w-]{12})/);
+   if(!token||token[3]!==sign(token[1]+':'+token[2]))return expired();
+   id=token[1];rev=token[2];
+  }
+  a=await state({rev,cancel:cmd==='x'});
+  if(a.cancelled)return say('Đã hủy bộ ảnh.');
+  if(!callback&&!a.invalid){
+   const parts=(m.text||'').trim().split(/\s+/);
+   if(parts.length!==2||!parts.every(x=>/^[1-9]\d{0,12}$/.test(x)))return say('Trả lời tin đối chiếu bằng hai số đồng nguyên, cách nhau một dấu cách.');
+   a=await state({rev,amounts:parts.map(Number),manual:true});
+  }
+ }
+ if(a.invalid||!a.amounts)return expired();
+ const token=id+':'+a.rev;
+ const btn=(text,c)=>({text,callback_data:'ea:'+token+':'+c+':'+sign(token+':'+c)});
+ const [invoice,paid]=a.amounts,ok=invoice!=null&&paid!=null;
+ const status=!ok?'🟡 Chưa xác định':invoice===paid?'🟢 Khớp số tiền':'🔴 Chuyển '+(paid>invoice?'thừa ':'thiếu ')+money(Math.abs(paid-invoice));
+ const review='Hóa đơn: '+money(invoice)+'\nChuyển khoản (không phí): '+money(paid)+'\n'+status+(a.manual?' · Đã nhập tay':' · OCR');
+ const help='\nĐể sửa, trả lời tin này bằng hai số tiền theo thứ tự trên, cách nhau một dấu cách, không dấu phân nhóm.\n#QVCHI-'+token+':'+sign(token);
+ const cancel=btn('Hủy','x');
+ if(!ok)return say(review+help,[[cancel]]);
+ const list=records(await rpc({op:'f11_read'}),'expense');
+ if(/^\d+$/.test(cmd)){
+  const i=Number(cmd),rows=list.slice(i,i+6).map(r=>[btn(r.label.slice(0,60),'p'+r.key)]);
+  rows.push([...(i?[btn('Trước',String(i-6))]:[]),...(i+6<list.length?[btn('Sau',String(i+6))]:[]),cancel]);
+  return say(review+'\n'+(list.length?'Kiểm tra số tiền và chọn phiếu chi':'Chưa có phiếu chi để gắn ảnh')+help,rows);
+ }
+ const r=list.find(v=>v.key===cmd.slice(1));
+ if(!r)return expired();
+ if(cmd[0]==='p')return say(review+'\nPhiếu chi: '+r.label+'\nGiữ nguyên trạng thái thanh toán.'+help,[[btn(invoice===paid?'Xác nhận lưu 2 ảnh':'Đã kiểm tra lệch, lưu 2 ảnh','s'+r.key)],[btn('Chọn lại','0'),cancel]]);
+ if(cmd[0]!=='s')return expired();
+ const images=[];
+ for(const f of a.files){
+  const input=await read(f.file,send,env);
+  const {bytes,format}=await optimize(input);
+  images.push({sourceHash:hash(input),format,data:bytes.toString('base64')});
+ }
+ if(images[0].data.length+images[1].data.length>7900000)throw Error('SIZE');
+ const result=await rpc({op:'voucher_pair',id,rev:a.rev,actor:'tg:'+chatId,kind:'expense',ref:r.id,label:r.label,images});
+ return say((result.duplicate?'Đã lưu trước đó':'Đã lưu 2 ảnh')+' · '+r.label+'\n'+review+'\nGiữ nguyên trạng thái thanh toán.');
+}

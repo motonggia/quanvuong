@@ -1,3 +1,4 @@
+import {expenseAlbum} from "../server/expense-album.js";
 import {voucher} from '../server/vouchers.js';
 import {ownerPanel} from '../server/telegram-owner.js';
 import {timingSafeEqual} from 'node:crypto';
@@ -31,6 +32,12 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
    try{await send('answerCallbackQuery',{callback_query_id:callback.id,text:'Chỉ chủ quán được phép nhập kho.',show_alert:true});}catch{}
   }
   return reply('ignored');
+ }
+ if(chat.type==='private'&&(m?.media_group_id||callback?.data?.startsWith('ea:')||m?.reply_to_message?.from?.is_bot&&m.reply_to_message.text?.includes('#QVCHI-'))){
+  try{await expenseAlbum({m,callback,chatId,env,send,rpc});return reply('sent')}catch(e){
+   const text=e.message==='DUPLICATE_VOUCHER'?'Có ảnh trùng chứng từ đã lưu. Kiểm tra lại cả hai ảnh.':e.message==='SIZE'?'Ảnh quá lớn. Gửi lại hai ảnh nhỏ hơn.':'Không thể xác minh bộ ảnh. Kiểm tra Chứng từ trước khi gửi lại album.';
+   await send('sendMessage',{chat_id:chatId,text}).catch(()=>{});return reply('voucher_review');
+  }
  }
  if(chat.type==='private'&&(m?.photo?.length||m?.document?.mime_type?.startsWith('image/')||callback?.data?.startsWith('vc:'))){
   try{await voucher({m,callback,chatId,env,send,rpc});return reply('sent')}

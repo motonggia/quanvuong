@@ -39,7 +39,7 @@ export async function optimize(input){
  if(input.length>3000000)throw Error('SIZE');
  return {bytes:input,format:meta.format};
 }
-async function download(file,send,env){
+export async function download(file,send,env){
  if(file.file_size>max)throw Error('SIZE');
  const result=await send('getFile',{file_id:file.file_id});
  if(!/^(photos|documents)\/[\w.-]+$/.test(result.file_path)||result.file_size>max)throw Error('BAD_FILE');
