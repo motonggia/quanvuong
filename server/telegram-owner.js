@@ -12,10 +12,11 @@ const extended={canhbao:'Cảnh báo',quytien:'Quỹ tiền',quyettoan:'Quyết 
 const labels={...process.env.QV_FINANCE11==='true'?extended:{},menu:'🏠 Quản lý quán',banggia:'📋 Bảng giá',themon:'➕ Thêm món',suamon:'✏️ Sửa món',doigia:'💰 Đổi giá',anmon:'👁 Ẩn / mở bán',tonkho:'📦 Tồn kho',nhapkho:'📥 Nhập kho',capbu:'🎁 Cấp bù',kiemke:'🧮 Kiểm kê',donhang:'🧾 Đơn hàng',doanhthu:'📊 Doanh thu',congno:'Công nợ',taichinh:'Thu chi',sanxuat:'Sản xuất',hethong:'Hệ thống',help:'❓ Hướng dẫn'};
 const bookLabels={dauky:'Số dư đầu kỳ',phieuchi:'Phiếu chi',sodu:'Đối chiếu số dư'};
 export const ownerCommands=Object.entries({doichieu:"Đối chiếu hóa đơn và chuyển khoản",...labels,...(process.env.QV_FINANCE11==='true'?bookLabels:{})}).map(([command,description])=>({command,description}));
-const btn=(action,text=labels[action])=>({text,callback_data:action==='nhapkho'?'nk:menu':'q:'+action});
+const btn=(action,text=labels[action]??extended[action])=>({text,callback_data:action==='nhapkho'?'nk:menu':'q:'+action});
 const home=[btn('menu')];
-const main=[['banggia','themon'],['suamon','doigia'],['anmon','kiemke'],['tonkho','nhapkho'],['donhang','doanhthu'],['congno','taichinh'],['sanxuat','hethong'],['capbu','help'],...(process.env.QV_FINANCE11==='true'?[['canhbao','quytien'],['quyettoan','caubinhtc'],['soquy']]:[])].map(row=>row.map(k=>btn(k)));
+const main=[['banggia','themon'],['suamon','doigia'],['anmon','kiemke'],['tonkho','nhapkho'],['donhang','doanhthu'],['congno','taichinh'],['sanxuat','hethong'],['capbu','help']].map(row=>row.map(k=>btn(k)));
 // Keep existing rows and callbacks intact. Append new operations below them.
+const financeRows=[['canhbao','quytien'],['quyettoan','caubinhtc'],['soquy']].map(row=>row.map(k=>btn(k)));
 const bookRows=[['dauky','phieuchi'],['sodu']].map(row=>row.map(k=>({text:bookLabels[k],callback_data:'book:'+k})));
 const money=n=>n.toLocaleString('vi-VN')+'đ';
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
@@ -82,7 +83,8 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
  const reply=m?.reply_to_message;
  const prompt=reply?.from?.is_bot&&String(reply.from.id)===env.TELEGRAM_BOT_TOKEN?.split(':')[0]&&reply.text?.match(/^QV · (\w+) · ([\w-]+)\n/);
  const event=callback?.data||'';
- if(!event.startsWith('q:')&&!prompt&&command!=='start'&&!Object.hasOwn(labels,command))return false;
+ if(!event.startsWith('q:')&&!prompt&&command!=='start'&&!Object.hasOwn(labels,command)&&!Object.hasOwn(extended,command))return false;
+ if(env.QV_FINANCE11!=='true'&&Object.hasOwn(extended,command))return false;
  if(command==='tonkho'||command==='nhapkho')return false;
  const say=(text,rows=[],extra={})=>send('sendMessage',{chat_id:chatId,text,reply_markup:{inline_keyboard:[...rows,home]},...extra});
  const ask=(action,sku,body)=>say('QV · '+action+' · '+sku+'\n'+body,[],{reply_markup:{force_reply:true,input_field_placeholder:'Trả lời tin nhắn này'}});
@@ -90,7 +92,7 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
  if(callback)await send('answerCallbackQuery',{callback_query_id:callback.id}).catch(()=>{});
  const clear=()=>send('editMessageReplyMarkup',{chat_id:chatId,message_id:callback.message.message_id,reply_markup:{inline_keyboard:[]}});
  try{
-  if(['start','menu','help'].includes(action))return await say('🟩 QUÁN VUÔNG · Chủ quán\n'+(action==='help'?'Chọn tác vụ, trả lời trực tiếp câu hỏi của bot rồi kiểm tra trước khi xác nhận.\nNhập kho cộng thêm hàng. Kiểm kê đặt lại số tồn thực tế.\n/menu mở lại các nút.':'Chọn việc cần làm.'),[],{reply_markup:{inline_keyboard:env.QV_FINANCE11==='true'?[...main,...bookRows]:main}});
+  if(['start','menu','help'].includes(action))return await say('🟩 QUÁN VUÔNG · Chủ quán\n'+(action==='help'?'Chọn tác vụ, trả lời trực tiếp câu hỏi của bot rồi kiểm tra trước khi xác nhận.\nNhập kho cộng thêm hàng. Kiểm kê đặt lại số tồn thực tế.\n/menu mở lại các nút.':'Chọn việc cần làm.'),[],{reply_markup:{inline_keyboard:env.QV_FINANCE11==='true'?[...main,...financeRows,...bookRows]:main}});
   const legacy=env.QV_FINANCE11==='true'&&!arg&&['congno','taichinh'].includes(action)&&
    !(await rpc({op:'f11_read'})).journal.some(x=>x.type==='policy');
   if(!legacy&&env.QV_FINANCE11==='true'&&financeActions.includes(action)){

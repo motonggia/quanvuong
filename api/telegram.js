@@ -36,6 +36,20 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
   return reply('ignored');
  }
  const ownerPrivate=chat.type==='private';
+ // Only the authenticated manager in the configured group can request a private menu.
+ const groupMenu=chatId===group&&env.QV_FINANCE11==='true'&&m?.text?.trim().match(/^\/menu(?:@(\w+))?$/i);
+ if(groupMenu){
+  try{
+   if(groupMenu[1]){
+    const username=env.TELEGRAM_BOT_USERNAME||(await send('getMe',{})).username;
+    if(groupMenu[1].toLowerCase()!==username.toLowerCase())return reply('ignored');
+   }
+   const sent=await ownerPanel({m:{text:'/help'},chatId:manager,env,send});
+   if(!sent?.message_id)return reply('delivery_pending',503);
+   console.log('QV_GROUP_OWNER_MENU_PRIVATE',sent.reply_markup?.inline_keyboard?.flat().length??'unverified');
+   return reply('sent');
+  }catch{return reply('delivery_pending',503)}
+ }
  const launch=ownerPrivate&&callback?.data?.match(/^book:(dauky|phieuchi|sodu)$/);
  const parent=m?.reply_to_message;
  const botReply=parent?.from?.is_bot&&String(parent.from.id)===env.TELEGRAM_BOT_TOKEN?.split(':')[0];
