@@ -1,6 +1,6 @@
 import {money} from '../reports/format.js';
 
-function suffix(f,env){
+export function suffix(f,env){
  if(f.kind!=='bank')return '';
  let value=f.last4;
  if(value==null){

@@ -72,7 +72,7 @@ export function describeSlip(db,e,index,proofs=[]){
  }else if(kind==='CN'){
   add('Loại',e.type==='bill'?'Phải trả':'Phải thu');add('Nội dung',e.note);add('Chứng từ',e.document);add('Đến hạn',e.dueAt?stamp(e.dueAt):null);
  }else if(['DCT','HDH','DC'].includes(kind)){
-  add('Phiếu gốc',e.ref);add('Trước điều chỉnh',vnd(source?.amount??e.oldAmount));add('Sau điều chỉnh',vnd(e.newAmount??(kind==='DC'?null:0)));add('Lý do',e.note);
+  add('Phiếu gốc',e.ref);add('Trước điều chỉnh',vnd(e.oldAmount??source?.amount));add('Sau điều chỉnh',vnd(e.newAmount??(kind==='DC'?null:0)));add('Lý do',e.note);
  }else{
   if(e.receipt&&kind==='NK')add('Phiếu nhập gốc',e.receipt);
   if(e.sku)add('Mã hàng',e.sku);

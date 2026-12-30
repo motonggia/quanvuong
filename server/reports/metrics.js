@@ -1,4 +1,4 @@
-import {check,project,report,last} from '../f11/ledger.js';
+import {flowRow,check,project,report,last} from '../f11/ledger.js';
 import {money} from './format.js';
 const total=(a,f=x=>x)=>a.reduce((s,x)=>{
  const v=f(x);
@@ -46,7 +46,7 @@ export function metrics(db,at){
   if(gap!=null){m[kind+'Gap']=Math.abs(gap);m[kind+'Direction']=gap<0?'Thiếu':gap>0?'Thừa':'✓'}
  }
  if(funds.length){
-  const external=entries.filter(e=>!['remit','accept','transfer'].includes(e.type)&&e.reverses!=='transfer');
+  const external=entries.map(flowRow).filter(e=>!['remit','accept','transfer'].includes(e.type)&&e.reverses!=='transfer');
   for(const kind of ['cash','bank'])if(funds.some(f=>f.kind===kind))m[kind+'ExternalIn']=total(external.filter(x=>funds.some(f=>f.kind===kind&&f.id===x.to)),x=>x.amount);
   m.in=total(external.filter(x=>x.to),x=>x.amount);
   m.out=total(external.filter(x=>x.from),x=>x.amount);

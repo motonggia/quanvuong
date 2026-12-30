@@ -1,4 +1,4 @@
-import {project} from './f11/ledger.js';
+import {project,flowRow} from './f11/ledger.js';
 import {fundName} from './f11/fund-labels.js';
 import {money,stamp} from './reports/format.js';
 
@@ -18,7 +18,7 @@ export function freezeSummary(db,e,env=process.env){
  }));
  const accounts=[e.from,e.to].filter(Boolean).map(id=>balances.find(f=>f.id===id));
  if(accounts.some(f=>!f))throw Error('UNKNOWN_FUND');
- const entries=[...rows,e].filter(r=>r.day===e.day&&!['transfer','internal'].includes(r.type)&&r.reverses!=='transfer');
+ const entries=[...rows,e].map(flowRow).filter(r=>r.day===e.day&&!['transfer','internal'].includes(r.type)&&r.reverses!=='transfer');
  const incoming=sum(entries.filter(r=>r.to).map(r=>r.amount));
  const outgoing=sum(entries.filter(r=>r.from).map(r=>r.amount));
  const summary={accounts,total:sum(balances.map(f=>f.after)),incoming,outgoing,net:sum([incoming,outgoing==null?null:-outgoing])};

@@ -38,6 +38,12 @@ export function topupCommand({db,user,input,e,rows,funds,day,check}){
  check(typeof reference==='string'&&/^[A-Z0-9._/-]{2,80}$/.test(reference),'BANK_REF');
  check(![...db.journal,...(db.ledger.events||[])].some(r=>r.bankRef?.toUpperCase()===reference),'BANK_CONFLICT');
  check(!rows.some(r=>r.type==='close'&&r.day===day),'DAY_CLOSED');
+ const photo20=(draft||input).photo20;
+ if(photo20){
+  check(/^[a-f0-9]{64}$/.test(photo20.hash)&&/^[\w-]{1,512}$/.test(photo20.fileId)&&typeof photo20.stamp==='string'&&photo20.stamp.length<32);
+  check(!db.journal.some(r=>r.bankRef&&r.photo20?.hash===photo20.hash),'BANK_CONFLICT');
+  e.photo20=photo20;
+ }
  const shortfall=from?Math.max(0,value-from.balance):0;
  if(!draft)return {...e,day,destination,origin:origin||null,value,reference,memo,shortfall,beforeTo:to.balance,beforeFrom:from?from.balance:null};
  check(to.balance===draft.beforeTo&&(!from||from.balance===draft.beforeFrom),'BALANCE_CHANGED');

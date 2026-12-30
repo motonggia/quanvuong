@@ -40,6 +40,7 @@
 | 17 | Số liệu quản trị | Phiếu và tin nhắn PT, PC, NB | Đã duyệt mẫu, kiểm thử cách ly | Xác minh số dư sổ, công nợ và quyền xem sau giao dịch thực. Không tự bật mục 15. |
 | 18 | Gửi ảnh quỹ | Telegram riêng đầy đủ, hai nhóm rút gọn | Mô phỏng đã đạt | Kiểm tra trạng thái từng đích khi có giao dịch thật, không tạo giao dịch thử. |
 | 19 | Nạp quỹ | /napquy và nút Nạp tiền, vốn chủ hoặc THU → CHI | Kiểm thử cách ly | Kiểm tra mã quỹ và giao dịch thật, không tự tạo số dư. |
+| 20 | Nạp quỹ từ ảnh | Chat riêng, chọn nguồn, Đúng hoặc Sai, sửa, hoàn, hủy | Đạt cách ly, chưa có giao dịch thật | Xác minh phiếu, chứng từ, số dư và ba đích sau khi chủ quán xác nhận. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 

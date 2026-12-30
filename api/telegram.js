@@ -1,3 +1,4 @@
+import {photoMenu} from '../server/f11/photo20.js';
 import {topupBot} from '../server/f11/topup-bot.js';
 import {privateChat} from '../server/private-chat.js';
 import {groupBooks} from '../server/group-books.js';
@@ -15,7 +16,7 @@ function authorized(secret,provided){
  const a=Buffer.from(secret),b=Buffer.from(provided);
  return a.length===b.length&&timingSafeEqual(a,b);
 }
-export async function handleTelegram(request,{env=process.env,loadStock=loadCurrentStock,send=telegramCall,rpc,modelFetch}={}){
+export async function handleTelegram(request,{env=process.env,loadStock=loadCurrentStock,send=telegramCall,rpc,modelFetch,read,ocr}={}){
  if(request.method!=='POST')return reply('method_not_allowed',405);
  if(!authorized(env.TELEGRAM_WEBHOOK_SECRET,request.headers.get('x-telegram-bot-api-secret-token')))return reply('unauthorized',401);
  if(Number(request.headers.get('content-length')||0)>65536)return reply('invalid',413);
@@ -99,7 +100,7 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
   }
  }
  if(chat.type==='private'&&(m?.photo?.length||m?.document?.mime_type?.startsWith('image/')||callback?.data?.startsWith('vc:'))){
-  try{await voucher({m,callback,chatId,env,send,rpc});return reply('sent')}
+  try{if(env.QV_FINANCE11==="true"&&!callback&&!m.caption&&!m.reply_to_message)await photoMenu({m,env,send,chatId,rpc,read,ocr});else await voucher({m,callback,chatId,env,send,rpc});return reply('sent')}
   catch(e){
    const text=e.message==='SIZE'?'Ảnh quá lớn để lưu an toàn. Vui lòng gửi ảnh nhỏ hơn.':
     e.message==='DUPLICATE_VOUCHER'?'Ảnh đã gắn với giao dịch khác.':'Chưa xác minh được kết quả lưu. Kiểm tra mục Chứng từ trước khi thử lại.';

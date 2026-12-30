@@ -103,8 +103,9 @@ export function factsFor(db,branch,day){
    facts.push({id:row.id,kind:'workflow',pending:true,pendingApproval:true,amount:row.draft.amount});
    if(row.draft.type==='expense')facts.push({id:row.id,kind:'expense',unconfirmed:true,amount:row.draft.amount});
   }
-  if(row.type==='expense'&&!rows.some(x=>x.type==='adjust'&&x.ref===row.id)){
-   facts.push({...row,kind:'expense',requiresEvidence:settingsEvidence,evidence:rows.some(x=>x.type==='evidence'&&(x.ref===row.id||rows.some(a=>a.type==='open'&&a.code==='06.03'&&a.sourceId===row.id&&a.id===x.ref)))});
+  const change=row.type==='expense'&&rows.findLast(x=>x.type==='adjust'&&x.ref===row.id);
+  if(row.type==='expense'&&(!change||change.newAmount>0)){
+   facts.push({...row,amount:change?.newAmount??row.amount,kind:'expense',requiresEvidence:settingsEvidence,evidence:rows.some(x=>x.type==='evidence'&&(x.ref===row.id||rows.some(a=>a.type==='open'&&a.code==='06.03'&&a.sourceId===row.id&&a.id===x.ref)))});
   }
   if(row.type==='delivery'&&!['sent','cancelled'].includes(row.result)&&row.code!=='10.04'&&!rows.some(x=>x.type==='delivery'&&x.job===row.job&&x.result==='sent'))facts.push({id:row.job,kind:'workflow',deliveryFailed:true});
  }

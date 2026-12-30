@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {parseTopup,role} from '../server/f11/topup-core.js';
+import {finance11} from '../server/f11/service.js';
+import {project,report} from '../server/f11/ledger.js';
+import {markSlip,groupCopy} from '../server/slip-delivery.js';
+import {describeSlip} from '../server/slips.js';
+import {managerialSlip} from '../server/slip-summary.js';
+const now=Date.parse('2026-12-30T02:00:00Z'),day='2026-12-30';
+const db={branches:[{id:'b',active:true,name:'Bếp'}],revision:1,ledger:{sales:[],events:[]},journal:[{type:'fund',id:'chi',name:'Bank – Tài khoản chi',branch:'b',opening:50,kind:'bank'}]};
+const states=new Map();
+async function rpc(p){
+ if(p.op==='tg_book_state'){
+  const prev=states.get(p.key);
+  if(p.read)return prev;
+  assert.equal(prev?.step||0,p.expected);
+  states.set(p.key,p.next);return true;
+ }
+ if(p.op==='f11_read')return structuredClone(db);
+ assert.equal(p.op,'f11_append');
+ if(p.revision!==db.revision)throw Error('VERSION_CONFLICT');
+ db.journal.push(p.event);db.revision++;return {id:p.event.id};
+}
+import {handleTelegram} from '../api/telegram.js';
+const env={QV_FINANCE11:'true',TELEGRAM_MANAGER_CHAT_ID:'123',TELEGRAM_GROUP_CHAT_ID:'-123',TELEGRAM_BOT_TOKEN:'999:dummy',TELEGRAM_WEBHOOK_SECRET:'x'.repeat(40)};
+let seq=0,last;
+const from={id:123,is_bot:false},chat={id:123,type:'private'};
+async function tg(update){
+ last=null;
+ const request=new Request('https://test.invalid',{method:'POST',headers:{'x-telegram-bot-api-secret-token':env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify(update)});
+ await handleTelegram(request,{env,rpc,read:async()=>fs.readFileSync('scripts/fixtures/chi1.png'),ocr:async(_,extract)=>[extract(sample)],send:async(method,p)=>{
+  if(method==='sendMessage')last={...p,chat,message_id:++seq,from:{is_bot:true,id:999}};
+  return {message_id:seq};
+ }});
+ return last;
+}
+const msg=(text,reply_to_message)=>tg({message:{message_id:++seq,from,chat,text,reply_to_message}});
+function tap(name,parent=last){
+ const b=parent.reply_markup.inline_keyboard.flat().find(b=>b.text.startsWith(name));
+ assert.ok(b,parent.text);
+ return tg({callback_query:{message:parent,from,id:String(++seq),data:b.callback_data}});
+}
+import fs from 'node:fs';
+import {extractTransfer} from '../server/f11/photo20.js';
+import {recognize} from '../server/expense-album.js';
+const [recognized]=await recognize([fs.readFileSync('scripts/fixtures/chi1.png')],extractTransfer);
+assert.equal(recognized.value,230000);
+assert.equal(extractTransfer('Chuyển tiền không thành công').blocked,true);
+db.journal[0].last4='1234';
+const sample='Chuyển tiền thành công\n3,000,000 VND\n20/01/2026 17:11 • XYZ-2026\n123451234 • Bank';
+const image=()=>tg({message:{message_id:++seq,from,chat,date:Math.floor(Date.now()/1000),photo:[{file_id:'file1',file_unique_id:'img'}]}});
+const balance=()=>project(db,'b').funds[0].balance;
+await image();assert.match(last.text,/3tr/);
+await tap('Nạp tiền');await tap('Bếp');assert.equal(balance(),50);
+await tap('Sai');await msg('2tr | XYZ-2026',last);
+assert.match(last.text,/2tr/);
+const draft=last;
+await tap('Đúng');assert.equal(balance(),2000050);
+const posted=last;
+await tap('Đúng',draft);assert.equal(balance(),2000050);
+await image();assert.match(last.text,/Trùng/);
+await tap('Sửa',posted);await msg('1tr | sai số',last);
+await tap('Sai');assert.equal(balance(),2000050);
+await tap('Sửa',posted);await msg('1tr | sai số',last);await tap('Đúng');assert.equal(balance(),1000050);
+await tap('Hoàn',posted);await msg('nhầm quỹ',last);const confirm=last;
+await tap('Đúng');assert.equal(balance(),50);
+await tap('Đúng',confirm);assert.equal(balance(),50);
+assert.equal(report(db,'b',db.journal.at(-1).day,db.journal.at(-1).day).profit,0);
+assert.equal(report(db,'b',db.journal.at(-1).day,db.journal.at(-1).day).receipts,0);
+console.log('PASS 20 private receipt OCR, draft, change, confirmation, duplicate, adjustment and reversal');
+import {processSlips} from '../server/slip-jobs.js';
+const event=db.journal.find(r=>r.type==='capital');
+event.slipVersion=1;
+const archived=[];
+const bridge=async p=>{
+ if(p.op==='voucher_list')return structuredClone(archived);
+ if(p.op==='voucher_save'){archived.push(p);return {id:String(archived.length)}}
+ return rpc(p);
+};
+let buttons;
+await processSlips(bridge,env,{only:event.id,read:async()=>fs.readFileSync('scripts/fixtures/chi1.png'),render:async()=>Buffer.alloc(300),request:async(url,{body})=>{
+ buttons=JSON.parse(body.get('reply_markup'));
+ return {ok:true,json:async()=>({ok:true,result:{message_id:1}})};
+}});
+assert.equal(archived.length,2);
+assert.equal(archived[0].ref,event.id);
+assert.equal(archived[0].sourceHash,event.photo20.hash);
+assert.equal(buttons.inline_keyboard[1][2].text,'Hủy phiếu');
+console.log('PASS 20 proof and slip archival with isolated storage and private Telegram buttons');

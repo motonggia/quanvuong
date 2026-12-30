@@ -26,6 +26,10 @@ export function scope(db,user,id,permission='read'){
  check(user.owner||(grant?.rights.includes('read')&&grant.rights.includes(permission)),'FORBIDDEN');
  return rows;
 }
+// Apply a correction against its original cash-flow column, including partial edits.
+export function flowRow(e){
+ return e.type==='adjust'&&e.operation?{...e,from:e.to,to:e.from,amount:-e.amount}:e;
+}
 export function project(db,branch){
  const rows=db.journal.filter(r=>r.branch===branch);
  const sales=db.ledger.sales.filter(o=>o.branch===branch).map(o=>({...o,type:'sale'}));
@@ -148,12 +152,33 @@ export function command(db,user,input,source,now=Date.now(),expenseCalendar=null
  }
  const calendar=policy||db.journal.findLast(r=>r.type==='policy'&&r.kitchen===branch);
  // Receipts and expenses need a business date even before settlement is configured.
- e.day=businessDay(now,calendar||(['income','expense','payment'].includes(type)?expenseCalendar:null));
+ e.day=businessDay(now,calendar||(['income','expense','payment','adjust'].includes(type)?expenseCalendar:null));
  const {amount,ref,note,bankRef}=input;
  check(integer(amount)&&text(note));
  if(type==='adjust'){
   scope(db,user,branch,'approve');
   const original=rows.find(r=>r.id===ref&&['income','expense','purchase','transfer','capital'].includes(r.type));
+  if(input.operation){
+   check(user.owner&&source==='telegram'&&original,'FORBIDDEN');
+   const prior=rows.findLast(x=>x.type==='adjust'&&x.ref===ref);
+   const oldAmount=prior?prior.newAmount:original.amount;
+   const {operation,newAmount,version}=input;
+   check(version===(prior?.id||ref)&&amount===oldAmount&&amount>0,'INVALID_ADJUSTMENT');
+   check(operation==='edit'?integer(newAmount)&&newAmount>0&&newAmount!==amount:['reverse','cancel'].includes(operation)&&newAmount===0);
+   check(!rows.some(x=>x.type==='close'&&[original.day,e.day].includes(x.day)),'DAY_CLOSED');
+   const delta=oldAmount-newAmount;
+   if(original.from){
+    const f=fund(original.from);
+    check(Number.isSafeInteger(f.balance+delta)&&!(original.type==='transfer'&&delta<0&&f.balance+delta<0),'SECOND_REQUIRED');
+    e.to=f.id;
+   }
+   if(original.to){
+    const f=fund(original.to);
+    check(Number.isSafeInteger(f.balance-delta),'OVERFLOW');
+    e.from=f.id;
+   }
+   return {...e,ref,operation,version,oldAmount,newAmount,amount:delta,note,reverses:original.type};
+  }
   check(original&&!rows.some(r=>r.type==='adjust'&&r.ref===ref)&&amount===original.amount,'INVALID_ADJUSTMENT');
   check(!rows.some(x=>x.type==='close'&&x.day===e.day),'DAY_CLOSED');
   if(original.from)e.to=fund(original.from).id;
@@ -237,8 +262,8 @@ export function report(db,branch,start,end){
  const expenses=sum(entries,x=>x.type==='expense'?x.amount:x.reverses==='expense'?-x.amount:0);
  const income=sum(entries,x=>x.type==='income'?x.amount:x.reverses==='income'?-x.amount:0);
  const received=sum(entries.filter(x=>x.type==='payment'&&x.to),x=>x.amount);
- const receipts=sum(entries.filter(x=>x.to&&x.type!=='transfer'&&x.reverses!=='transfer'),x=>x.amount);
- const payouts=sum(entries.filter(x=>x.from&&x.type!=='transfer'&&x.reverses!=='transfer'),x=>x.amount);
+ const receipts=sum(entries.map(flowRow).filter(x=>x.to&&x.type!=='transfer'&&x.reverses!=='transfer'),x=>x.amount);
+ const payouts=sum(entries.map(flowRow).filter(x=>x.from&&x.type!=='transfer'&&x.reverses!=='transfer'),x=>x.amount);
  const kitchenShare=sum(entries.filter(x=>x.type==='close'),x=>x.kitchenShare??x.amount);
  const contributions=sum(db.journal.filter(x=>x.type==='close'&&x.kitchen===branch&&period(x)),x=>x.kitchenShare??x.amount);
  const complete=orders.every(o=>entries.some(x=>x.type==='close'&&x.orders.includes(o.id)));

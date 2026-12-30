@@ -1,8 +1,10 @@
+import {manageRows,manage20} from './manage20.js';
 import {createHash,createHmac} from 'node:crypto';
 import {finance11} from './service.js';
 import {project} from './ledger.js';
 import {role,parseTopup} from './topup-core.js';
-import {fundName} from './fund-labels.js';
+import {token20} from './photo20.js';
+import {suffix,fundName} from './fund-labels.js';
 import {money} from '../reports/format.js';
 import {googleRpc} from '../google-data.js';
 
@@ -12,11 +14,14 @@ export const topupButton=branch=>button('Nạp tiền','branch',key(branch));
 const errors={BANK_CONFLICT:'Mã chuyển khoản đã được dùng. Kiểm tra sổ, không nhập lại.',DAY_CLOSED:'Ngày đã chốt.',BALANCE_CHANGED:'Số dư đã thay đổi. Mở lại /napquy để xem số mới.',STALE_TOPUP:'Phiếu đã xử lý hoặc hết hạn. Xem /quytien trước khi nhập lại.',SECOND_REQUIRED:'Dùng nút xác nhận lần hai trong tin cảnh báo.',VERSION_CONFLICT:'Sổ đã thay đổi. Kiểm tra /quytien trước khi tiếp tục.'};
 export async function topupBot({m,callback,chatId,env,send,rpc=googleRpc}){
  if(chatId!==String(env.TELEGRAM_MANAGER_CHAT_ID))return false;
+ if(await manage20({m,callback,chatId,env,send,rpc}))return true;
  const start=/^\/napquy(?:@QuanVuongKhoOrderBot)?$/i.test(m?.text?.trim()||'');
  const cb=callback?.data?.match(/^nq:([a-z]+):([a-f0-9]{32})?$/);
  const parent=m?.reply_to_message;
  const prompt=parent?.from?.is_bot&&String(parent.from.id)===env.TELEGRAM_BOT_TOKEN.split(':')[0]&&parent.text?.match(/#QVN ([a-f0-9]{32}) (\d{13}) ([\w-]+)$/);
- if(!start&&!cb&&!prompt)return false;
+ const pic=callback?.data?.match(/^pic:([\w-]{14})(?::(\d+):(\w+))?$/);
+ const form=parent?.from?.is_bot&&String(parent.from.id)===env.TELEGRAM_BOT_TOKEN.split(':')[0]&&parent.text?.match(/#QVP ([\w-]{14}):(\d+):([\w-]{14})$/);
+ if(!pic&&!form&&!start&&!cb&&!prompt)return false;
  const say=async(text,rows=[],force=false)=>{
   await send('sendMessage',{chat_id:chatId,text,reply_markup:force?{force_reply:true}:{inline_keyboard:rows}});
   return true;
@@ -60,13 +65,40 @@ export async function topupBot({m,callback,chatId,env,send,rpc=googleRpc}){
   const write=(branch,type,data,uid)=>finance11(rpc,{owner:true,id:'tg:'+chatId},'telegram',{branch,type,id:uid,revision:db.revision,confirmed:true,...data},true);
   const preview=(o,d,w)=>{
    const text=['■ NẠP TIỀN · '+o.b.name+' ■','▪ '+(o.from?'Chuyển THU → CHI':'Chủ quán bổ sung quỹ'),'▪ Số tiền · '+money(d.value),'▪ Mã chuyển khoản · '+d.reference];
+   if(d.photo20)text.push('▪ Giờ trên ảnh · '+(d.photo20.stamp||'Chưa xác định'),'▪ Ghi sổ theo ngày hiện tại. Xác nhận đã nhận tiền và đúng ngày.');
    if(d.memo)text.push('▪ '+d.memo);
    if(o.from)text.push('▪ '+label(o.from)+' · '+money(d.beforeFrom)+' → '+money(d.beforeFrom-d.value));
    text.push('▪ '+label(o.to)+' · '+money(d.beforeTo)+' → '+money(d.beforeTo+d.value));
    if(d.shortfall)text.push('🔴 Thiếu '+money(d.shortfall)+' ở THU. Ghi sổ sẽ làm số dư âm.');
    text.push('🟡 Chưa ghi sổ · Hiệu lực 10 phút');
-   return say(text.join('\n'),[[button(w?'Xác nhận lần hai':'Xác nhận ghi sổ',w?'again':'confirm',w||d.id),button('Hủy','cancel',d.id)]]);
+   return say(text.join('\n'),[[button(w?'Xác nhận lần hai':d.photo20?'Đúng · Xác nhận ghi sổ':'Xác nhận ghi sổ · Đúng',w?'again':'confirm',w||d.id),button('Hủy','cancel',d.id)],[button('Sai · Sửa','edit',d.id),button('Chọn lại nguồn','redo',d.id)]]);
   };
+  if(pic||form){
+   const k=(pic||form)[1],step=Number((pic||form)[2]||1);
+   const state=data=>rpc({op:'tg_book_state',actor:'tg:'+chatId,key:k,...data});
+   const r=await state({read:true});
+   if(!r||r.step!==step||r.done||form&&token20(env,k+':'+step)!==form[3])return expired();
+   const advance=patch=>state({expected:step,next:{...r,...patch,step:step+1}});
+   const list=choices.filter(c=>!r.tail||suffix(c.to,env)===r.tail);
+   if(!list.length)return say('Chưa có quỹ CHI phù hợp. Không ghi sổ.');
+   if(pic&&!pic[3]){
+    await advance({});
+    return say('Chọn đúng nguồn tiền. Nếu chuyển nội bộ mà chưa có quỹ THU, không chọn tiền cá nhân.',list.map(c=>[{text:c.b.name+' · '+(c.from?label(c.from):'Chủ quán bổ sung quỹ')+' → '+label(c.to),callback_data:'pic:'+k+':'+(step+1)+':'+c.token}]));
+   }
+   const c=list.find(x=>x.token===(form?r.choice:pic[3]));
+   if(!c)return expired();
+   const input=parseTopup(form?m.text||'':(r.value||'')+' | '+(r.reference||''));
+   if(!input||!form&&!r.tail){
+    await advance({choice:c.token});
+    const code=k+':'+(step+1);
+    return say('Kiểm tra tài khoản nhận '+label(c.to)+'. Trả lời bằng Số tiền | Mã chuyển khoản | Nội dung (tùy chọn)\n#QVP '+code+':'+token20(env,code),[],true);
+   }
+   await advance({done:true});
+   const uid=key('photo20',k,step);
+   const data={...input,photo20:r.photo20,destination:c.to.id,origin:c.from?.id||null};
+   await write(c.b.id,'topupDraft',data,uid);
+   return preview(c,{...data,id:uid,beforeTo:c.to.balance,beforeFrom:c.from?.balance,shortfall:c.from?Math.max(0,input.value-c.from.balance):0});
+  }
   if(prompt){
    const [,token,at,signature]=prompt;
    const choice=choices.find(c=>c.token===token);
@@ -80,10 +112,18 @@ export async function topupBot({m,callback,chatId,env,send,rpc=googleRpc}){
   }
   const warning=op==='again'&&db.journal.find(r=>r.type==='topupWarning'&&r.id===id);
   const d=db.journal.find(r=>r.type==='topupDraft'&&r.id===(warning?warning.topupId:id));
-  if(!d||!['confirm','again','cancel'].includes(op))return expired();
+  if(!d||!['confirm','again','cancel','edit','redo'].includes(op))return expired();
   const choice=choices.find(c=>c.b.id===d.branch&&c.to.id===d.destination&&(c.from?.id||null)===d.origin);
   if(!choice)return expired();
   const submit=(type,extra={})=>write(d.branch,type,{topupId:d.id,...extra},key('post',type,d.id));
+  if(op==='edit'||op==='redo'){
+   await submit('topupCancel');
+   if(!d.photo20)return op==='edit'?ask(choice):pick(choice);
+   const k=token20(env,'change:'+d.id);
+   await rpc({op:'tg_book_state',actor:'tg:'+chatId,key:k,expected:0,next:{step:1,photo20:d.photo20,choice:choice.token,tail:suffix(choice.to,env),value:d.value,reference:d.reference}});
+   if(op==='redo')return say('Đã bỏ nháp cũ.',[[{text:'Chọn lại nguồn',callback_data:'pic:'+k}]]);
+   return say('Trả lời bằng Số tiền | Mã chuyển khoản | Nội dung (tùy chọn)\n#QVP '+k+':1:'+token20(env,k+':1'),[],true);
+  }
   if(op==='cancel'){await submit('topupCancel');return say('Đã hủy phiếu nháp. Không thay đổi số dư.')}
   if(d.shortfall&&op==='confirm'){
    const w=await submit('topupWarning');
@@ -91,6 +131,6 @@ export async function topupBot({m,callback,chatId,env,send,rpc=googleRpc}){
   }
   if(op==='again'&&!warning)return expired();
   const result=await submit(d.origin?'transfer':'capital',warning?{warning:warning.id}:{});
-  return say((result.duplicate?'Đã ghi trước đó.':'Đã ghi sổ.')+'\n'+label(choice.to)+' · Số dư sau giao dịch '+money(d.beforeTo+d.value)+'\n/quytien để xem số dư hiện tại.');
+  return say((result.duplicate?'Đã ghi trước đó.':'Đã ghi sổ.')+'\n'+label(choice.to)+' · Số dư sau giao dịch '+money(d.beforeTo+d.value)+'\n/quytien để xem số dư hiện tại.',manageRows(key('post',d.origin?'transfer':'capital',d.id)));
  }catch(err){return say(errors[err.message]||'Chưa xác minh được kết quả. Kiểm tra /quytien trước khi nhập lại.')}
 }
