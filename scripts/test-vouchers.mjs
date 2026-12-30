@@ -62,12 +62,15 @@ assert.deepEqual(await recognize(images),[234500,230000]);
 assert.equal(amount('Số tiền: 230.000 VND\nPhí: 3.000 VND',true),230000);
 assert.equal(amount('Tổng tiền: 123\nPhải trả: 345',false),null);
 const photo=i=>({...m,media_group_id:'album',message_id:51+i,photo:[{file_id:String(i)}]});
-const album=(msg,data)=>expenseAlbum({env,send,rpc:bridge,chatId:'123',m:msg,callback:data?{data,id:'cb'}:null,read:async f=>images[Number(f.file_id)]});
+const album=(msg,data)=>expenseAlbum({env,send,rpc:bridge,chatId:'123',m:msg,callback:data?{data,id:'cb',message:last}:null,read:async f=>images[Number(f.file_id)]});
 last=null;await album(photo(1));await album(photo(1));assert.equal(last,null);
 await album(photo(0));assert.match(last.text,/thiếu 4.500/);
+assert.equal(last.reply_markup.inline_keyboard.flat().length,1);
+assert.match(last.text,/Tạm khóa/);
+await album({text:'Lý do: trả trước',reply_to_message:last});
 const pick=button(0);await album(null,pick);const stale=button(0);
 assert.ok(stale.length<=64);assert.equal(rows.length,1);
-await album({text:'234500 234500',reply_to_message:last});assert.match(last.text,/Khớp/);
+await album({text:'234500 234500',reply_to_message:last});assert.doesNotMatch(last.text,/🟢|🔴|🟡|Khớp/);assert.equal(last.text.split('234.500đ').length,2);
 const next=button(0);await album(null,stale);assert.equal(rows.length,1);
 await album(null,next);const confirm=button(0);await album(null,confirm);
 assert.equal(files.size,3);assert.equal(rows.length,3);
@@ -76,3 +79,23 @@ const pair=rows.slice(1).map(r=>JSON.parse(r[6]));
 assert.equal(pair[0].pair,pair[1].pair);assert.equal(pair[0].ref,'X');assert.equal(pair[1].difference,0);
 assert.equal(pair[0].manual,true);assert.deepEqual(db.journal,[{id:'X',type:'expense'}]);
 console.log('PASS expense album Vietnamese OCR, mismatch, correction, stale buttons, private pair and unchanged ledger');
+for(const [i,values] of [[null,230000],[230000,null],[null,null],[200000,230000]].entries()){
+ const run=(m,data)=>expenseAlbum({m,callback:data?{data,id:'cb',message:last}:null,chatId:'123',env,send,rpc:bridge,read:async f=>sharp(images[Number(f.file_id)]).resize(650).png().toBuffer(),ocr:async()=>values});
+ for(const j of [0,1])await run({...photo(j),media_group_id:'new'+i});
+ if(i<3){
+  assert.match(last.text,/🟡/);
+  await run({text:i===2?'230000 230000':'230000',reply_to_message:last});
+  assert.match(last.text,/Số tiền: 230.000đ/);assert.doesNotMatch(last.text,/🟡|🔴/);
+ }else{
+  assert.match(last.text,/thừa 30.000/);
+  await run({text:'Lý do: thanh toán kèm phí giao hàng',reply_to_message:last});
+  await run(null,button(0));
+  const valid=last,savePair=button(0);
+  last={text:'Lý do lệch: giả'};
+  await run(null,savePair);assert.equal(rows.length,3);
+  last=valid;await run(null,savePair);
+  assert.equal(rows.length,5);
+  for(const row of rows.slice(-2))assert.match(JSON.parse(row[6]).label,/kèm phí giao hàng/);
+ }
+}
+console.log('PASS quiet match, missing amounts, mismatch lock, signed reason saved on both vouchers');

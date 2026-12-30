@@ -43,7 +43,9 @@ export async function expenseAlbum({m,callback,chatId,env,send,rpc=googleRpc,rea
  const sign=s=>createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(chatId+'|'+s).digest('base64url').slice(0,12);
  const say=(text,rows=[])=>send('sendMessage',{chat_id:chatId,text,reply_markup:{inline_keyboard:rows}});
  const expired=()=>say('Bộ ảnh đã thay đổi hoặc hết hạn. Dùng tin mới nhất hoặc gửi lại đúng hai ảnh.');
- let id,cmd='0',rev;
+ let id,cmd='0',rev,reason='',hint='';
+ // Bind a manual explanation to the button and persist it in both audit labels.
+ const signedCommand=(token,c)=>sign(token+':'+c+(reason?'|'+reason:''));
  const state=extra=>rpc({op:'expense_album',id,actor:'tg:'+chatId,...extra});
  let a;
  if(m?.media_group_id){
@@ -62,7 +64,8 @@ export async function expenseAlbum({m,callback,chatId,env,send,rpc=googleRpc,rea
   if(callback){
    await send('answerCallbackQuery',{callback_query_id:callback.id}).catch(()=>{});
    const [,key,v,c,sig]=callback.data.split(':');
-   if(sig!==sign(key+':'+v+':'+c))return expired();
+   reason=callback.message?.text?.match(/^Lý do lệch: ([^\n]+)/)?.[1]||'';
+   if(sig!==signedCommand(key+':'+v,c))return expired();
    id=key;rev=v;cmd=c;
   }else{
    const token=m.reply_to_message.text.match(/#QVCHI-([\w-]{12}):(\d+):([\w-]{12})/);
@@ -72,20 +75,34 @@ export async function expenseAlbum({m,callback,chatId,env,send,rpc=googleRpc,rea
   a=await state({rev,cancel:cmd==='x'});
   if(a.cancelled)return say('Đã hủy bộ ảnh.');
   if(!callback&&!a.invalid){
-   const parts=(m.text||'').trim().split(/\s+/);
-   if(parts.length!==2||!parts.every(x=>/^[1-9]\d{0,12}$/.test(x)))return say('Trả lời tin đối chiếu bằng hai số đồng nguyên, cách nhau một dấu cách.');
-   a=await state({rev,amounts:parts.map(Number),manual:true});
+   const input=(m.text||'').trim(),parts=input.split(/\s+/);
+   const missing=a.amounts.filter(x=>x==null).length;
+   const note=input.match(/^l[ýy] do\s*:\s*(.+)$/iu)?.[1]?.trim();
+   if(!missing&&a.amounts[0]!==a.amounts[1]&&note&&note.length<=160&&!note.includes('#QVCHI-')){
+    reason=note;
+    a=await state({rev,amounts:a.amounts,manual:true});
+   }else if(parts.every(x=>/^[1-9]\d{0,12}$/.test(x))&&(parts.length===2||missing===1&&parts.length===1)){
+    const amounts=parts.length===2?parts.map(Number):a.amounts.map(x=>x??Number(parts[0]));
+    a=await state({rev,amounts,manual:true});
+   }else hint='\nChưa nhận được câu trả lời hợp lệ. Vui lòng thử lại.';
   }
  }
  if(a.invalid||!a.amounts)return expired();
  const token=id+':'+a.rev;
- const btn=(text,c)=>({text,callback_data:'ea:'+token+':'+c+':'+sign(token+':'+c)});
+ const btn=(text,c)=>({text,callback_data:'ea:'+token+':'+c+':'+signedCommand(token,c)});
  const [invoice,paid]=a.amounts,ok=invoice!=null&&paid!=null;
- const status=!ok?'🟡 Chưa xác định':invoice===paid?'🟢 Khớp số tiền':'🔴 Chuyển '+(paid>invoice?'thừa ':'thiếu ')+money(Math.abs(paid-invoice));
- const review='Hóa đơn: '+money(invoice)+'\nChuyển khoản (không phí): '+money(paid)+'\n'+status+(a.manual?' · Đã nhập tay':' · OCR');
- const help='\nĐể sửa, trả lời tin này bằng hai số tiền theo thứ tự trên, cách nhau một dấu cách, không dấu phân nhóm.\n#QVCHI-'+token+':'+sign(token);
+ const both='Hóa đơn: '+money(invoice)+'\nChuyển khoản (không phí): '+money(paid);
+ const tag='\n#QVCHI-'+token+':'+sign(token);
  const cancel=btn('Hủy','x');
- if(!ok)return say(review+help,[[cancel]]);
+ const correct='\nĐể sửa, trả lời bằng hai số nguyên theo thứ tự hóa đơn và chuyển khoản, cách nhau một dấu cách.';
+ if(!ok){
+  const ask=invoice==null&&paid==null?'hai số tiền theo thứ tự trên, cách nhau một dấu cách':invoice==null?'số tiền hóa đơn còn thiếu':'số tiền chuyển khoản còn thiếu';
+  return say('🟡 Chưa đọc đủ số tiền\n'+both+hint+'\nTrả lời bằng '+ask+' (đồng, chỉ dùng chữ số).'+tag,[[cancel]]);
+ }
+ const mismatch=invoice!==paid;
+ const review=mismatch?(reason?'Lý do lệch: '+reason+'\n':'')+'🔴 Chuyển '+(paid>invoice?'thừa ':'thiếu ')+money(Math.abs(paid-invoice))+'\n'+both:'Số tiền: '+money(invoice);
+ const help=hint+correct+(mismatch?'\nNếu lệch thực tế, trả lời “Lý do: …” (tối đa 160 ký tự).':'')+tag;
+ if(mismatch&&!reason)return say(review+'\nTạm khóa lưu.'+help,[[cancel]]);
  const list=records(await rpc({op:'f11_read'}),'expense');
  if(/^\d+$/.test(cmd)){
   const i=Number(cmd),rows=list.slice(i,i+6).map(r=>[btn(r.label.slice(0,60),'p'+r.key)]);
@@ -103,6 +120,6 @@ export async function expenseAlbum({m,callback,chatId,env,send,rpc=googleRpc,rea
   images.push({sourceHash:hash(input),format,data:bytes.toString('base64')});
  }
  if(images[0].data.length+images[1].data.length>7900000)throw Error('SIZE');
- const result=await rpc({op:'voucher_pair',id,rev:a.rev,actor:'tg:'+chatId,kind:'expense',ref:r.id,label:r.label,images});
+ const result=await rpc({op:'voucher_pair',id,rev:a.rev,actor:'tg:'+chatId,kind:'expense',ref:r.id,label:r.label+(reason?" · Lý do lệch: "+reason:""),images});
  return say((result.duplicate?'Đã lưu trước đó':'Đã lưu 2 ảnh')+' · '+r.label+'\n'+review+'\nGiữ nguyên trạng thái thanh toán.');
 }
