@@ -23,8 +23,8 @@ const usage={
  payment:'Nhập số đồng | mã quỹ | nội dung | mã ngân hàng nếu có',
  close:'Ngày chốt dạng YYYY-MM-DD',
  rule:'Mã quy tắc | cấu hình JSON đã duyệt',
- expense:'Số đồng | mã quỹ | nội dung | mã chứng từ | mã danh mục | mã ngân hàng nếu có',
- income:'Số đồng | mã quỹ | nội dung | mã chứng từ | mã danh mục | mã ngân hàng nếu có'
+ expense:'Số đồng | mã quỹ | nội dung | mã chứng từ | mã danh mục | mã ngân hàng nếu có | người nộp/nhận nếu có',
+ income:'Số đồng | mã quỹ | nội dung | mã chứng từ | mã danh mục | mã ngân hàng nếu có | người nộp/nhận nếu có'
 };
 const money=n=>n.toLocaleString('vi-VN')+'đ';
 const balance=n=>n>0?'Còn nợ '+money(n):n<0?'Thừa '+money(-n):'Đã thanh toán đủ';
@@ -177,7 +177,7 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
  }
  else if(type==='close')x.day=a;
  else if(type==='rule'){x.code=a;x.config=JSON.parse(b)}
- else if(['expense','income'].includes(type))Object.assign(x,{amount:Number(a),[type==='expense'?'from':'to']:b,note:c,document:d,category:f,bankRef:g});
+ else if(['expense','income'].includes(type))Object.assign(x,{amount:Number(a),[type==='expense'?'from':'to']:b,note:c,document:d,category:f,bankRef:g,party:fields[6]||undefined});
  else if(type==='payment'){
   const o=v.obligations.find(o=>o.id===item?.sourceId);
   if(!o||o.type==='close')return say('Mở quyết toán trên website để đối chiếu hai chiều.');

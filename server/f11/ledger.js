@@ -143,8 +143,8 @@ export function command(db,user,input,source,now=Date.now(),expenseCalendar=null
   return {...e,ref:input.ref,note:input.note};
  }
  const calendar=policy||db.journal.findLast(r=>r.type==='policy'&&r.kitchen===branch);
- // A confirmed expense needs a business date even before settlement is configured.
- e.day=businessDay(now,calendar||(type==='expense'?expenseCalendar:null));
+ // Receipts and expenses need a business date even before settlement is configured.
+ e.day=businessDay(now,calendar||(['income','expense','payment'].includes(type)?expenseCalendar:null));
  const {amount,ref,note,bankRef}=input;
  check(integer(amount)&&text(note));
  if(type==='adjust'){
@@ -174,6 +174,7 @@ export function command(db,user,input,source,now=Date.now(),expenseCalendar=null
     const selected=categories.find(c=>c.id===input.category);
     check(selected,'CATEGORY_REQUIRED');e.category=selected;
    }
+   if(input.party){check(text(input.party));e.party=input.party.trim()}
    check(text(input.document),'DOCUMENT_REQUIRED');
    check(!rows.some(v=>v.document===input.document.trim().toUpperCase()),'DUPLICATE_DOCUMENT');
    e.document=input.document.trim().toUpperCase();

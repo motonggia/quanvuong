@@ -71,6 +71,7 @@ async function center11(){
      }
      if(type==='close')add('day','Ngày chốt',input('date',v.today||''));
      if(['income','expense','bill','purchase','receivable'].includes(type)){
+      str('party',['income','receivable'].includes(type)?'Người nộp (nếu có)':'Người nhận (nếu có)');
       str('document','Mã chứng từ');select('category','Danh mục',categories.map(c=>[c.id,c.name]));
       if(type==='bill'){
        select('recurring','Nghĩa vụ định kỳ nếu có',[['rent','Thuê'],['utilities','Điện nước'],['salary','Lương'],['software','Internet và phần mềm'],['tax','Thuế'],['other','Khác']]);

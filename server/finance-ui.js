@@ -38,7 +38,20 @@ async function voucherPage(){
     const url='/api/orders?action=voucher&id='+encodeURIComponent(r.id);
     a.href=url+'&download=1';a.download='';img.style.cssText='width:100%;height:auto;display:block';img.alt='Ảnh chứng từ '+r.ref;
     box.ontoggle=()=>{if(box.open&&!img.src)img.src=url};
-    box.append(e('summary',r.at.slice(0,10)+' · '+names[r.kind]+' · '+r.label),e('p','Mã giao dịch '+r.ref+' · '+Math.ceil(r.size/1024)+' KB'),a,img);
+    box.append(e('summary',r.at.slice(0,10)+' · '+(r.label.startsWith('QV · ')?r.label:names[r.kind]+' · '+r.label)),e('p','Mã giao dịch '+r.ref+' · '+Math.ceil(r.size/1024)+' KB'),a,img);
+    if(r.label.startsWith('QV · ')){
+     const again=button('Gửi lại Telegram riêng',async()=>{
+      if(!confirm('Gửi lại ảnh này cho chủ quán?'))return;
+      again.disabled=true;
+      try{
+       const response=await fetch('/api/orders?action=slip-resend&id='+encodeURIComponent(r.id),{method:'POST',headers:{'x-qv-confirm':'1'}});
+       const result=await response.json();
+       msg.textContent=result.status==='sent'?'Telegram đã nhận yêu cầu gửi ảnh.':'Chưa xác minh được việc gửi ảnh.';
+      }catch{msg.textContent='Chưa xác minh được việc gửi ảnh.'}
+      finally{again.disabled=false}
+     });
+     box.append(again);
+    }
     list.append(box);
    }
   };

@@ -53,3 +53,11 @@ export async function notifyZaloInbound(requestId,{rpc,env=process.env,send=send
   return state;
  }catch{console.warn('QV_ZALO_INBOUND_PENDING');await alert('Nhập kho','unknown',{env});return 'unknown'}
 }
+
+export async function sendZaloSlip(caption,png,{env,request}){
+ if(!zaloEnabled(env)||!caption||!png)return 'failed';
+ const f=new FormData();
+ f.append('chat_id',env.ZALO_REPORT_CHAT_ID);f.append('caption',caption);
+ f.append('photo',new Blob([png],{type:'image/png'}),'phieu.png');
+ return (await call('sendPhoto',f,{env,request})).state;
+}

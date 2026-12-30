@@ -1,3 +1,4 @@
+import approvedCalendar from '../../docs/finance-v1.1/approved.json' with {type:'json'};
 import {menu,preview} from '../reports/service.js';
 import {configOf} from '../reports/config.js';
 import {requestFingerprint,check,command,project,scope,last,report,consolidated,businessDay} from './ledger.js';
@@ -51,7 +52,7 @@ export async function finance11(rpc,user,source,input,write=false,now=Date.now()
   check(existing.fingerprint===requestFingerprint(user,input),'CONFLICT');
   return {duplicate:true,id:input.id};
  }
- const event=issue?alertAction(db,user,input,source,now):command(db,user,input,source,now);
+ const event=issue?alertAction(db,user,input,source,now):command(db,user,input,source,now,approvedCalendar);
  if(event.duplicate)return event;
  if(issue)event.fingerprint=requestFingerprint(user,input);
  if(input.revision!=null)check(input.revision===db.revision,'VERSION_CONFLICT');

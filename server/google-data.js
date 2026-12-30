@@ -1,3 +1,4 @@
+import {waitUntil} from '@vercel/functions';
 import {changesAssistant,scheduleChat} from './assistant-cache.js';
 import {invoiceNumber} from './invoice-number.js';
 import {createHmac,createHash} from 'node:crypto';
@@ -7,6 +8,10 @@ export function orderEnabled(){return process.env.QV_ORDERS_ENABLED!=='false'}
 export async function googleRpc(payload,{url=process.env.QV_BRIDGE_URL,key=process.env.QV_BRIDGE_SECRET,request=fetch,now=Date.now()}={}){
  if(!url||!key)throw Error('BRIDGE_NOT_CONFIGURED');
  const u=new URL(url);if(u.protocol!=='https:'||u.hostname!=='script.google.com'||!/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u.pathname)||u.username||u.password||u.search||u.hash)throw Error('BRIDGE_URL');
+ const slips=request===fetch&&url===process.env.QV_BRIDGE_URL&&process.env.VERCEL_ENV==='production'&&process.env.QV_FINANCE11==='true';
+ const event=slips&&['f11_append','tg_book_pair'].includes(payload.op)&&payload.event;
+ const issue=event&&['fund','income','expense','purchase','payment','count','bill','receivable','close','accept','remit','adjust','transfer'].includes(event.type);
+ if(issue)payload={...payload,event:{...event,slipVersion:1}};
  const body=JSON.stringify(payload),ts=now,sig=createHmac('sha256',key).update(ts+'.'+body).digest('hex');
  let r=await request(u,{method:'POST',body:JSON.stringify({body,ts,sig}),headers:{'content-type':'application/json'},redirect:'manual',signal:AbortSignal.timeout(55000)});
  if([301,302,303].includes(r.status)){
@@ -16,6 +21,14 @@ export async function googleRpc(payload,{url=process.env.QV_BRIDGE_URL,key=proce
  if(!r.ok)throw Error('BRIDGE_HTTP');let data;try{data=await r.json()}catch{throw Error('BRIDGE_RESPONSE')}
  if(!data?.ok){const m=String(data?.error||'');throw Error(/^[A-Z_]{3,40}$/.test(m)?m:'BRIDGE_RESPONSE')}
  if(request===fetch&&url===process.env.QV_BRIDGE_URL&&changesAssistant(payload))scheduleChat(googleRpc,process.env);
+ if(slips&&(issue||['stock_count','inbound_commit','batch_commit'].includes(payload.op)&&!data.result?.duplicate)){
+  try{
+   waitUntil(import('./slip-jobs.js').then(async jobs=>{
+    const only=issue?event.id:await jobs.enqueueStock(googleRpc,jobs.stockTx(payload));
+    await jobs.processSlips(googleRpc,process.env,{only});
+   }).catch(()=>console.warn('QV_SLIP_BACKGROUND_FAILED')));
+  }catch{console.warn('QV_SLIP_BACKGROUND_UNAVAILABLE')}
+ }
  return data.result;
 }
 const assertRows=rows=>{if(!Array.isArray(rows)||rows.length!==5||rows.some(r=>!Array.isArray(r)||!r.length))throw Error('BRIDGE_RESPONSE');return rows};

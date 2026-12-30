@@ -44,8 +44,15 @@ export async function handleOrders(request,loadEnv=getEnvironment){
   const DB=env.DB,user=await session(request,DB);if(!user)return fail('Vui lòng đăng nhập.',401);
    const rpc=env.googleRpc||googleRpc;
    if(process.env.QV_FINANCE11==='true'&&['finance','audit','operations'].includes(action)&&(!process.env.QV_FINANCE11_OWNER||user.username!==process.env.QV_FINANCE11_OWNER))return fail('Không có quyền.',403);
-   if(action==='vouchers'||action==='voucher'){
+   if(action==='vouchers'||action==='voucher'||action==='slip-resend'){
     if(user.role!=='admin'||!process.env.QV_FINANCE11_OWNER||user.username!==process.env.QV_FINANCE11_OWNER)return fail('Không có quyền.',403);
+    if(action==='slip-resend'){
+     if(request.method!=='POST'||request.headers.get('x-qv-confirm')!=='1')return fail('Chưa xác nhận.',403);
+     const id=u.searchParams.get('id');
+     if(!idPattern.test(id||''))return fail('Mã không hợp lệ.',400);
+     const {resendSlip}=await import('../server/slip-jobs.js');
+     return json({status:await resendSlip(rpc,id,process.env)});
+    }
     if(request.method!=='GET')return fail('Chỉ được xem.',405);
     if(action==='vouchers')return json(await rpc({op:'voucher_list'}));
     const id=u.searchParams.get('id');

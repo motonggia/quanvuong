@@ -33,6 +33,10 @@
 | 10 | AGENTS.md | Đồng bộ quy tắc lên GitHub | Đã xác minh 60a251d | Đối chiếu lại sau mỗi lần cập nhật. |
 | 11 | Quỹ tiền | Tên và 4 số cuối, tiền V1.1 | Đã triển khai và xác minh cấu hình | Giữ mã nội bộ và kiểm tra trùng khi chọn quỹ. |
 | 12 | DeepSeek | Trò chuyện trong chat riêng của chủ quán | Kiểm thử mô phỏng đạt | Xác minh phản hồi thực tế. Giữ nguyên menu, quyền và quy trình duyệt giao dịch. |
+| 13 | Lời chào | Theo ngày và ngày lễ | Đã triển khai a727107 | Giữ nguyên LOI_CHUC. |
+| 14 | Giờ giao nhận 3C | 10h00, 09h00 và sửa giờ | Chờ triển khai riêng | Kiểm tra trên điện thoại. |
+| 15 | Chuyển nội bộ | THU sang CHI | Preview dbfa98d riêng | Chốt cặp quỹ và xử lý giao thoa với Chuyển quỹ. |
+| 16 | Ảnh chứng từ | HD V1.16 và 17 loại phiếu | CB, PC, NK và PT đã kiểm tra ảnh cách ly | Đối chiếu Drive, Telegram và website sau giao dịch thật, xem docs/finance-v1.1/README.md. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 
