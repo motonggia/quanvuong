@@ -28,3 +28,11 @@
 | 01.01–10.04, TB.01–TB.18 | Cảnh báo và nhắc nhở | 78 mục đạt mô phỏng, chưa đủ bằng chứng đầu cuối | Theo dõi từng dòng trong docs/finance-v1.1/matrix.csv. |
 | BC01–BC15 | Báo cáo và ba đích | Đã xác minh dựng mẫu, còn thiếu một số nguồn và bằng chứng hiển thị | Xem docs/finance-v1.1/reports.md và đối chiếu từng khung giờ thực tế. |
 | Danh sách 23 bước | 73 → 05 → 06 → 07 → 08 → 09 → 10 → 31 → 32–46 | Chưa tìm thấy bảng gốc gắn tên và kết quả với từng mã | Giữ đủ mã, không tự suy diễn tên hoặc đánh dấu đã xong. |
+
+## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
+
+- Trước khi sửa, đối chiếu yêu cầu với quyết định cũ, checklist, mã nguồn và kiểm thử hiện có. Nếu việc đã được làm hoặc có dấu hiệu chủ quán nhớ nhầm hay bỏ sót, chủ động nhắc lại kèm căn cứ. Không tự suy đoán khi thiếu bằng chứng.
+- Nếu yêu cầu mới mâu thuẫn với quyết định cũ hoặc có nguy cơ làm mất chức năng, nêu rõ điểm khác biệt, tác động và đề xuất giữ nguyên phần cũ. Chờ chủ quán duyệt riêng phần mâu thuẫn, tiếp tục các phần độc lập đã được phép. Không coi yêu cầu bổ sung là đồng ý thay thế.
+- Tái sử dụng và bảo toàn mã đã viết, kể cả phần chưa vận hành. Giữ nguyên chức năng, giao diện, dữ liệu, phân quyền và luồng đã chốt. Phải được duyệt trước khi xóa, ẩn, vô hiệu hóa, đổi tên, đổi vị trí hoặc thay thế phần hiện có.
+- Chỉ tự sửa lỗi nội bộ khi đã có kiểm thử bảo vệ hành vi đã duyệt. Nếu thiếu, bổ sung kiểm thử trước. Ghi nhận phiên bản gốc và cách khôi phục trước khi thay đổi.
+- Sau khi sửa, kiểm thử cả phần cũ bị ảnh hưởng và phần mới. Lưu kết quả, phạm vi chưa xác minh và cách khôi phục cùng hồ sơ thay đổi. Nếu kiểm thử thất bại, xử lý và kiểm tra lại trước khi triển khai. Nhắc đủ việc còn mở theo bảng trước khi chuyển việc và cuối phiên.
