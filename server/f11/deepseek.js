@@ -29,3 +29,21 @@ export async function deepseekIntent({kind,text},env=process.env,send=fetch,onUs
   return {type,amount,note:note.trim()};
  }catch{throw Error('AI_REVIEW_REQUIRED')}
 }
+
+// Plain text only. Never attach the ledger, Telegram update, files or tools.
+export async function deepseekChat({text,previous},env,send,onUsage){
+ const messages=[{role:'system',content:'Bạn là trợ lý trò chuyện của chủ QUÁN VUÔNG. Trả lời ngắn gọn bằng tiếng Việt, văn bản thuần. Bạn không truy cập sổ hoặc thực hiện nghiệp vụ. Không bịa số liệu hay nói đã thao tác. Không hỏi thông tin nhạy cảm. Khi cần dữ liệu thật, hướng dẫn dùng /menu, /tonkho, /quytien, /congno, /doanhthu, /soquy (Báo cáo V1.1). /sodu chỉ đối chiếu. /dauky và /phieuchi cần chủ quán xác nhận. Không tạo lệnh khác.'}];
+ if(previous)messages.push({role:'assistant',content:previous});
+ messages.push({role:'user',content:text});
+ if(Buffer.byteLength(JSON.stringify(messages))>5700)throw Error('AI_INPUT');
+ const res=await send('https://api.deepseek.com/chat/completions',{
+  method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),
+  headers:{Authorization:'Bearer '+env.DEEPSEEK_API_KEY.trim(),'Content-Type':'application/json'},
+  body:JSON.stringify({model:env.DEEPSEEK_MODEL||'deepseek-v4-flash',thinking:{type:'disabled'},max_tokens:512,stream:false,messages})
+ });
+ if(!res.ok)throw Error('AI_UNAVAILABLE');
+ const data=await res.json();onUsage(data.usage);
+ const choice=data.choices?.[0],answer=choice?.message?.content;
+ if(choice?.finish_reason!=='stop'||typeof answer!=='string'||!answer.trim()||answer.length>3900)throw Error('AI_UNAVAILABLE');
+ return answer.trim();
+}

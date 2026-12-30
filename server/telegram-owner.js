@@ -11,7 +11,7 @@ import {formatStockReport} from './telegram-stock.js';
 const extended={canhbao:'Cảnh báo',quytien:'Quỹ tiền',quyettoan:'Quyết toán',caubinhtc:'Cấu hình tài chính',soquy:'Sổ quỹ'};
 const labels={...process.env.QV_FINANCE11==='true'?extended:{},menu:'🏠 Quản lý quán',banggia:'📋 Bảng giá',themon:'➕ Thêm món',suamon:'✏️ Sửa món',doigia:'💰 Đổi giá',anmon:'👁 Ẩn / mở bán',tonkho:'📦 Tồn kho',nhapkho:'📥 Nhập kho',capbu:'🎁 Cấp bù',kiemke:'🧮 Kiểm kê',donhang:'🧾 Đơn hàng',doanhthu:'📊 Doanh thu',congno:'Công nợ',taichinh:'Thu chi',sanxuat:'Sản xuất',hethong:'Hệ thống',help:'❓ Hướng dẫn'};
 const bookLabels={dauky:'Số dư đầu kỳ',phieuchi:'Phiếu chi',sodu:'Đối chiếu số dư'};
-export const ownerCommands=Object.entries({doichieu:"Đối chiếu hóa đơn và chuyển khoản",...labels,...(process.env.QV_FINANCE11==='true'?bookLabels:{})}).map(([command,description])=>({command,description}));
+export const ownerCommands=Object.entries({doichieu:"Đối chiếu hóa đơn và chuyển khoản",...labels,...(process.env.QV_FINANCE11==='true'?{...bookLabels,ai:'Trò chuyện riêng với DeepSeek'}:{})}).map(([command,description])=>({command,description}));
 const btn=(action,text=labels[action]??extended[action])=>({text,callback_data:action==='nhapkho'?'nk:menu':'q:'+action});
 const home=[btn('menu')];
 const main=[['banggia','themon'],['suamon','doigia'],['anmon','kiemke'],['tonkho','nhapkho'],['donhang','doanhthu'],['congno','taichinh'],['sanxuat','hethong'],['capbu','help']].map(row=>row.map(k=>btn(k)));

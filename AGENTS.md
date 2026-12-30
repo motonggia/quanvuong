@@ -31,6 +31,8 @@
 | 08 | 01.1–01.5 | Nguồn động, API, quyền, audit, reset | Kiểm tra hồi quy đạt, chưa xác minh đủ lịch sử reset | Đối chiếu biên bản reset và dữ liệu cũ. Không chạy lại reset. |
 | 09 | Danh sách 23 bước | 73 → 05 → 06 → 07 → 08 → 09 → 10 → 31 → 32–46 | Chưa tìm thấy bảng gốc gắn tên và kết quả với từng mã | Giữ đủ mã, không tự suy diễn tên hoặc đánh dấu đã xong. |
 | 10 | AGENTS.md | Đồng bộ quy tắc lên GitHub | Đã xác minh 60a251d | Đối chiếu lại sau mỗi lần cập nhật. |
+| 11 | Quỹ tiền | Tên và 4 số cuối, tiền V1.1 | Đã triển khai và xác minh cấu hình | Giữ mã nội bộ và kiểm tra trùng khi chọn quỹ. |
+| 12 | DeepSeek | Trò chuyện trong chat riêng của chủ quán | Kiểm thử mô phỏng đạt | Xác minh phản hồi thực tế. Giữ nguyên menu, quyền và quy trình duyệt giao dịch. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 

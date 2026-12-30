@@ -1,3 +1,4 @@
+import {privateChat} from '../server/private-chat.js';
 import {groupBooks} from '../server/group-books.js';
 import {groupBalance} from '../server/group-balance.js';
 import {expenseAlbum} from "../server/expense-album.js";
@@ -13,7 +14,7 @@ function authorized(secret,provided){
  const a=Buffer.from(secret),b=Buffer.from(provided);
  return a.length===b.length&&timingSafeEqual(a,b);
 }
-export async function handleTelegram(request,{env=process.env,loadStock=loadCurrentStock,send=telegramCall,rpc}={}){
+export async function handleTelegram(request,{env=process.env,loadStock=loadCurrentStock,send=telegramCall,rpc,modelFetch}={}){
  if(request.method!=='POST')return reply('method_not_allowed',405);
  if(!authorized(env.TELEGRAM_WEBHOOK_SECRET,request.headers.get('x-telegram-bot-api-secret-token')))return reply('unauthorized',401);
  if(Number(request.headers.get('content-length')||0)>65536)return reply('invalid',413);
@@ -111,6 +112,9 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
  if(chat.type==='private')try{if(await ownerPanel({m,callback,chatId,env,send,loadStock,rpc}))return reply('sent')}catch{return reply('delivery_pending',503)}
  try{const inbound=await processInbound({message:m,callback,chatId,manager,loadStock,send,rpc,env});if(inbound)return reply(inbound);}catch{console.warn('QV_TELEGRAM_INBOUND_FAILED');return reply('delivery_pending',503);}
  const command=typeof m?.text==='string'?m.text.match(/^\/(start|help|tonkho)(?:@([A-Za-z0-9_]+))?(?:\s|$)/i):null;
+ if(!command&&ownerPrivate&&m?.text&&env.QV_FINANCE11==='true'){
+  try{if(await privateChat({m,env,send,rpc,modelFetch}))return reply('sent')}catch{return reply('delivery_pending',503)}
+ }
  if(!command)return reply('ignored');
  let text,html=false;
  if(command[1].toLowerCase()==='tonkho'){

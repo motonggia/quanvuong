@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {deepseekIntent} from './deepseek.js';
+import {deepseekIntent,deepseekChat} from './deepseek.js';
 
 const day=at=>new Date(at+7*3600000).toISOString().slice(0,10);
 const vn=n=>n.toLocaleString('vi-VN');
@@ -48,6 +48,7 @@ export async function askModel(rpc,db,entry,text,actor,env=process.env,send=fetc
  await rpc({op:'f11_append',revision:db.revision,event:claim});
  let usage;
  try{
+  if(kind==='chat')return await deepseekChat(text,env,send,u=>{usage=u});
   return await deepseekIntent({kind,text},env,send,u=>{usage=u});
  }finally{
   const p=usage?.prompt_tokens,q=usage?.completion_tokens;
