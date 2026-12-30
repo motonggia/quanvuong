@@ -10,10 +10,13 @@ import {formatStockReport} from './telegram-stock.js';
 
 const extended={canhbao:'Cảnh báo',quytien:'Quỹ tiền',quyettoan:'Quyết toán',caubinhtc:'Cấu hình tài chính',soquy:'Sổ quỹ'};
 const labels={...process.env.QV_FINANCE11==='true'?extended:{},menu:'🏠 Quản lý quán',banggia:'📋 Bảng giá',themon:'➕ Thêm món',suamon:'✏️ Sửa món',doigia:'💰 Đổi giá',anmon:'👁 Ẩn / mở bán',tonkho:'📦 Tồn kho',nhapkho:'📥 Nhập kho',capbu:'🎁 Cấp bù',kiemke:'🧮 Kiểm kê',donhang:'🧾 Đơn hàng',doanhthu:'📊 Doanh thu',congno:'Công nợ',taichinh:'Thu chi',sanxuat:'Sản xuất',hethong:'Hệ thống',help:'❓ Hướng dẫn'};
-export const ownerCommands=Object.entries({doichieu:"Đối chiếu hóa đơn và chuyển khoản",...labels}).map(([command,description])=>({command,description}));
+const bookLabels={dauky:'Số dư đầu kỳ',phieuchi:'Phiếu chi',sodu:'Đối chiếu số dư'};
+export const ownerCommands=Object.entries({doichieu:"Đối chiếu hóa đơn và chuyển khoản",...labels,...(process.env.QV_FINANCE11==='true'?bookLabels:{})}).map(([command,description])=>({command,description}));
 const btn=(action,text=labels[action])=>({text,callback_data:action==='nhapkho'?'nk:menu':'q:'+action});
 const home=[btn('menu')];
 const main=[['banggia','themon'],['suamon','doigia'],['anmon','kiemke'],['tonkho','nhapkho'],['donhang','doanhthu'],['congno','taichinh'],['sanxuat','hethong'],['capbu','help'],...(process.env.QV_FINANCE11==='true'?[['canhbao','quytien'],['quyettoan','caubinhtc'],['soquy']]:[])].map(row=>row.map(k=>btn(k)));
+// Keep existing rows and callbacks intact. Append new operations below them.
+const bookRows=[['dauky','phieuchi'],['sodu']].map(row=>row.map(k=>({text:bookLabels[k],callback_data:'book:'+k})));
 const money=n=>n.toLocaleString('vi-VN')+'đ';
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
 const groups={chao:'Cháo',xoi:'Xôi','':'Không công bố'};
@@ -87,7 +90,7 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
  if(callback)await send('answerCallbackQuery',{callback_query_id:callback.id}).catch(()=>{});
  const clear=()=>send('editMessageReplyMarkup',{chat_id:chatId,message_id:callback.message.message_id,reply_markup:{inline_keyboard:[]}});
  try{
-  if(['start','menu','help'].includes(action))return await say('🟩 QUÁN VUÔNG · Chủ quán\n'+(action==='help'?'Chọn tác vụ, trả lời trực tiếp câu hỏi của bot rồi kiểm tra trước khi xác nhận.\nNhập kho cộng thêm hàng. Kiểm kê đặt lại số tồn thực tế.\n/menu mở lại các nút.':'Chọn việc cần làm.'),[],{reply_markup:{inline_keyboard:main}});
+  if(['start','menu','help'].includes(action))return await say('🟩 QUÁN VUÔNG · Chủ quán\n'+(action==='help'?'Chọn tác vụ, trả lời trực tiếp câu hỏi của bot rồi kiểm tra trước khi xác nhận.\nNhập kho cộng thêm hàng. Kiểm kê đặt lại số tồn thực tế.\n/menu mở lại các nút.':'Chọn việc cần làm.'),[],{reply_markup:{inline_keyboard:env.QV_FINANCE11==='true'?[...main,...bookRows]:main}});
   const legacy=env.QV_FINANCE11==='true'&&!arg&&['congno','taichinh'].includes(action)&&
    !(await rpc({op:'f11_read'})).journal.some(x=>x.type==='policy');
   if(!legacy&&env.QV_FINANCE11==='true'&&financeActions.includes(action)){

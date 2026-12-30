@@ -23,7 +23,7 @@ function prepare(db,user,entry){
  return event;
 }
 const errors={BANK_CONFLICT:'Mã chuyển khoản đã được dùng.',BANK_REF:'Mã chuyển khoản không hợp lệ.',DUPLICATE_DOCUMENT:'Mã chứng từ đã được dùng.',DUPLICATE_VOUCHER:'Ảnh trùng chứng từ đã lưu.',DAY_CLOSED:'Ngày đã chốt.',NEEDS_CONFIG:'Cơ sở chưa có cấu hình ngày kinh doanh.',VERSION_CONFLICT:'Sổ đã thay đổi. Mở lại phiếu để kiểm tra.',STALE_PROMPT:'Đã có bước mới. Dùng tin mới nhất.',SIZE:'Ảnh quá lớn để lưu.',DUPLICATE_FUND:'Tên tài khoản đã tồn tại. Không ghi đè số dư.'};
-export async function groupBooks({m,callback,env,chatId,send,rpc=googleRpc,read=download,ocr=recognize}){
+export async function groupBooks({m,callback,launchId,env,chatId,send,rpc=googleRpc,read=download,ocr=recognize}){
  const actor='tg:'+env.TELEGRAM_MANAGER_CHAT_ID,user={id:actor,owner:true};
  const sign=s=>createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(actor+'|'+chatId+'|'+s).digest('base64url').slice(0,14);
  const parent=m?.reply_to_message;
@@ -53,7 +53,7 @@ export async function groupBooks({m,callback,env,chatId,send,rpc=googleRpc,read=
  };
  try{
   if(start){
-   key=sign('book:'+m.message_id);
+   key=sign('book:'+(launchId?'button:'+launchId:m.message_id));
    s={opening:start[1].toLowerCase()==='dauky',stage:'first'};
   }else{
    if(cb)await send('answerCallbackQuery',{callback_query_id:callback.id}).catch(()=>{});

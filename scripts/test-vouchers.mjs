@@ -225,3 +225,27 @@ for(const cmd of ['dauky','phieuchi']){
 }
 assert.equal(bookDb.journal.length,2);
 console.log('PASS group commands, unauthorized sender and cancellation');
+const privateOpts={env:groupEnv,send,rpc:bookRpc};
+const privateRequest=async update=>{
+ const res=await handleTelegram(new Request('https://test.invalid/api/telegram',{method:'POST',headers:{'x-telegram-bot-api-secret-token':env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify(update)}),privateOpts);
+ assert.equal(res.status,200);
+ return last;
+};
+const ownerMenu=await privateRequest({message:{...m,photo:undefined,text:'/menu'}});
+const layout=ownerMenu.reply_markup.inline_keyboard;
+assert.deepEqual(layout.slice(0,8).map(row=>row.map(b=>b.text)),[
+ ['📋 Bảng giá','➕ Thêm món'],['✏️ Sửa món','💰 Đổi giá'],['👁 Ẩn / mở bán','🧮 Kiểm kê'],['📦 Tồn kho','📥 Nhập kho'],
+ ['🧾 Đơn hàng','📊 Doanh thu'],['Công nợ','Thu chi'],['Sản xuất','Hệ thống'],['🎁 Cấp bù','❓ Hướng dẫn']
+]);
+assert.deepEqual(layout.slice(0,8).flat().map(b=>b.callback_data),'q:banggia q:themon q:suamon q:doigia q:anmon q:kiemke q:tonkho nk:menu q:donhang q:doanhthu q:congno q:taichinh q:sanxuat q:hethong q:capbu q:help'.split(' '));
+assert.deepEqual(layout.slice(-2).flat().map(b=>b.callback_data),['book:dauky','book:phieuchi','book:sodu']);
+const originalHelp=await privateRequest({message:{...m,photo:undefined,text:'/help'}});
+assert.deepEqual(originalHelp.reply_markup.inline_keyboard,layout);
+assert.match(originalHelp.text,/Nhập kho cộng thêm hàng/);
+for(const [index,b] of layout.slice(-2).flat().entries()){
+ const response=await privateRequest({callback_query:{id:'new'+index,from:m.from,message:{...ownerMenu,chat:m.chat,message_id:450},data:b.callback_data}});
+ assert.match(response.text,[/SỐ DƯ ĐẦU KỲ/,/PHIẾU CHI/,/ĐỐI CHIẾU SỐ DƯ/][index]);
+ assert.equal(response.chat_id,'123');
+}
+assert.equal(bookDb.journal.length,2);
+console.log('PASS original 16 owner buttons and callbacks preserved, three new actions appended');

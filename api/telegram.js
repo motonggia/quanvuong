@@ -35,9 +35,28 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
   }
   return reply('ignored');
  }
- if(chatId===group&&env.QV_FINANCE11==='true'&&await groupBooks({m,callback,chatId,env,send,rpc}))return reply('sent');
- if(chatId===group&&env.QV_FINANCE11==='true'&&(!callback||callback.data?.startsWith('sb:'))){
-  try{if(await groupBalance({m,callback,chatId,env,send,rpc}))return reply('sent')}
+ const ownerPrivate=chat.type==='private';
+ const launch=ownerPrivate&&callback?.data?.match(/^book:(dauky|phieuchi|sodu)$/);
+ const parent=m?.reply_to_message;
+ const botReply=parent?.from?.is_bot&&String(parent.from.id)===env.TELEGRAM_BOT_TOKEN?.split(':')[0];
+ const privateBook=launch||callback?.data?.startsWith('bk:')||callback?.data?.startsWith('sb:')||
+  /^\/(dauky|phieuchi|sodu)(?:@QuanVuongKhoOrderBot)?$/i.test((m?.caption||m?.text||'').trim())||
+  botReply&&(/#QVSO /.test(parent.text)||parent.text?.startsWith('ĐỐI CHIẾU SỐ DƯ'));
+ if(env.QV_FINANCE11==='true'&&(chatId===group||privateBook)){
+  try{
+   if(launch){
+    await send('answerCallbackQuery',{callback_query_id:callback.id}).catch(()=>{});
+    const message_id=callback.message.message_id;
+    if(launch[1]==='sodu'){
+     await send('sendMessage',{chat_id:chatId,text:'ĐỐI CHIẾU SỐ DƯ\nTrả lời tin này bằng ảnh số dư hoặc số tiền theo đồng. Chỉ đối chiếu, không ghi sổ.',reply_markup:{force_reply:true}});
+     return reply('sent');
+    }
+    await groupBooks({m:{message_id,text:'/'+launch[1]},launchId:callback.id,chatId,env,send,rpc});
+    return reply('sent');
+   }
+   if(await groupBooks({m,callback,chatId,env,send,rpc}))return reply('sent');
+   if((!callback||callback.data?.startsWith('sb:'))&&await groupBalance({m,callback,chatId,env,send,rpc}))return reply('sent');
+  }
   catch{
    console.warn('QV_GROUP_BALANCE_UNAVAILABLE');
    await send('sendMessage',{chat_id:chatId,text:'Chưa đối chiếu được số dư. Sổ vẫn giữ nguyên.'}).catch(()=>{});

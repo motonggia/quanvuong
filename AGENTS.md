@@ -5,6 +5,8 @@
 - Nếu thiếu bằng chứng, ghi rõ “chưa xác minh”. Không suy đoán rằng bot đã nhận ảnh, đã phản hồi, menu đã hiện hoặc giao dịch đã được lưu. Không báo hoàn thành hay yêu cầu người dùng thử thay khi chưa kiểm tra.
 - Tự xử lý lỗi trong phạm vi được phép rồi kiểm tra lại. Không tạo giao dịch thử trên sổ thật hay gửi tin thử ra ngoài khi chưa được phép.
 
+- Không tự ý sửa, bỏ, đổi tên hoặc sắp xếp lại nội dung và nghiệp vụ đã chốt. Giữ nguyên menu, thứ tự và chức năng cũ. Chỉ bổ sung theo phần đã duyệt. Mọi thay đổi nội dung cũ cần chủ quán duyệt trước.
+
 ## Không bỏ dở việc và danh sách đã chốt
 
 - Theo dõi từng việc đã chốt, kể cả các việc trong danh sách cũ. Giữ mã việc, danh sách gốc, trạng thái và bước tiếp theo trong checklist của dự án. Đầu mỗi phiên, rà lại các mục còn mở và cập nhật khi có tiến triển.
@@ -20,3 +22,9 @@
 | /dauky | Nhập số dư đầu kỳ trong nhóm Telegram | Đã triển khai, chưa nghiệm thu thực tế | Khi có xác nhận thật của chủ quán, đối chiếu tài khoản và số dư với sổ. |
 | /phieuchi | Ghi chi từ hóa đơn và ảnh chuyển khoản | Đã triển khai, chưa nghiệm thu thực tế | Sau khi có tài khoản và phiếu thật được xác nhận, kiểm tra khoản trừ duy nhất và hai ảnh gắn đúng phiếu. |
 | /sodu | Đối chiếu số dư trong nhóm Telegram | Chưa xác minh kết quả trên ảnh thật | Kiểm tra số đọc từ ảnh, phản hồi đối chiếu và việc giữ nguyên sổ. |
+| Menu chủ quán | 16 nút gốc và 3 nút bổ sung | Kiểm thử cách ly đạt | Xác minh trên tin /menu mới ở chat riêng khi có bằng chứng. |
+| 01.1–01.5 | Nguồn động, API, quyền, audit, reset | Kiểm tra hồi quy đạt, chưa xác minh đủ lịch sử reset | Đối chiếu biên bản reset và dữ liệu cũ. Không chạy lại reset. |
+| Finance V1.1 | Quyết toán, 55/45, công nợ | Chưa có chính sách hiệu lực ở lần kiểm tra gần nhất | Xác minh cấu hình đã duyệt trước khi kích hoạt. |
+| 01.01–10.04, TB.01–TB.18 | Cảnh báo và nhắc nhở | 78 mục đạt mô phỏng, chưa đủ bằng chứng đầu cuối | Theo dõi từng dòng trong docs/finance-v1.1/matrix.csv. |
+| BC01–BC15 | Báo cáo và ba đích | Đã xác minh dựng mẫu, còn thiếu một số nguồn và bằng chứng hiển thị | Xem docs/finance-v1.1/reports.md và đối chiếu từng khung giờ thực tế. |
+| Danh sách 23 bước | 73 → 05 → 06 → 07 → 08 → 09 → 10 → 31 → 32–46 | Chưa tìm thấy bảng gốc gắn tên và kết quả với từng mã | Giữ đủ mã, không tự suy diễn tên hoặc đánh dấu đã xong. |
