@@ -22,7 +22,7 @@ async function rpc(p){
  db.journal.push(p.event);db.revision++;return {id:p.event.id};
 }
 import {handleTelegram} from '../api/telegram.js';
-const env={QV_FINANCE11:'true',TELEGRAM_MANAGER_CHAT_ID:'123',TELEGRAM_GROUP_CHAT_ID:'-123',TELEGRAM_BOT_TOKEN:'999:dummy',TELEGRAM_WEBHOOK_SECRET:'x'.repeat(40)};
+const env={QV_TRANSFER_FIRST:'false',QV_FINANCE11:'true',TELEGRAM_MANAGER_CHAT_ID:'123',TELEGRAM_GROUP_CHAT_ID:'-123',TELEGRAM_BOT_TOKEN:'999:dummy',TELEGRAM_WEBHOOK_SECRET:'x'.repeat(40)};
 let seq=0,last;
 const from={id:123,is_bot:false},chat={id:123,type:'private'};
 async function tg(update){

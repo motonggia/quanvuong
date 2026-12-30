@@ -1,3 +1,4 @@
+import {matchWire,wireEnabled} from './transfer-first.js';
 import {createHash,createHmac} from 'node:crypto';
 import {amount,recognize} from '../expense-album.js';
 import {download,voucher} from '../vouchers.js';
@@ -20,7 +21,8 @@ export function extractTransfer(raw){
  const candidate=lines[at-1]?.trim();
  const recipient=candidate&&/^[\p{L} ]{4,64}$/u.test(candidate)?candidate:undefined;
  const bank=at>=0?lines[at].split(accounts[0])[1]?.match(/^[^\p{L}]*([\p{L}]{2,28})/u)?.[1]:undefined;
- return {recipient,bank,value:amount(body,true),reference:ref?.toUpperCase(),stamp:match?.[1],tail:accounts.length===1?accounts[0].slice(-4):null};
+ const memo=body.match(/\bqv[\s-]*(pt|pc|nb)[\s-]*(\d{6})[\s-]*(8\d{6,})\b/i);
+ return {success:true,memo:memo?('QV'+memo[1]+memo[2]+memo[3]).toUpperCase():undefined,recipient,bank,value:amount(body,true),reference:ref?.toUpperCase(),stamp:match?.[1],tail:accounts.length===1?accounts[0].slice(-4):null};
 }
 export const token20=(env,s)=>createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(env.TELEGRAM_MANAGER_CHAT_ID+'|'+s).digest('base64url').slice(0,14);
 export async function photoMenu({m,env,send,chatId,rpc=googleRpc,read=download,ocr=recognize}){
@@ -38,6 +40,8 @@ export async function photoMenu({m,env,send,chatId,rpc=googleRpc,read=download,o
   else if(r.blocked)intro='🔴 Giao dịch chưa thành công hoặc cần kiểm tra. Không mở phiếu nạp.';
   else{
    const image={...r,photo20:{hash,document:!!m.document,fileId:file.file_id,stamp:r.stamp||''}};
+   if(wireEnabled(env)&&await matchWire({m,env,send,chatId,rpc},db,image))return;
+   if(wireEnabled(env))image.warning='Chưa có phiếu chờ. Chọn Thu hoặc Chi để lập phiếu bổ sung.';
    if(r.tail&&hits.length!==1)image.warning='🟡 Chưa khớp tài khoản. Kiểm tra lại khi chọn quỹ.';
    await intake({m,env,send,chatId,rpc,image});
    return;

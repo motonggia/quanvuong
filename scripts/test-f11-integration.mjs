@@ -29,7 +29,7 @@ assert.equal((await call('admin',write('grant',{member:'staff',funds:[],rights:[
 assert.equal((await finance11(rpc,{id:'staff'},'portal',{branch:'A'})).funds.length,0);
 await assert.rejects(finance11(rpc,{id:'staff'},'portal',{branch:'B'}),/FORBIDDEN/);
 await assert.rejects(finance11(rpc,{id:'staff'},'portal',write('count',{fund:fund.id,amount:5,note:'a'}),true),/FORBIDDEN/);
-const env={...process.env,TELEGRAM_BOT_TOKEN:'999:fake',TELEGRAM_WEBHOOK_SECRET:'a'.repeat(40),TELEGRAM_MANAGER_CHAT_ID:'123',TELEGRAM_GROUP_CHAT_ID:'-123'};
+const env={QV_TRANSFER_FIRST:'false',...process.env,TELEGRAM_BOT_TOKEN:'999:fake',TELEGRAM_WEBHOOK_SECRET:'a'.repeat(40),TELEGRAM_MANAGER_CHAT_ID:'123',TELEGRAM_GROUP_CHAT_ID:'-123'};
 const from={id:123,is_bot:false},chat={id:123,type:'private'};
 let out;
 async function tg(update){

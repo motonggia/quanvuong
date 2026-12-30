@@ -1,3 +1,4 @@
+import {issueWire,bankEntry,wireEnabled} from './transfer-first.js';
 import {similar,warning} from './bank-review.js';
 import {topupButton} from './topup-bot.js';
 import {fundLine,fundName,resolveFund} from './fund-labels.js';
@@ -30,7 +31,7 @@ const usage={
 };
 const money=n=>n.toLocaleString('vi-VN')+'đ';
 const balance=n=>n>0?'Còn nợ '+money(n):n<0?'Thừa '+money(-n):'Đã thanh toán đủ';
-export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,env,rpc,say,ask,clear,btn}){
+export async function panel({send,loadStock,action,arg,part,prompt,m,callback,chatId,env,rpc,say,ask,clear,btn}){
  const user={id:'tg:'+chatId,owner:true};
  const sign=(stamp,text)=>createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(JSON.stringify([chatId,stamp,text])).digest('base64url').slice(0,24);
  if(action==='fconfirm'){
@@ -42,7 +43,11 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
    return preview({...next,review:reviewPending},summary,true);
   }
   let res;
-  try{res=await finance11(rpc,user,'telegram',entry,true)}
+  try{
+   if(wireEnabled(env)&&['payment','transfer','income','expense','purchase'].includes(entry.type)&&bankEntry(await rpc({op:'f11_read'}),entry)){
+    return await issueWire({chatId,env,rpc,send},entry);
+   }
+   res=await finance11(rpc,user,'telegram',entry,true)}
   catch(err){
    if(err.message==='BANK_CONFLICT')return say('Mã giao dịch ngân hàng đã được ghi. Hãy đối chiếu lại.');
    if(['BALANCE_CHANGED','VERSION_CONFLICT'].includes(err.message))return say('Sổ đã thay đổi. Mở /congno để kiểm tra lại.');

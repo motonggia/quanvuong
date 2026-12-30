@@ -54,7 +54,11 @@ export function readPaymentQR(pngBytes){
 }
 export async function createInvoicePayment(code,total,env=process.env){
  if(!Number.isSafeInteger(total)||total<=0||total>9999999999999)throw Error('INVOICE_TOTAL_INVALID');
- const c=paymentConfig(env),memo=paymentMemo(code);
+ return createWirePayment(paymentMemo(code),total,env);
+}
+export async function createWirePayment(memo,total,env){
+ if(!Number.isSafeInteger(total)||total<=0||total>9999999999999)fail();
+ const c=paymentConfig(env);
  const result=await generateQR({accountNo:c.account,accountName:c.holder,acqId:c.bin,amount:total,addInfo:memo});
  const uri=result?.data?.qrDataURL;
  if(result?.code!=='00'||typeof uri!=='string'||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(uri)||uri.length>250000)fail();

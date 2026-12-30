@@ -14,7 +14,12 @@ export async function telegramCall(method,payload={}, {token=process.env.TELEGRA
  if(!['getMe','getChatMember','sendPhoto','sendDocument','getFile','editMessageText','getUpdates','getChat','sendMessage','setWebhook','getWebhookInfo','setMyCommands','getMyCommands','editMessageReplyMarkup','answerCallbackQuery'].includes(method))throw Error('TELEGRAM_METHOD_INVALID');
  let r;
  try{
-  r=await request(apiBase+'/bot'+token+'/'+method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(6000)});
+  if(method==='sendPhoto'&&Buffer.isBuffer(payload.png)){
+   const body=new FormData();
+   body.append('chat_id',payload.chat_id);body.append('caption',payload.caption);
+   body.append('photo',new Blob([payload.png],{type:'image/png'}),'phieu.png');
+   r=await request(apiBase+'/bot'+token+'/'+method,{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(12000)});
+  }else r=await request(apiBase+'/bot'+token+'/'+method,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(6000)});
   const data=await r.json();
   if(!r.ok||data?.ok!==true)throw Error('TELEGRAM_HTTP_'+(Number(data?.error_code)||r.status||0));
   return data.result;

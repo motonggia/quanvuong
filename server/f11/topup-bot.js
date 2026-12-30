@@ -1,3 +1,4 @@
+import {issueWire,bankEntry,wireEnabled} from './transfer-first.js';
 import {similar,warning as reviewText} from './bank-review.js';
 import {manageRows,manage20} from './manage20.js';
 import {createHash,createHmac} from 'node:crypto';
@@ -75,7 +76,7 @@ export async function topupBot({m,callback,chatId,env,send,rpc=googleRpc}){
    text.push('▪ '+label(o.to)+' · '+money(d.beforeTo)+' → '+money(d.beforeTo+d.value));
    if(d.shortfall)text.push('🔴 Thiếu '+money(d.shortfall)+' ở THU. Ghi sổ sẽ làm số dư âm.');
    text.push('🟡 Chưa ghi sổ · Hiệu lực 10 phút');
-   return say(text.join('\n'),[[button(w?'Xác nhận lần hai':d.photo20?'Đúng · Xác nhận ghi sổ':'Xác nhận ghi sổ · Đúng',w?'again':'confirm',w||d.id),button('Hủy','cancel',d.id)],[button('Sai · Sửa','edit',d.id),button('Chọn lại nguồn','redo',d.id)]]);
+   return say(text.join('\n'),[[button(w?'Xác nhận lần hai':wireEnabled(env)?'Đúng · Duyệt phiếu':d.photo20?'Đúng · Xác nhận ghi sổ':'Xác nhận ghi sổ · Đúng',w?'again':'confirm',w||d.id),button('Hủy','cancel',d.id)],[button('Sai · Sửa','edit',d.id),button('Chọn lại nguồn','redo',d.id)]]);
   };
   if(pic||form){
    const k=(pic||form)[1],step=Number((pic||form)[2]||1);
@@ -119,6 +120,7 @@ export async function topupBot({m,callback,chatId,env,send,rpc=googleRpc}){
   if(!d||!['confirm','again','cancel','edit','redo','different'].includes(op))return expired();
   const choice=choices.find(c=>c.b.id===d.branch&&c.to.id===d.destination&&(c.from?.id||null)===d.origin);
   if(!choice)return expired();
+  if(db.journal.some(x=>x.type==='wireRequest'&&x.plan.topupId===d.id))return say('Phiếu đã lập. Kiểm tra /phieucho hoặc /quytien.');
   if(op==='different')return d.review?preview(choice,d,null,true):expired();
   const submit=(type,extra={})=>write(d.branch,type,{topupId:d.id,...(d.review?{review:d.review}:{}),...extra},key('post',type,d.id));
   if(op==='edit'||op==='redo'){
@@ -135,6 +137,10 @@ export async function topupBot({m,callback,chatId,env,send,rpc=googleRpc}){
    return preview(choice,d,w.id);
   }
   if(op==='again'&&!warning)return expired();
+  if(wireEnabled(env)){
+   const type=d.origin?'transfer':'capital';
+   return await issueWire({rpc,env,chatId,send},{id:key('post',type,d.id),branch:d.branch,confirmed:true,type,revision:db.revision,topupId:d.id,...(d.review?{review:d.review}:{}),...(warning?{warning:warning.id}:{})});
+  }
   const result=await submit(d.origin?'transfer':'capital',warning?{warning:warning.id}:{});
   return say((result.duplicate?'Đã ghi trước đó.':'Đã ghi sổ.')+'\n'+label(choice.to)+' · Số dư sau giao dịch '+money(d.beforeTo+d.value)+'\n/quytien để xem số dư hiện tại.',manageRows(key('post',d.origin?'transfer':'capital',d.id),d.photo20));
  }catch(err){return say(errors[err.message]||'Chưa xác minh được kết quả. Kiểm tra /quytien trước khi nhập lại.')}

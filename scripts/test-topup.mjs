@@ -49,7 +49,7 @@ const n={topupId:(await call('topupDraft',{...draft,reference:'ID03'})).id};
 await call('topupCancel',n);await assert.rejects(call('capital',n),/STALE_TOPUP/);
 console.log('PASS topup owner, bank reference, no profit, one-way, double confirmation, cancel, slips and replay');
 import {handleTelegram} from '../api/telegram.js';
-const env={QV_FINANCE11:'true',TELEGRAM_MANAGER_CHAT_ID:'123',TELEGRAM_GROUP_CHAT_ID:'-123',TELEGRAM_BOT_TOKEN:'999:dummy',TELEGRAM_WEBHOOK_SECRET:'x'.repeat(40)};
+const env={QV_TRANSFER_FIRST:'false',QV_FINANCE11:'true',TELEGRAM_MANAGER_CHAT_ID:'123',TELEGRAM_GROUP_CHAT_ID:'-123',TELEGRAM_BOT_TOKEN:'999:dummy',TELEGRAM_WEBHOOK_SECRET:'x'.repeat(40)};
 let seq=0,last;
 const from={id:123,is_bot:false},chat={id:123,type:'private'};
 async function tg(update){

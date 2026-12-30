@@ -153,6 +153,9 @@ export async function groupBooks({m,callback,launchId,env,chatId,send,rpc=google
   if(s.stage!=='confirm'||action!=='save')return expired();
   const db=await dbRead(),entry=s.entry;
   const event=prepare(db,user,entry);
+  if(!s.opening&&env.QV_TRANSFER_FIRST!=='false'&&db.journal.some(p=>p.type==='wireRequest'&&p.branch===entry.branch&&p.plan.from===entry.from&&p.plan.amount===entry.amount&&!db.journal.some(r=>r.wireId===p.id&&r.type!=='wireCheck'))){
+   return say('Có phiếu chờ cùng quỹ và số tiền. Chưa ghi thêm. Kiểm tra /phieucho trong chat riêng và gửi ảnh chuyển khoản cho phiếu đó.');
+  }
   if(event.duplicate)return say('Phiếu đã ghi trước đó · '+entry.id);
   if(s.opening)unique(db,entry);
   if(s.privateOpening&&(chatId!==String(env.TELEGRAM_MANAGER_CHAT_ID)||Date.now()>s.expires||

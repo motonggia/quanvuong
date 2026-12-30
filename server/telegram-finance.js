@@ -18,6 +18,10 @@ export async function financeCommand({action,arg,part,chatId,env,callback,m,prom
   const text=callback?.message?.text;
   if(!text||!/^\d{13}$/.test(arg)||Math.abs(Date.now()-Number(arg))>600000||part!==sign(arg,text))return say('Phiếu hết hạn hoặc đã thay đổi.');
   const [type,id,ref,expected,amount,method,bankRef,note]=JSON.parse(text.split('\n').at(-1));
+  if(method==='bank'&&env.QV_FINANCE11==='true'&&env.QV_TRANSFER_FIRST!=='false'){
+   const {intake}=await import('./f11/cash-intake.js');
+   return intake({chatId,env,rpc,m:{message_id:id,text:String(amount)},send:async(_,p)=>say(p.text,p.reply_markup.inline_keyboard)});
+  }
   await clear();
   try{
    const result=await postEntry(rpc,chatId,'telegram',{type,id,ref,expected,amount,method,bankRef,note,confirmed:true});

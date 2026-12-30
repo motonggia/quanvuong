@@ -1,3 +1,4 @@
+import {wireAction} from '../server/f11/transfer-first.js';
 import {intake} from '../server/f11/cash-intake.js';
 import {photoMenu} from '../server/f11/photo20.js';
 import {topupBot} from '../server/f11/topup-bot.js';
@@ -55,7 +56,7 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
   }catch{return reply('delivery_pending',503)}
  }
  if(ownerPrivate&&env.QV_FINANCE11==='true'){
-  try{if(await intake({m,callback,chatId,env,send,rpc}))return reply('sent');if(await topupBot({m,callback,chatId,env,send,rpc}))return reply('sent')}
+  try{if(await wireAction({m,callback,chatId,env,send,rpc}))return reply('sent');if(await intake({m,callback,chatId,env,send,rpc}))return reply('sent');if(await topupBot({m,callback,chatId,env,send,rpc}))return reply('sent')}
   catch{return reply('delivery_pending',503)}
  }
  const launch=ownerPrivate&&callback?.data?.match(/^book:(dauky|phieuchi|sodu)$/);
@@ -101,7 +102,7 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
   }
  }
  if(chat.type==='private'&&(m?.photo?.length||m?.document?.mime_type?.startsWith('image/')||callback?.data?.startsWith('vc:'))){
-  try{if(env.QV_FINANCE11==="true"&&!callback&&!m.caption&&!m.reply_to_message)await photoMenu({m,env,send,chatId,rpc,read,ocr});else await voucher({m,callback,chatId,env,send,rpc});return reply('sent')}
+  try{if(env.QV_FINANCE11==="true"&&!callback&&!m.caption&&(!m.reply_to_message||botReply&&/Chờ chuyển khoản/.test(parent.text||parent.caption||'')))await photoMenu({m,env,send,chatId,rpc,read,ocr});else await voucher({m,callback,chatId,env,send,rpc});return reply('sent')}
   catch(e){
    const text=e.message==='SIZE'?'Ảnh quá lớn để lưu an toàn. Vui lòng gửi ảnh nhỏ hơn.':
     e.message==='DUPLICATE_VOUCHER'?'Ảnh đã gắn với giao dịch khác.':'Chưa xác minh được kết quả lưu. Kiểm tra mục Chứng từ trước khi thử lại.';

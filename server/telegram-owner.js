@@ -96,7 +96,7 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
   const legacy=env.QV_FINANCE11==='true'&&!arg&&['congno','taichinh'].includes(action)&&
    !(await rpc({op:'f11_read'})).journal.some(x=>x.type==='policy');
   if(!legacy&&env.QV_FINANCE11==='true'&&financeActions.includes(action)){
-   try{return await financePanel({loadStock,action,arg,part,prompt,m,callback,chatId,env,rpc,say,ask,clear,btn})}
+   try{return await financePanel({send,loadStock,action,arg,part,prompt,m,callback,chatId,env,rpc,say,ask,clear,btn})}
    catch(e){return say(e.message==='STILL_OPEN'?'Nghĩa vụ vẫn còn. Chưa thể đóng.':'Kiểm tra cấu hình, dữ liệu và nhật ký trước khi thử lại.')}
   }
   if(action==='hethong')return await say(statusText(await rpc({op:'ops_status'})));
