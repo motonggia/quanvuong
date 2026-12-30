@@ -1,3 +1,4 @@
+import {managerialSlip,externalSlip} from './slip-summary.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {describeSlip,renderSlip,slipType} from './slips.js';
 import {sendZaloSlip} from './zalo.js';
@@ -31,7 +32,7 @@ export async function enqueueStock(rpc,tx){
  return id;
 }
 async function notify(target,png,d,env,request){
- const caption=d.title+' · '+d.code;
+ const caption=d.caption||d.title+' · '+d.code;
  if(target==='zalo')return sendZaloSlip(caption,png,{env,request});
  const chat=target==='owner'?env.TELEGRAM_MANAGER_CHAT_ID:env.TELEGRAM_GROUP_CHAT_ID;
  if(!env.TELEGRAM_BOT_TOKEN||!(target==='owner'?/^[1-9]\d*$/:/^-[1-9]\d*$/).test(chat))return 'failed';
@@ -60,20 +61,24 @@ export async function processSlips(rpc,env,{only,render=renderSlip,request=fetch
  const docs=await rpc({op:'voucher_list'});
  for(const {e,index,kind} of pending.slice(0,4)){
   try{
-   const d=describeSlip(db,e,index,docs.filter(v=>v.ref===e.id&&!v.label.startsWith('QV · ')));
+   const original=describeSlip(db,e,index,docs.filter(v=>v.ref===e.id&&!v.label.startsWith('QV · ')));
+   const d=managerialSlip(original,e);
    const png=await render(d);
    if(png.length>2999999||png.length<100)throw Error('INVALID_SIZE');
    // Drive's legacy collection key is separate from the visible document type.
    const collection=({PT:'income',PC:'expense',NK:'inbound',KK:'inbound',SX:'inbound',XK:'inbound',HH:'inbound',CK:'inbound'})[kind]||'order';
    const saved=await rpc({op:'voucher_save',actor:e.actor,kind:collection,ref:e.receipt||e.id,label:'QV · '+d.title+' · '+d.code,sourceHash:hash('slip-v1:'+e.id),format:'png',data:png.toString('base64')});
    if(!saved?.id)throw Error('ARCHIVE_FAILED');
-   const base={branch:e.branch,source:'cron',actor:'system',slip:e.id,fileId:saved.id};
+   const base={branch:e.branch,source:'cron',actor:'system',slip:e.id,fileId:saved.id,caption:d.caption};
    const targets=['owner'];
-   if((env.QV_SLIP_GROUP_TYPES||'').split(',').includes(kind))targets.push('group');
-   if((env.QV_SLIP_ZALO_TYPES||'').split(',').includes(kind)&&env.QV_FINANCE11_ZALO==='true')targets.push('zalo');
+   if(!['NB','DS','DK','QT','CN','DCT'].includes(kind)&&(env.QV_SLIP_GROUP_TYPES||'').split(',').includes(kind))targets.push('group');
+   if(!['NB','DS','DK','QT','CN','DCT'].includes(kind)&&(env.QV_SLIP_ZALO_TYPES||'').split(',').includes(kind)&&env.QV_FINANCE11_ZALO==='true')targets.push('zalo');
+   const restricted=targets.length>1&&['PT','PC'].includes(kind);
+   const outward=restricted?externalSlip(original,e):original;
+   const publicPng=restricted?await render(outward):png;
    if(!await record(rpc,{...base,id:hash('slip-claim:'+e.id).slice(0,32),type:'slipClaim',at:Date.now(),targets}))continue;
    const states={};
-   for(const target of targets)states[target]=await notify(target,png,d,env,request);
+   for(const target of targets)states[target]=await notify(target,target==='owner'?png:publicPng,target==='owner'?d:outward,env,request);
    await record(rpc,{...base,id:randomUUID(),type:'slipResult',at:Date.now(),states});
    console.log('QV_SLIP',kind,Object.values(states).join(','));
   }catch{console.warn('QV_SLIP_PENDING',kind)}
@@ -91,5 +96,5 @@ export async function resendSlip(rpc,id,env,request=fetch){
  if(format!=='png')return 'failed';
  const [,title,code]=doc.label.split(' · ');
  if(!/^[A-Z]+-\d{6}-\d{3,}$/.test(code))return 'failed';
- return notify('owner',Buffer.from(data,'base64'),{title,code},env,request);
+ return notify('owner',Buffer.from(data,'base64'),{title,code,caption:claim.caption},env,request);
 }

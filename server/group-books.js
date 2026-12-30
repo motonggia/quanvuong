@@ -1,3 +1,4 @@
+import {freezeSummary} from './slip-summary.js';
 import {fundName} from './f11/fund-labels.js';
 import {createHmac,createHash} from 'node:crypto';
 import approved from '../docs/finance-v1.1/approved.json' with {type:'json'};
@@ -164,6 +165,7 @@ export async function groupBooks({m,callback,launchId,env,chatId,send,rpc=google
     images.push({sourceHash:hash(input),format,data:bytes.toString('base64')});
    }
    if(images.reduce((n,i)=>n+i.data.length,0)>7900000)throw Error('SIZE');
+   freezeSummary(db,event,env);
    await rpc({op:'tg_book_pair',actor,id:key,rev:a.rev,event,revision:db.revision,kind:'expense',ref:entry.id,label:entry.note+' · '+entry.document+(s.reason?' · Lý do lệch: '+s.reason:''),images});
   }
   return say('Đã ghi sổ · '+entry.id+'\n'+s.preview+(s.opening?'':'\nĐã gắn 2 ảnh chứng từ.'));

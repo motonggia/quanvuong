@@ -15,7 +15,7 @@ const usage={
  accept:'Mã chuyển | mã quỹ nhận',
  transfer:'Mã quỹ chi | mã quỹ nhận | số đồng | nội dung | mã ngân hàng nếu có',
  count:'Mã quỹ | số kiểm đếm | nội dung',
- bill:'Số tiền | mã chứng từ | nội dung | mã danh mục | hạn ISO có múi giờ | mã phiếu nhập nếu mua chịu',
+ bill:'Số tiền | mã chứng từ | nội dung | mã danh mục | hạn ISO có múi giờ | mã phiếu nhập nếu mua chịu | mã nhà cung cấp (nếu có) | tên nhà cung cấp (nếu có)',
 
  proposal:'Gõ Thu hoặc Chi, số tiền và nội dung. Ví dụ Chi 350k mua trứng. Phiếu chờ duyệt, chưa ghi tiền.',
  evidence:'Gửi mã chứng từ hoặc liên kết riêng tư. Chứng từ chưa xác nhận không giảm nợ.',
@@ -151,7 +151,7 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
  else if(type==='accept')Object.assign(x,{ref:a,to:b});
  else if(type==='count')Object.assign(x,{fund:a,amount:b?Number(b):null,note:c});
  else if(type==='transfer')Object.assign(x,{from:a,to:b,amount:Number(c),note:d,bankRef:f});
- else if(type==='bill')Object.assign(x,{inbound:g||undefined,amount:Number(a),document:b,note:c,category:d,dueAt:f?Date.parse(f):undefined});
+ else if(type==='bill')Object.assign(x,{inbound:g||undefined,partyId:fields[6]||undefined,party:fields[7]||undefined,amount:Number(a),document:b,note:c,category:d,dueAt:f?Date.parse(f):undefined});
  else if(type==='proposal'){
   const ai=/^ai\s+/i.test(message.trim());
   if(ai&&!process.env.DEEPSEEK_API_KEY)return say('Chưa cấu hình DeepSeek. Dùng mẫu Chi 350k tiền điện.');

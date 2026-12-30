@@ -71,6 +71,7 @@ async function center11(){
      }
      if(type==='close')add('day','Ngày chốt',input('date',v.today||''));
      if(['income','expense','bill','purchase','receivable'].includes(type)){
+      if(['bill','receivable'].includes(type))str('partyId',type==='bill'?'Mã nhà cung cấp (nếu có)':'Mã khách hàng (nếu có)');
       str('party',['income','receivable'].includes(type)?'Người nộp (nếu có)':'Người nhận (nếu có)');
       str('document','Mã chứng từ');select('category','Danh mục',categories.map(c=>[c.id,c.name]));
       if(type==='bill'){

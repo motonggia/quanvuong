@@ -37,6 +37,7 @@
 | 14 | Giờ giao nhận 3C | 10h00, 09h00 và sửa giờ | Chờ triển khai riêng | Kiểm tra trên điện thoại. |
 | 15 | Chuyển nội bộ | THU sang CHI | Preview dbfa98d riêng | Chốt cặp quỹ và xử lý giao thoa với Chuyển quỹ. |
 | 16 | Ảnh chứng từ | HD V1.16 và 17 loại phiếu | CB, PC, NK và PT đã kiểm tra ảnh cách ly | Đối chiếu Drive, Telegram và website sau giao dịch thật, xem docs/finance-v1.1/README.md. |
+| 17 | Số liệu quản trị | Phiếu và tin nhắn PT, PC, NB | Đã duyệt mẫu, kiểm thử cách ly | Xác minh số dư sổ, công nợ và quyền xem sau giao dịch thực. Không tự bật mục 15. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 

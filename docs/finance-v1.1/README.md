@@ -65,3 +65,13 @@ Drive dùng khóa phân loại hiện có. PT, PC theo income, expense. NK, SX, 
 Telegram riêng chủ quán là mặc định. QV_SLIP_GROUP_TYPES và QV_SLIP_ZALO_TYPES là danh sách mã phiếu được duyệt phân tách bằng dấu phẩy. Zalo yêu cầu cả QV_FINANCE11_ZALO và QV_ZALO_ENABLED. Không thay đổi đích cũ. DC, HDH, XK, HH và CK chỉ có bố cục dự phòng khi chưa có sự kiện độc lập. Không suy ra nghiệp vụ từ biến động tồn. NB ở bản này chỉ áp dụng Chuyển quỹ đã có.
 
 Khôi phục ứng dụng về a727107 nếu cần. Giữ nguyên QV_AUDIT và Drive, đối chiếu phiếu chờ trước khi kích hoạt lại. Không phát lại bút toán. Kiểm tra bằng npm test và QV_FINANCE11=true node scripts/test-finance-browser.mjs.
+
+## 17. Số liệu quản trị trên chứng từ
+
+Phần summary17 đi cùng sự kiện gốc, dùng đúng phiên bản sổ tại thời điểm phê duyệt. Chỉ tính quỹ của cơ sở đang ghi sổ. Thu chi ngày dùng cùng tiêu chí dòng tiền với report, bỏ chuyển quỹ và đảo chuyển quỹ. Số dư này là số sổ, không truy vấn ngân hàng. Không tính lại khi gửi lại. Ảnh ghi đồng, chú thích dùng tiền V1.1. Phiếu cũ giữ nguyên.
+
+Khoản thanh toán có liên kết công nợ lấy số tiền và dư nợ từ nghĩa vụ đã ghi. Nhóm theo mã khách hoặc mã nhà cung cấp trong cùng cơ sở, không suy đoán theo tên. Khi còn khoản chưa định danh có thể thuộc cùng đối tác, tổng ghi chưa xác định. Phiếu thu chi trực tiếp không tự sinh công nợ. Mã và tên nhà cung cấp là hai trường tùy chọn cuối của lệnh tạo khoản phải trả.
+
+Chỉ gửi ảnh quản trị vào Telegram riêng chủ quán. Website giữ quyền xem chứng từ hiện có. Nhóm có cấu hình PT hoặc PC chỉ nhận bản thanh toán rút gọn. Không chuyển số dư và tổng công nợ ra ngoài. Mẫu NB dùng cho giao dịch chuyển quỹ hiện có. Việc mở luồng THU sang CHI mới vẫn tách riêng.
+
+Kiểm thử bằng node scripts/test-summary17.mjs và node scripts/test-slip-jobs.mjs cùng npm test. Khôi phục ứng dụng về 7fde1e4 nếu cần, giữ nguyên dữ liệu lịch sử và đối chiếu các phiếu chờ trước khi gửi lại.

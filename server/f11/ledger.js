@@ -174,6 +174,10 @@ export function command(db,user,input,source,now=Date.now(),expenseCalendar=null
     const selected=categories.find(c=>c.id===input.category);
     check(selected,'CATEGORY_REQUIRED');e.category=selected;
    }
+   if(input.partyId&&['bill','receivable'].includes(type)){
+    check(typeof input.partyId==='string'&&/^[a-zA-Z0-9._-]{1,64}$/.test(input.partyId));
+    e.partyId=input.partyId;
+   }
    if(input.party){check(text(input.party));e.party=input.party.trim()}
    check(text(input.document),'DOCUMENT_REQUIRED');
    check(!rows.some(v=>v.document===input.document.trim().toUpperCase()),'DUPLICATE_DOCUMENT');

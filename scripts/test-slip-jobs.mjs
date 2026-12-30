@@ -22,7 +22,8 @@ async function rpc(p){
  }
 }
 const env={TELEGRAM_MANAGER_CHAT_ID:'123',TELEGRAM_BOT_TOKEN:'1:test',QV_SLIP_ZALO_TYPES:'PC',QV_FINANCE11_ZALO:'true',QV_ZALO_ENABLED:'true',ZALO_BOT_TOKEN:'fixture-only',ZALO_REPORT_CHAT_ID:'zgr-test'};
-const opts={request:async(url,{body})=>{messages.push(body.get('chat_id'));return Response.json({ok:true,result:{message_id:'1'}})},render:async d=>Buffer.alloc(200)};
+const captions=[];
+const opts={request:async(url,{body})=>{messages.push(body.get('chat_id'));captions.push(body.get('caption'));return Response.json({ok:true,result:{message_id:'1'}})},render:async d=>Buffer.alloc(200)};
 for(const type of ['income','expense']){
  const x={id:randomUUID(),confirmed:true,branch:'b',type,amount:type==='income'?700:300,note:'Test',document:type,party:'Test',[type==='income'?'to':'from']:'cash'};
  await finance11(rpc,{owner:true,id:'web:test'},'portal',x,true);
@@ -47,3 +48,9 @@ assert.equal(await resendSlip(read,file.sourceHash,env,opts.request),'sent');
 assert.equal(messages.at(-1),'123');
 assert.equal(project(db,'b').funds[0].balance,400);
 console.log('PASS manual private re-delivery from archive without posting');
+
+assert.match(captions[0],/Số dư sau · 700đ/);
+assert.equal(captions.at(-1),captions[0]);
+assert.match(captions[messages.indexOf('zgr-test')],/Thanh toán lần này · 300đ/);
+assert.doesNotMatch(captions[messages.indexOf('zgr-test')],/Tổng thu|Số dư|Tổng số dư|Quỹ/);
+console.log('PASS frozen Telegram caption on resend and restricted Zalo confirmation');
