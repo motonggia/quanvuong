@@ -146,6 +146,9 @@ export async function groupBooks({m,callback,launchId,env,chatId,send,rpc=google
   const event=prepare(db,user,entry);
   if(event.duplicate)return say('Phiếu đã ghi trước đó · '+entry.id);
   if(s.opening)unique(db,entry);
+  if(s.privateOpening&&(chatId!==String(env.TELEGRAM_MANAGER_CHAT_ID)||Date.now()>s.expires||
+    !db.branches.some(b=>b.active&&b.id===entry.branch&&b.name===s.branchName)||
+    db.journal.some(f=>f.type==='fund'&&f.kind==='bank')))return expired();
   if(event.day!==s.day||event.category?.name!==s.categoryName)return expired();
   // Claim once before submission. Ledger revision and event ID arbitrate races.
   await state({expected,next:{stage:'done',step:expected+1}});

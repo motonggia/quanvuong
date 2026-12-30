@@ -108,6 +108,10 @@ export function command(db,user,input,source,now=Date.now(),expenseCalendar=null
  const {funds,obligations,sales}=project(db,branch);
  if(type==='fund'){
   check(text(input.name)&&integer(input.opening)&&['bank','cash'].includes(input.kind));
+  if(input.observedAt!==undefined){
+   check(user.owner&&source==='telegram'&&input.kind==='bank'&&Number.isSafeInteger(input.observedAt)&&input.observedAt>0&&input.observedAt<=now);
+   e.observedAt=input.observedAt;
+  }
   return {...e,name:input.name,kind:input.kind,opening:input.opening};
  }
  const fund=key=>{
