@@ -34,9 +34,11 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
   return reply('ignored');
  }
  const retryAlbum=chat.type==='private'&&m?.text?.trim().toLowerCase()==='/doichieu';
- if(chat.type==='private'&&(retryAlbum||m?.media_group_id||callback?.data?.startsWith('ea:')||m?.reply_to_message?.from?.is_bot&&m.reply_to_message.text?.includes('#QVCHI-'))){
+ const imageOf=msg=>msg?.photo?.length||msg?.document?.mime_type?.startsWith('image/');
+ const pairReply=!retryAlbum&&!m?.media_group_id&&!!imageOf(m)&&!!imageOf(m.reply_to_message)&&String(m.reply_to_message.from?.id)===chatId&&String(m.reply_to_message.chat?.id)===chatId;
+ if(chat.type==='private'&&(pairReply||retryAlbum||m?.media_group_id||callback?.data?.startsWith('ea:')||m?.reply_to_message?.from?.is_bot&&m.reply_to_message.text?.includes('#QVCHI-'))){
   try{
-   const result=await expenseAlbum({m,callback,chatId,env,send,rpc,retryAlbum});
+   const result=await expenseAlbum({m,callback,chatId,env,send,rpc,retryAlbum,pairReply});
    console.log(result?.message_id?'QV_ALBUM_REPLY_ACCEPTED':'QV_ALBUM_SKIPPED');
    return reply('sent');
   }catch(e){

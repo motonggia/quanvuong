@@ -39,7 +39,7 @@ export async function recognize(inputs){
   return values;
  }finally{await worker.terminate()}
 }
-export async function expenseAlbum({m,callback,chatId,env,send,rpc=googleRpc,read=download,ocr=recognize,retryAlbum=false}){
+export async function expenseAlbum({m,callback,chatId,env,send,rpc=googleRpc,read=download,ocr=recognize,retryAlbum=false,pairReply=false}){
  const sign=s=>createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(chatId+'|'+s).digest('base64url').slice(0,12);
  const say=(text,rows=[])=>send('sendMessage',{chat_id:chatId,text,reply_markup:{inline_keyboard:rows}});
  const expired=()=>say('Bộ ảnh đã thay đổi hoặc hết hạn. Dùng tin mới nhất hoặc gửi lại đúng hai ảnh.');
@@ -51,13 +51,18 @@ export async function expenseAlbum({m,callback,chatId,env,send,rpc=googleRpc,rea
  if(retryAlbum){
   const original=m.reply_to_message;
   if(!original?.media_group_id||String(original.from?.id)!==chatId||String(original.chat?.id)!==chatId||!original.message_id)
-   return say('Chọn Trả lời trên từng ảnh trong cùng album và nhập /doichieu cho mỗi ảnh. Chưa lưu chứng từ.');
+   return say('Gửi ảnh hóa đơn trước. Chọn Trả lời trên ảnh đó rồi gửi ảnh chuyển khoản. Hoặc gửi cả hai trong cùng album, hóa đơn trước. Bot tự đối chiếu, không cần gõ lệnh.\n\nVới album cũ, chọn Trả lời từng ảnh và nhập /doichieu.');
   m=original;
  }
- if(m?.media_group_id){
+ if(pairReply||m?.media_group_id){
   const file=m.photo?.at(-1)||m.document;
   if(!file?.file_id||m.document&&!/^image\/(jpeg|png|webp)$/.test(file.mime_type))return say('Gửi đúng hai ảnh JPG, PNG hoặc WebP.');
-  id=sign((retryAlbum?'retry:':'album:')+m.media_group_id);
+  if(pairReply){
+   const first=m.reply_to_message,invoiceFile=first.photo?.at(-1)||first.document;
+   if(!invoiceFile?.file_id||!first.message_id||first.message_id>=m.message_id||first.document&&!/^image\/(jpeg|png|webp)$/.test(invoiceFile.mime_type))return say('Chọn Trả lời trên ảnh hóa đơn JPG, PNG hoặc WebP của bạn.');
+   id=sign('pair:'+first.message_id+':'+m.message_id);
+   await state({add:{mid:first.message_id,file:invoiceFile}});
+  }else id=sign((retryAlbum?'retry:':'album:')+m.media_group_id);
   a=await state({add:{mid:m.message_id,file}});
   if(a.skip)return retryAlbum?say('Ảnh này đã nhận. Hãy trả lời ảnh còn lại trong cùng album bằng /doichieu hoặc kiểm tra tin đối chiếu trước.'):undefined;
   if(a.invalid)return expired();

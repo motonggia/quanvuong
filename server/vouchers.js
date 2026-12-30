@@ -76,7 +76,7 @@ export async function voucher({m,callback,chatId,env,send,rpc=googleRpc,read=dow
   cmd=s;
  }
  if(cmd==='cancel')return respond('Đã hủy. Không lưu chứng từ.');
- if(cmd==='menu')return respond('Gắn ảnh với giao dịch nào?',[...Object.entries(kinds).map(([k,v])=>[btn(v,k+'.0')]),cancel]);
+ if(cmd==='menu')return respond('Đã nhận ảnh. Nếu đây là hóa đơn chi, hãy chọn Trả lời trên ảnh hóa đơn và gửi ảnh chuyển khoản để tự đối chiếu.\n\nNếu chỉ lưu một ảnh, chọn giao dịch bên dưới.',[...Object.entries(kinds).map(([k,v])=>[btn(v,k+'.0')]),cancel]);
  const [kind,action,key]=cmd.split('.');
  if(!Object.hasOwn(kinds,kind))throw Error('KIND');
  const list=records(await rpc({op:'f11_read'}),kind);
