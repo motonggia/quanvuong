@@ -87,6 +87,21 @@ else{
     if(!matches(await telegramCall('getMyCommands',{scope})))await telegramCall('setMyCommands',{scope,commands:ownerCommands});
     if(!matches(await telegramCall('getMyCommands',{scope})))throw Error('TELEGRAM_COMMAND_MENU_FAILED');
     console.log('QV_OWNER_MENU_VERIFIED');
+    if(process.env.QV_FINANCE11==='true'){
+     // Only the manager in this group gets the balance command.
+     const target={type:'chat_member',chat_id:group,user_id:Number(manager)};
+     let inherited=[];
+     for(const candidate of [target,...(['administrator','creator'].includes((await telegramCall('getChatMember',{chat_id:group,user_id:Number(manager)}).catch(()=>null))?.status)?[{type:'chat_administrators',chat_id:group}]:[]),{type:'chat',chat_id:group},{type:'all_group_chats'},{type:'default'}]){
+      inherited=await telegramCall('getMyCommands',{scope:candidate});
+      if(inherited.length)break;
+     }
+     const commands=[{command:'sodu',description:'Đối chiếu số dư · Trả lời ảnh ngân hàng'},...inherited.filter(c=>c.command!=='sodu')];
+     const read=()=>telegramCall('getMyCommands',{scope:target});
+     const same=list=>list.length===commands.length&&commands.every((c,i)=>list[i].command===c.command&&list[i].description===c.description);
+     if(!same(await read()))await telegramCall('setMyCommands',{scope:target,commands});
+     if(!same(await read()))throw Error('TELEGRAM_BALANCE_MENU_FAILED');
+     console.log('QV_GROUP_SODU_VERIFIED');
+    }
    }
    const testCommit=process.env.TELEGRAM_TEST_COMMIT;
    if(testCommit&&/^[a-f0-9]{40}$/.test(testCommit)&&testCommit===process.env.VERCEL_GIT_COMMIT_SHA&&process.env.VERCEL_ENV==='production'){
