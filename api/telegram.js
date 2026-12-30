@@ -33,10 +33,17 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
   }
   return reply('ignored');
  }
- if(chat.type==='private'&&(m?.media_group_id||callback?.data?.startsWith('ea:')||m?.reply_to_message?.from?.is_bot&&m.reply_to_message.text?.includes('#QVCHI-'))){
-  try{await expenseAlbum({m,callback,chatId,env,send,rpc});return reply('sent')}catch(e){
+ const retryAlbum=chat.type==='private'&&m?.text?.trim().toLowerCase()==='/doichieu';
+ if(chat.type==='private'&&(retryAlbum||m?.media_group_id||callback?.data?.startsWith('ea:')||m?.reply_to_message?.from?.is_bot&&m.reply_to_message.text?.includes('#QVCHI-'))){
+  try{
+   const result=await expenseAlbum({m,callback,chatId,env,send,rpc,retryAlbum});
+   console.log(result?.message_id?'QV_ALBUM_REPLY_ACCEPTED':'QV_ALBUM_SKIPPED');
+   return reply('sent');
+  }catch(e){
+   const code=/^(?:TELEGRAM_HTTP_\d{3}|SIZE|BAD_FILE|DOWNLOAD|BUSY|INVALID_ENTRY|DUPLICATE_VOUCHER|BRIDGE_[A-Z_]+)$/.test(e.message)?e.message:'UNKNOWN';
+   console.warn('QV_ALBUM_FAILED '+code);
    const text=e.message==='DUPLICATE_VOUCHER'?'Có ảnh trùng chứng từ đã lưu. Kiểm tra lại cả hai ảnh.':e.message==='SIZE'?'Ảnh quá lớn. Gửi lại hai ảnh nhỏ hơn.':'Không thể xác minh bộ ảnh. Kiểm tra Chứng từ trước khi gửi lại album.';
-   await send('sendMessage',{chat_id:chatId,text}).catch(()=>{});return reply('voucher_review');
+   await send('sendMessage',{chat_id:chatId,text}).catch(()=>console.warn('QV_ALBUM_REPLY_FAILED'));return reply('voucher_review');
   }
  }
  if(chat.type==='private'&&(m?.photo?.length||m?.document?.mime_type?.startsWith('image/')||callback?.data?.startsWith('vc:'))){

@@ -78,6 +78,7 @@ else{
    }
    if(process.env.VERCEL_ENV==='production'&&webhookSecret){
     const hook=await telegramCall('getWebhookInfo');
+    console.log('QV_HOOK_HEALTH',JSON.stringify({pending:hook.pending_update_count,lastErrorAt:hook.last_error_date||null,messages:!hook.allowed_updates?.length||hook.allowed_updates.includes('message')}));
     if(hook.url!==webhookUrl||hook.allowed_updates?.length&&!hook.allowed_updates.includes('callback_query'))throw Error('TELEGRAM_CALLBACK_DISABLED');
     const scope={type:'chat',chat_id:manager};
     const matches=list=>list.length===ownerCommands.length&&ownerCommands.every((v,i)=>v.command===list[i].command&&v.description===list[i].description);

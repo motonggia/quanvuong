@@ -63,7 +63,7 @@ assert.equal(amount('Số tiền: 230.000 VND\nPhí: 3.000 VND',true),230000);
 assert.equal(amount('Tổng tiền: 123\nPhải trả: 345',false),null);
 const photo=i=>({...m,media_group_id:'album',message_id:51+i,photo:[{file_id:String(i)}]});
 const album=(msg,data)=>expenseAlbum({env,send,rpc:bridge,chatId:'123',m:msg,callback:data?{data,id:'cb',message:last}:null,read:async f=>images[Number(f.file_id)]});
-last=null;await album(photo(1));await album(photo(1));assert.equal(last,null);
+last=null;await album(photo(1));await album(photo(1));assert.match(last.text,/Đã nhận 1 ảnh/);
 await album(photo(0));assert.match(last.text,/thiếu 4.500/);
 assert.equal(last.reply_markup.inline_keyboard.flat().length,1);
 assert.match(last.text,/Tạm khóa/);
@@ -99,3 +99,14 @@ for(const [i,values] of [[null,230000],[230000,null],[null,null],[200000,230000]
  }
 }
 console.log('PASS quiet match, missing amounts, mismatch lock, signed reason saved on both vouchers');
+const retryMsg=i=>({...m,text:'/doichieu',message_id:100+i,reply_to_message:photo(i)});
+await handleTelegram(request(retryMsg(0)),{env,send,rpc:bridge});
+assert.match(last.text,/Đã nhận 1 ảnh cũ/);
+await handleTelegram(request(retryMsg(0)),{env,send,rpc:bridge});
+assert.match(last.text,/Ảnh này đã nhận/);
+await expenseAlbum({m:retryMsg(1),retryAlbum:true,env,send,rpc:bridge,chatId:'123',read:async f=>images[Number(f.file_id)]});
+assert.match(last.text,/thiếu 4.500/);
+assert.equal(rows.length,5);
+await handleTelegram(request({...retryMsg(0),reply_to_message:{...photo(0),from:{id:999}}}),{env,send,rpc:bridge});
+assert.match(last.text,/Chọn Trả lời/);
+console.log('PASS expense retry on original album replies, no automatic save');
