@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@nghiavuive/lunar_date_vi": "2.0.1",
     "@sparticuz/chromium": "158.0.1",
     "@tesseract.js-data/vie": "1.0.0",
     "@vercel/functions": "4.0.9",

@@ -54,3 +54,8 @@
 - Mảng 01 trả lời giới thiệu, hướng dẫn, phân quyền và quy tắc ngay trong hệ thống.
 - Mảng 02 lưu danh mục, giá, bước đặt, trạng thái bán, tồn kho, đơn và doanh thu trong ngày theo giờ Việt Nam. Cập nhật sau thay đổi qua ứng dụng và kiểm tra định kỳ. Ghi rõ thời điểm dữ liệu. Khi bộ nhớ đệm thiếu, cũ hoặc đồng bộ lỗi, kiểm tra nguồn. Nếu không xác minh được, báo chưa xác định.
 - Mảng 03 chỉ chuyển câu hỏi đã lọc sang DeepSeek khi hai mảng trên không đáp ứng. Không đính kèm sổ, thông tin khách hàng, chứng từ hay lịch sử trò chuyện. AI không được tự ghi sổ hoặc tự tạo giao dịch.
+
+## 13. Lời chào sau đăng nhập
+
+- Quản trị viên và khách hàng thấy lời chào theo tên hiển thị, thiếu tên dùng “Xin chào bạn!”. Dòng tiếp theo là câu chúc ngắn theo ngày Việt Nam. Không gọi AI.
+- Nguồn là tab LOI_CHUC. Cột A là loại ngày, B là ngày dạng văn bản, C là lời chúc. Ưu tiên Ngày cụ thể (DD/MM/YYYY), Âm lịch (DD/MM, bỏ tháng nhuận), Dương lịch (DD/MM), Ngày thường (để trống B). Có lời chúc dự phòng khi không đọc được bảng. Không ghi đè bảng có sẵn.

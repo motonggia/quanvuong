@@ -1,3 +1,4 @@
+import {setupGreetings} from './setup-greetings.mjs';
 import {chatCache,readChat,snapshotForChat} from '../server/assistant-cache.js';
 import {fundLine} from '../server/f11/fund-labels.js';
 import {verifyFinance} from './verify-finance-release.mjs';
@@ -31,6 +32,8 @@ async function verify(){
    console.log('QV_CHAT_WARM',!!warm.data&&check.data?.at===warm.data.at);
   }
   await verifyFinance();
+  const wishes=await setupGreetings();
+  console.log('QV_WISHES_VERIFIED',wishes.length,wishes.some(r=>r[0]==='Âm lịch'),wishes.some(r=>r[0]==='Dương lịch'));
   assert.equal(await googleRpc({op:'tg_book_version'}),1);
   const db=await googleRpc({op:'f11_read'});
   if(process.env.QV_BANK_SUFFIXES){

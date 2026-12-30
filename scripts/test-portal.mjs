@@ -19,6 +19,14 @@ r=await post('/dang-nhap',{username:'motonggia',password},null,'https://untruste
 r=await post('/dang-nhap',{username:'motonggia',password:'wrong'});assert.equal(r.status,401);
 r=await post('/dang-nhap',{username:'motonggia',password});assert.equal(r.status,303);assert.equal(r.headers.get('location'),'/quan-tri');const cookie=r.headers.get('set-cookie').split(';')[0];
 r=await get('/quan-tri',cookie);page=await r.text();assert.match(page,/QUẢN LÝ TÀI KHOẢN/);assert.match(page,/action="\/dang-xuat"/);assert.match(page,/href="\/doi-mat-khau"/);
+assert.doesNotMatch(page,/dữ liệu minh họa|ĐĂNG NHẬP QUẢN TRỊ ĐÃ KÍCH HOẠT/);
+assert.match(page,/Xin chào bạn!/);
+db.exec('ALTER TABLE accounts ADD COLUMN display_name TEXT');
+db.prepare('UPDATE accounts SET display_name=?').run('Anh & <Định>');
+assert.match(await (await get('/quan-tri',cookie)).text(),/Xin chào Anh &amp; &lt;Định&gt;!/);
+db.exec("UPDATE accounts SET role='customer',display_name='Lan'");
+assert.match(await (await get('/quan-tri',cookie)).text(),/Xin chào Lan!/);
+db.exec("UPDATE accounts SET role='admin'");
 r=await get('/quan-tri');assert.match(await r.text(),/Tài khoản quản trị/);
 r=await get('/doi-mat-khau',cookie);assert.match(await r.text(),/action="\/doi-mat-khau"/);
 r=await post('/doi-mat-khau',{old:password,next:'new-local-test-pass',confirm:'new-local-test-pass'},cookie);assert.equal(r.status,303);assert.equal(r.headers.get('location'),'/dang-nhap');
