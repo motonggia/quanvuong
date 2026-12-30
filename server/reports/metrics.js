@@ -70,7 +70,22 @@ export function metrics(db,at){
   }
  }
  m.debts=due.filter(o=>o.dueAt!=null&&date(o.dueAt)<day).map(o=>'🔴 '+o.id+': '+(o.type==='bill'?'Phải trả ':'Phải thu ')+money(o.due));
- if(!scoped)return m;
+ if(!scoped){
+  // Branch assignments can be known before debt terms are approved.
+  const active=db.branches.filter(b=>b.active);
+  const drafts=active.map(b=>rows.findLast(r=>r.branch===b.id&&r.type==='policyDraft')).filter(Boolean);
+  const kitchens=new Set(drafts.map(d=>d.kitchen));
+  if(!shops.length&&drafts.length&&active.length===drafts.length+kitchens.size&&
+    [...kitchens].every(k=>active.some(b=>b.id===k))&&drafts.every(d=>!kitchens.has(d.branch))&&
+    sales.every(o=>drafts.some(d=>d.branch===o.branch))&&new Set(sales.map(o=>o.id)).size===sales.length){
+   m.points=num(drafts.length);m.kitchens=num(kitchens.size);
+   m.sales=total(sales,o=>o.amount);
+   const orders=debts.filter(o=>o.type==='sale'&&o.day===day);
+   m.paid=total(orders,o=>Math.min(o.amount,o.paid));m.due=total(orders,o=>o.due);
+   check(m.paid+m.due===m.sales,'RECONCILIATION');
+  }
+  return m;
+ }
  const configured=shops.filter(s=>funds.some(f=>f.branch===s.branch));
  if(configured.length===shops.length){
   const checked=configured.filter(s=>funds.filter(f=>f.branch===s.branch).every(f=>

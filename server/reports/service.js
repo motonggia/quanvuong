@@ -7,9 +7,9 @@ import {money,unknown} from './format.js';
 export const menu=Object.values(catalog).map(({code,name,approved})=>[code,code+' · '+name+(approved?'':' (nháp)')]);
 const date=t=>new Date(t+25200000).toISOString().slice(0,10);
 const qty=(n,u)=>n==null?unknown:String(n).replace('.',',')+(u==='kg'?'':' ')+u;
-export function operations(rows,at){
- const stock=getStock(rows),m={},day=date(at);
- const display=x=>(x.current==null?'⚪ ':x.current<=0?'🔴 ':'▪ ')+x.name+': '+qty(x.current,x.unit);
+export function inventory(stock){
+ const m={};
+ const display=x=>(x.current==null?'⚪ ':x.current<=0?'🔴 ':'▪ ')+(x.shortName||x.name)+': '+qty(x.current,x.unit);
  if(stock.length){
   m.inventory=stock.map(display);
   m.finished=stock.filter(x=>x.warehouse==='KHO_THANH_PHAM').map(display);
@@ -20,6 +20,12 @@ export function operations(rows,at){
   m.missing=String(stock.filter(x=>x.current==null).length);
   m.stockWarnings=stock.filter(x=>x.current==null||x.current<=0).map(display);
  }
+ return m;
+}
+export function operations(rows,at,items){
+ const names=items&&new Map(items.map(i=>[i.sku,i]));
+ const stock=getStock(rows).filter(x=>!names||names.has(x.sku)).map(x=>({...x,...names?.get(x.sku)}));
+ const m=inventory(stock),day=date(at);
  const orders=dataView(rows).filter(x=>x.day===day);
  m.orders=String(orders.length);
  const confirmed=orders.filter(o=>o.status==='CONFIRMED');
@@ -49,19 +55,22 @@ export function operations(rows,at){
   return '▪ '+items[0].name+': '+money(items.reduce((s,x)=>s+x.amount,0));
  });
  if(orders.length===confirmed.length){
+  m.unconfirmed='0';
   m.orderValue=orders.reduce((s,o)=>s+o.amount,0);
   if(orders.length&&m.orderValue%orders.length===0)m.average=m.orderValue/orders.length;
  }
  return m;
 }
-export async function preview(rpc,db,user,code,now){
+export async function preview(rpc,db,user,code,now,analyze){
  if(!user?.owner)throw Error('FORBIDDEN');
  if(!Object.hasOwn(catalog,code))throw Error('UNKNOWN_REPORT');
  const m=metrics(db,now);
  if(['BC01','BC02','BC03','BC04','BC05','BC06','BC07','BC08','BC15'].includes(code)){
-  const extra=operations((await rpc({op:'stock'})).rows,now);
+  const {rows,items}=await rpc({op:'stock'});
+  const extra=operations(rows,now,items);
   if(extra.orderValue!==m.sales)delete extra.products;
   Object.assign(m,extra);
  }
+ if(analyze)m.analysis=await analyze(m);
  return {code,approved:catalog[code].approved,text:render(code,m,now,configOf(db).thresholds)};
 }

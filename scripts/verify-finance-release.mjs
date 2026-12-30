@@ -1,3 +1,5 @@
+import {preview,menu} from '../server/reports/service.js';
+import {configOf,daily} from '../server/reports/config.js';
 import {setup} from './setup-finance11.mjs';
 import assert from 'node:assert/strict';
 import {googleRpc} from '../server/google-data.js';
@@ -20,6 +22,20 @@ export async function verifyFinance(rpc=googleRpc){
   project(db,b.id);
  }
  metrics(db,now);
+ const stock=await rpc({op:'stock'});
+ const read=async p=>{assert.equal(p.op,'stock');return stock};
+ assert.equal(menu.length,15);
+ for(const [code] of menu){
+  const result=await preview(read,db,owner,code,now);
+  assert.ok(result.approved&&result.text.endsWith('QUANVUONG.ONLINE'));
+  assert.doesNotMatch(result.text,/undefined|NaN|\n\n\n/);
+ }
+ const schedule=await rpc({op:'schedule'});
+ for(const [slot,code] of Object.entries(daily)){
+  assert.ok(schedule.slots.includes(slot)&&configOf(db).reports[code].enabled);
+ }
+ assert.ok(['manager','group','zalo'].every(t=>schedule.targets.includes(t)));
+ console.log('QV_V11_RENDER_OK 15 reports, 3 daily slots, 3 destinations, no test sends');
  const missing=db.ledger.sales.filter(o=>!active.some(b=>b.id===o.branch));
  console.log('F11 bridge verified',JSON.stringify({active:active.length,defaultBranch:active.some(b=>b.id===data.branch),unassigned:missing.length,unpaidUnassigned:missing.some(o=>o.amount>o.paid),policies:db.journal.filter(e=>e.type==='policy').length}));
  const copy=await rpc({op:'backup'});

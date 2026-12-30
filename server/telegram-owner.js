@@ -133,7 +133,7 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
    const result=await resendInvoice(invoice,{env,only:'zalo'});
    return await say(result.status==='sent'?'✅ Zalo đã nhận yêu cầu gửi '+invoiceNumber(invoice.code):'Chưa xác nhận gửi. Kiểm tra nhóm Zalo.');
   }
-  if(action==='tonkho')return await say(formatStockReport(await loadStock()),[[btn('nhapkho'),btn('kiemke')]],{parse_mode:'HTML'});
+  if(action==='tonkho')return await say(formatStockReport(await loadStock()),[[btn('nhapkho'),btn('kiemke')]]);
   if(['donhang','doanhthu'].includes(action))return await say(...reports(await rpc({op:'snapshot'}),action,arg));
   const {version,data}=await rpc({op:'master'});
   const items=data.items.filter(i=>i.kind==='product');

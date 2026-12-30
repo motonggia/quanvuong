@@ -10,7 +10,7 @@ import {render} from '../server/reports/templates.js';
 assert.equal(Object.keys(catalog).length,15);
 for(const {code,approved,sections} of Object.values(catalog)){
  const text=render(code,{},0);
- assert.equal(approved,code==='BC14');
+ assert.equal(approved,true);
  assert.equal(text.split('\n\n').length,sections.length+2);
  assert.ok(text.endsWith('\n\nQUANVUONG.ONLINE'));
  assert.doesNotMatch(text,/undefined|NaN|<b>|\{\w+\}|\n\n\n/);
@@ -51,7 +51,7 @@ for(const code of ['BC13','BC14']){
 assert.match(render('BC14',m,at),/\nQuán Vuông: 114k\n/);
 assert.match(render('BC14',m,at),/\nDoanh thu \(2 điểm\): 180k/);
 console.log('PASS BC13/14 allocation, receipts, kitchen costs and internal transfer elimination');
-import {scheduled} from '../server/reports/delivery.js';
+import {deliverReport} from '../server/reports/delivery.js';
 import {operations,preview} from '../server/reports/service.js';
 import {validate} from '../server/reports/config.js';
 import {finance11} from '../server/f11/service.js';
@@ -60,8 +60,8 @@ const stock=operations(rows,at);
 assert.deepEqual([stock.zero,stock.missing,stock.inCount,stock.inputs[0]],[1,'1','1','▪ A: 1kg']);
 assert.match(render('BC06',stock,at),/Hết hàng: 1\n/);
 await assert.rejects(preview(null,db,{owner:false},'BC14',at),/FORBIDDEN/);
-const rule={enabled:true,slots:['17:00'],weekdays:[2],targets:['owner','stock-group']};
-const config={reports:{BC14:rule},thresholds:{short:{warning:10,critical:100}}};
+const rule={enabled:true,slots:['06:00'],weekdays:[2],targets:['owner','stock-group']};
+const config={reports:{BC01:rule},thresholds:{short:{warning:10,critical:100}}};
 assert.throws(()=>validate({...config,reports:{BC13:rule}}));
 assert.throws(()=>validate({...config,thresholds:{short:{warning:0,critical:1}}}));
 db.revision=1;
@@ -77,15 +77,10 @@ for(const [reportCode] of Object.entries(catalog)){
  assert.ok(result.text.endsWith('QUANVUONG.ONLINE'));
 }
 const env={TELEGRAM_MANAGER_CHAT_ID:'123',TELEGRAM_BOT_TOKEN:'test',QV_FINANCE11_ZALO:'true',QV_ZALO_ENABLED:'true',ZALO_BOT_TOKEN:'test-12345678',ZALO_REPORT_CHAT_ID:'zgr-test'};
-const sent=[];
-const dispatch=()=>scheduled(rpc,env,at,at,async(_,payload)=>{assert.ok(!payload.parse_mode);sent.push(payload.text);return {message_id:1}},async text=>{sent.push(text);return 'sent'});
-await dispatch();assert.equal(sent.length,0);
 await finance11(rpc,owner,'portal',{id:randomUUID(),type:'reportConfig',confirmed:true,branch:'A',revision:1,config},true,at);
-await Promise.allSettled([dispatch(),dispatch()]);
-await dispatch();
-assert.equal(sent.length,2);assert.equal(sent[0],sent[1]);
-assert.equal(db.journal.at(-1).type,'reportResult');
-console.log('PASS report API, stock, configuration, permissions, concurrent replay and shared channel text');
+for(const code of Object.keys(catalog).slice(3))assert.throws(()=>validate({...config,reports:{[code]:rule}}));
+assert.equal(db.journal.at(-1).type,'reportConfig');
+console.log('PASS report API, permissions and no automation BC04–15');
 import {advice} from '../server/reports/advice.js';
 const rank=keys=>advice(rpc,structuredClone(db),{id:randomUUID(),branch:'A'},{DEEPSEEK_API_KEY:'mock'},m,config.thresholds,async(_,r)=>{
  assert.equal(JSON.parse(r.body).messages[1].content,'{"short":"🔴"}');
@@ -105,12 +100,9 @@ const buttons=replies[0].reply_markup.inline_keyboard.flat();
 assert.equal(buttons.filter(x=>x.callback_data.startsWith('q:reports:BC')).length,15);
 assert.ok(await click(buttons.find(x=>x.callback_data==='q:reports:BC14').callback_data));
 assert.ok(replies.at(-1).text.startsWith('QUÁN VUÔNG | TÀI CHÍNH\n'));
-const later=at+1800000;
-await finance11(rpc,owner,'portal',{id:randomUUID(),type:'reportConfig',confirmed:true,branch:'A',revision:db.revision,config:{...config,reports:{BC14:{...rule,slots:['17:30']}}}},true,later);
 let attempts=0;
-const timeout=()=>scheduled(rpc,env,later,later,async()=>({message_id:1}),async()=>{attempts++;throw Error('timeout')});
-await assert.rejects(timeout(),/REPORT_DELIVERY/);
-await timeout();
-assert.equal(attempts,1);
-assert.deepEqual(db.journal.at(-1).results,{owner:'sent','stock-group':'unknown'});
-console.log('PASS Telegram menu, BC14 callback and Zalo timeout without blind retry');
+assert.equal(await deliverReport('a'.repeat(1999)+'\n\nbb','manager','123',env,async()=>{
+ if(++attempts===2)throw Error('TELEGRAM_HTTP_429');
+ return {message_id:1};
+}), 'unknown');
+console.log('PASS no replay after partial multipart delivery');

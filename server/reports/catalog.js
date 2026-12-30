@@ -23,5 +23,5 @@ definitions[12][5]=['TỔNG ĐỐI SOÁT',...definitions[13][3].slice(1)];
 export const catalog=Object.fromEntries(definitions.map(([name,...sections],i)=>{
  const code='BC'+String(i+1).padStart(2,'0');
  if(i!==14)sections.push(['PHÂN TÍCH AI','@analysis']);
- return [code,{code,name,sections,approved:code==='BC14'}];
+ return [code,{code,name,sections,approved:true}];
 }));

@@ -112,11 +112,11 @@ try{
  assert.equal(payload.draft.amount,2000000);
  assert.equal(calls,1);
  const before=structuredClone(db);
- for(const [type,match] of [["report",/Doanh thu/],["funds",/F ·/],["alerts",/Đang xử lý/],["debt",/Không có nợ/],["stock",/Kho chưa có/]]){
+ for(const [type,match] of [["report",/Doanh thu/],["funds",/F ·/],["alerts",/Đang xử lý/],["debt",/Không có nợ/],["stock",/TỒN KHO/]]){
   answer={type,branch:"B",op:"f11_append",confirmed:true};
   const result=await askAI(aiText);
   assert.match(result.text,match);
-  assert.match(result.text,type==="stock"?/^Toàn hệ thống/:/^Cơ sở A/);
+  assert.match(result.text,type==="stock"?/^QUÁN VUÔNG/:/^Cơ sở A/);
  }
  const business=state=>state.journal.filter(e=>!['aiReserve','aiUsage'].includes(e.type));
 

@@ -11,6 +11,8 @@ const calls=[],sent=[],claims=new Map();
 let loads=0,fail='';
 const rpc=async p=>{
  if(p.op==='schedule')return {slots:['06:00','14:00','22:00'],targets:['manager','group','zalo']};
+ if(p.op==='f11_read')return {branches:[{id:'S',active:true},{id:'K',active:true}],ledger:{sales:[]},journal:[{type:'policyDraft',branch:'S',kitchen:'K'}]};
+ if(p.op==='stock'){loads++;return {rows:[[[]],[[]],[[]],[[],['QV08','Hành phi','kg',8,8]],[[]]]}}
  calls.push(p);const s=claims.get(p.slot)||{};
  if(p.op==='stock_report_claim'){
   const targets=(p.targets||['manager','group']).filter(t=>!s[t]||s[t]==='retry');for(const t of targets)s[t]='claimed';claims.set(p.slot,s);return {targets};
@@ -29,7 +31,7 @@ for(const bad of [req('bad'),req('qv-stock','2026-12-27T23:01:00Z')]){
 assert.equal((await(await call(req(),'2026-12-28T01:00:00Z')).json()).status,'skipped');assert.equal(loads,0);assert.equal(calls.length,0);
 assert.deepEqual(await(await call(req())).json(),{status:'ok',delivered:2,failed:0});
 assert.deepEqual(sent.map(x=>x.chat_id).sort(),['-1000','123']);
-for(const p of sent){assert.match(p.text,/28\/12\/2026 · 06:10:00/);assert.match(p.text,/Báo cáo tự động · Khung 06:00/);assert.equal(p.parse_mode,'HTML');assert.equal(p.reply_markup.inline_keyboard[0][0].callback_data,'nk:menu');}
+for(const p of sent){assert.match(p.text,/28\/12\/2026 \| 06:10/);assert.match(p.text,/ĐẦU NGÀY/);assert.equal(p.parse_mode,undefined);assert.equal(p.reply_markup.inline_keyboard[0][0].callback_data,'nk:menu');}
 assert.equal(calls[0].slot,'20261228-06');assert.equal((await(await call(req())).json()).status,'duplicate');assert.equal(sent.length,2);
 fail='TELEGRAM_HTTP_429';
 const afternoon=req('qv-stock','2026-12-28T07:00:00Z');
@@ -47,20 +49,24 @@ const zEnv={...env,QV_ZALO_ENABLED:'true',ZALO_BOT_TOKEN:'1234:fake-zalo-token',
 let zCalls=0;
 const zReq=req('qv-stock','2026-12-28T23:00:00Z');
 const runZ=()=>handleStockReportSchedule(zReq.clone(),{...opts,env:zEnv,now:new Date('2026-12-28T23:10:00Z'),sendZalo:async(text,{env})=>{
- assert.equal(env.ZALO_REPORT_CHAT_ID,'zgr-test-report');assert.match(text,/Khung 06:00/);assert(!text.includes('<b>'));zCalls++;return zCalls===1?'retry':'sent';
+ assert.equal(env.ZALO_REPORT_CHAT_ID,'zgr-test-report');assert.match(text,/ĐẦU NGÀY/);assert(!text.includes('<b>'));zCalls++;return zCalls===1?'retry':'sent';
 }});
 fail='';
 assert.equal((await(await runZ()).json()).delivered,3);assert.equal((await(await runZ()).json()).status,'duplicate');assert.equal(zCalls,2);
 console.log('PASS Zalo scheduled stock: plain-text report, 3 recipients, retry only Zalo, no duplicate Telegram messages.');
-const empty=await handleStockReportSchedule(req('qv-stock','2026-12-29T23:00:00Z'),{...opts,now:new Date('2026-12-29T23:05:00Z'),loadStock:async()=>[],send:()=>assert.fail('empty schedule')});
-assert.equal((await empty.json()).reason,'empty_stock');
+const empty=await handleStockReportSchedule(req('qv-stock','2026-12-29T23:00:00Z'),{...opts,now:new Date('2026-12-29T23:05:00Z'),rpc:p=>p.op==='stock'?Promise.reject(Error('unavailable')):rpc(p),send:()=>assert.fail('empty schedule')});
+assert.equal(empty.status,503);
 for(const hour of ['06','14','22']){
  const at=new Date('2026-12-31T'+hour+':00:00+07:00');
  const start=sent.length,notifications=[];
  const run=()=>handleStockReportSchedule(req('qv-stock',at.toISOString()),{
   ...opts,env:{...zEnv,QV_ZALO_ENABLED:"false",QV_ZALO_STOCK_ENABLED:"true"},now:at,sendZalo:async(text,{env})=>{
    notifications.push(env.ZALO_REPORT_CHAT_ID);
-   assert.ok(text.includes('Khung '+hour+':00'));
+   assert.ok(text.startsWith('QUÁN VUÔNG | '+({'06':'ĐẦU NGÀY','14':'GIỮA NGÀY','22':'CUỐI NGÀY'})[hour]));
+   assert.equal(text,sent[start].text);assert.equal(text,sent[start+1].text);
+   assert.ok(text.endsWith('QUANVUONG.ONLINE'));
+   if(hour==='06')assert.match(text,/Bếp trung tâm: 1/);
+   else assert.match(text,/Doanh thu \(1 điểm\): 0đ/);
    return 'sent';
   }
  });
@@ -82,7 +88,7 @@ const results07=await Promise.all([simultaneous(),simultaneous()]);
 assert.equal(results07.filter(x=>x.status==='duplicate').length,1);
 assert.equal((await simultaneous()).status,'duplicate');
 assert.equal(attempts07,1);
-assert.deepEqual(notices,[['Tồn kho 06:00','unknown']]);
+assert.deepEqual(notices,[['BC01 06:00','unknown']]);
 assert.deepEqual(sent.slice(before07).map(p=>p.chat_id).sort(),['-1000','123']);
 assert.deepEqual(claims.get('20270101-06'),{manager:'sent',group:'sent',zalo:'unknown'});
 console.log('PASS concurrent year boundary, Zalo timeout alerts once, no blind retries');

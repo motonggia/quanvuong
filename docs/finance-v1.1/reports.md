@@ -1,6 +1,6 @@
 # Báo cáo QUÁN VUÔNG V1.1
 
-Bản kiểm thử cục bộ. Chưa triển khai Production. Mọi lịch báo cáo mới mặc định tắt. Lịch gửi tồn kho cũ được giữ nguyên.
+Cả 15 mẫu đã được duyệt. BC01 lúc 06h, BC02 lúc 14h, BC03 lúc 22h theo giờ Việt Nam thay báo cáo kho cũ. BC04 đến BC15 chỉ xem theo yêu cầu. /tonkho dùng BC06.
 
 ## Xem trước
 
@@ -13,7 +13,7 @@ Chủ quán mở Trung tâm tài chính → Báo cáo V1.1 → Xem trước. Tr�
 | BC06–08 | Tồn thành phẩm, nguyên liệu, nhập xuất và sản lượng từ biến động kho. Thiếu kế hoạch, chi phí sản xuất chi tiết và nguồn phiếu chờ. |
 | BC09 | Khung hao hụt chờ nguồn ghi nhận riêng. Không suy ra hao hụt từ điều chỉnh tồn. |
 | BC10–12 | Dòng tiền bên ngoài, biến động quỹ, kiểm đếm và công nợ. Phân tuổi nợ cần hạn thanh toán. |
-| BC13–14 | Cùng bộ tính. Kiểm tra doanh thu, thu theo đơn trong kỳ, phân bổ, chuyển tiền, giá vốn và lợi nhuận. BC14 duy nhất được phép cấu hình gửi. |
+| BC13–14 | Cùng bộ tính. Kiểm tra doanh thu, thu theo đơn trong kỳ, phân bổ, chuyển tiền, giá vốn và lợi nhuận. |
 | BC15 | Tổng hợp một phần cảnh báo. Thiếu nguồn ưu tiên, trạng thái đơn và phiếu chờ. |
 
 ## Quyết toán
@@ -27,14 +27,14 @@ Ca thử hai điểm bán có doanh thu 180.000đ, thu trong các đơn của ng
 Chủ quán lưu cấu hình toàn hệ thống qua màn hình xem trước. Các phiên bản lưu bằng reportConfig trong QV_AUDIT. Cần phiên bản sổ hiện hành. Mặc định như sau.
 
 ```json
-{"thresholds":{},"reports":{"BC14":{"enabled":false,"ai":false,"slots":[],"weekdays":[],"targets":[]}}}
+{"thresholds":{},"reports":{}}
 ```
 
-- slots theo HH:mm, bội 30 phút theo lịch gọi nền. weekdays từ 1 đến 7, bắt đầu thứ Hai.
-- targets nhận owner cho Telegram riêng và stock-group cho nhóm Zalo đã ghép. Zalo cần quyền gửi tài chính của hệ thống.
+- Báo cáo không có cấu hình riêng dùng lịch được duyệt ở trên. weekdays từ 1 đến 7, bắt đầu thứ Hai. Mỗi báo cáo tự động chỉ được dùng đúng giờ tương ứng.
+- Mặc định gửi đến owner (Telegram riêng), group (nhóm Telegram) và stock-group (nhóm Zalo). Danh sách nhận phải được phép trong lịch chung.
 - thresholds cho loss, short, pending, cashGap, bankGap dùng warning và critical theo đồng nguyên dương. Chưa có ngưỡng thì giá trị dương hiện ⚪.
-- ai chỉ dùng khi gửi lịch BC14 và được bật riêng. DeepSeek nhận khóa cảnh báo và màu. Hệ thống kiểm tra danh sách trả về và tự ghép lời đề xuất. Giữ hạn mức AI hiện tại.
-- reportClaim khóa một lần theo ngày và giờ. reportResult ghi kết quả từng kênh. Khi mất phản hồi cần đối chiếu trước khi gửi lại. Nếu tiến trình dừng sau khi khóa, kiểm tra bản ghi thiếu kết quả.
+- ai chỉ dùng khi gửi lịch BC01–03 và được bật riêng. DeepSeek nhận khóa cảnh báo và màu. Hệ thống kiểm tra danh sách trả về và tự ghép lời đề xuất. Giữ hạn mức AI hiện tại.
+- stock_report_claim và stock_report_finish theo dõi kết quả từng đích. Không tự gửi lại khi kết quả không chắc chắn hoặc đã gửi một phần.
 - Nội dung và danh mục đang khóa theo mẫu trong mã nguồn. Chưa có trình sửa mẫu động hay quy tắc nhắc lại tùy biến cho từng báo cáo. Chưa nghiệm thu lịch thật, API AI thật và giao diện nhận tin trên điện thoại.
 
 ## Tệp thay đổi

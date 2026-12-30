@@ -155,7 +155,7 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
     const {data}=await rpc({op:'master'});
     return say(draftLines(intent,data,branch));
    }
-   if(intent?.type==='stock')return say('Toàn hệ thống\n'+formatStockReport(await loadStock()),[],{parse_mode:'HTML'});
+   if(intent?.type==='stock')return say(formatStockReport(await loadStock()),[]);
    const route=new Map([['report','taichinh'],['debt','congno'],['funds','quytien'],['alerts','canhbao']]).get(intent?.type);
    if(route){
     // Only internal read handlers. Ignore model-supplied branch, amounts and commands.

@@ -1,10 +1,14 @@
+import {advice} from '../server/reports/advice.js';
+import {configOf,daily} from '../server/reports/config.js';
+import {preview} from '../server/reports/service.js';
+import {deliverReport} from '../server/reports/delivery.js';
 import {runFinanceJobs} from '../server/f11/worker.js';
-import {alertZalo,retryZalo} from '../server/zalo-delivery.js';
+import {alertZalo} from '../server/zalo-delivery.js';
 import {timingSafeEqual} from 'node:crypto';
 import {googleRpc} from '../server/google-data.js';
 import {zaloStockEnabled,sendZaloText} from '../server/zalo.js';
 import {telegramCall} from '../server/telegram.js';
-import {loadCurrentStock,formatStockReport,stockReportMarkup} from '../server/telegram-stock.js';
+import {stockReportMarkup} from '../server/telegram-stock.js';
 
 const json=(v,status=200)=>Response.json(v,{status,headers:{'cache-control':'no-store','x-content-type-options':'nosniff'}});
 const auth=(given,secret)=>{
@@ -22,7 +26,7 @@ function slotOf(request,now){
  if(!['00','30'].includes(parts.minute))return null;
  return {id:parts.year+parts.month+parts.day+'-'+parts.hour+(parts.minute==='00'?'':parts.minute),label:parts.hour+':'+parts.minute};
 }
-export async function handleStockReportSchedule(request,{env=process.env,now=new Date(),loadStock=loadCurrentStock,send=telegramCall,sendZalo=sendZaloText,alert=alertZalo,rpc=googleRpc}={}){
+export async function handleStockReportSchedule(request,{env=process.env,now=new Date(),send=telegramCall,sendZalo=sendZaloText,alert=alertZalo,rpc=googleRpc}={}){
  if(request.method!=='GET')return json({status:'method_not_allowed'},405);
  if(!auth(request.headers.get('authorization'),env.CRON_SECRET))return json({status:'unauthorized'},401);
  if(request.headers.get('ce-vssschedulename')==='qv-finance11'){
@@ -39,37 +43,31 @@ export async function handleStockReportSchedule(request,{env=process.env,now=new
  try{
   const {slots,targets}=await rpc({op:'schedule'});
   if(!slots.includes(slot.label))return json({status:'skipped'});
-  // Fetch current stock before reserving either delivery. No stock mutations here.
-  const stock=await loadStock();
-  if(Array.isArray(stock)&&!stock.length)return json({status:'skipped',reason:'empty_stock'});
-  const text=formatStockReport(stock,now,{slot:slot.label});
-  const zalo=zaloStockEnabled(env);
-  let zaloText=null;
-  if(zalo){try{zaloText=formatStockReport(stock,now,{slot:slot.label,plain:true})}catch{console.warn('QV_ZALO_REPORT_FORMAT_FAILED')}}
-  if(zalo)ids.zalo=env.ZALO_REPORT_CHAT_ID;
-  for(const key of Object.keys(ids))if(!targets.includes(key))delete ids[key];
+  const code=daily[slot.label];
+  if(!code)return json({status:'skipped'});
+  const db=await rpc({op:'f11_read'});
+  const rule=configOf(db).reports[code];
+  const weekday=new Date(+now+25200000).getUTCDay()||7;
+  if(!rule.enabled||!rule.weekdays.includes(weekday))return json({status:'skipped'});
+  if(zaloStockEnabled(env))ids.zalo=env.ZALO_REPORT_CHAT_ID;
+  const keys={manager:'owner',group:'group',zalo:'stock-group'};
+  for(const key of Object.keys(ids))if(!targets.includes(key)||!rule.targets.includes(keys[key]))delete ids[key];
+  const settings=db.journal.findLast(e=>e.type==='reportConfig');
+  const analyze=rule.ai&&settings?m=>advice(rpc,db,{id:code+'-'+slot.id,branch:settings.branch},env,m,configOf(db).thresholds).catch(()=>undefined):undefined;
+  const {text}=await preview(rpc,db,{owner:true},code,+now,analyze);
   if(!Object.keys(ids).length)return json({status:'skipped'});
   const claim=await rpc({op:'stock_report_claim',slot:slot.id,targets:Object.keys(ids)});
   if(!Array.isArray(claim?.targets)||new Set(claim.targets).size!==claim.targets.length||claim.targets.some(t=>!Object.hasOwn(ids,t)))throw Error('REPORT_CLAIM');
   if(!claim.targets.length)return json({status:'duplicate',delivered:0});
   const states={};
   await Promise.all(claim.targets.map(async target=>{
-   try{
-    if(target==='zalo'){states[target]=zaloText?await retryZalo(()=>sendZalo(zaloText,{env})):'failed';return;}
-    const r=await send('sendMessage',{chat_id:ids[target],text,parse_mode:'HTML',reply_markup:stockReportMarkup()});
-    states[target]=r?.message_id?'sent':'unknown';
-   }catch(e){
-    // An explicit HTTP 429 or server rejection can be retried; ambiguous network errors
-    // may already have delivered a message, so never resend automatically in that case.
-    const code=String(e?.message||'');
-    states[target]=code==='TELEGRAM_HTTP_429'?'retry':/^TELEGRAM_HTTP_4\d\d$/.test(code)?'failed':'unknown';
-   }
+   states[target]=await deliverReport(text,target,ids[target],env,send,sendZalo,stockReportMarkup());
   }));
   await rpc({op:'stock_report_finish',slot:slot.id,states});
-  if(states.zalo&&states.zalo!=='sent')await alert('Tồn kho '+slot.label,states.zalo,{env,send});
+  if(states.zalo&&states.zalo!=='sent')await alert(code+' '+slot.label,states.zalo,{env,send});
   const delivered=Object.values(states).filter(s=>s==='sent').length,failed=Object.values(states).filter(s=>s!=='sent').length;
   if(failed)console.warn('QV_STOCK_REPORT_DELIVERY_INCOMPLETE '+slot.id+' sent='+delivered+' failed='+failed);
-  else console.log('QV_STOCK_REPORT_SENT '+slot.id+' count='+delivered);
+  else console.log('QV_STOCK_REPORT_SENT '+slot.id+' count='+delivered+' report='+code);
   return json({status:failed?'partial_or_failed':'ok',delivered,failed},Object.values(states).includes('retry')?503:200);
  }catch{console.warn('QV_STOCK_REPORT_SCHEDULE_FAILED');return json({status:'failed'},503);}
 }
