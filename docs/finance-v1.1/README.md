@@ -75,3 +75,11 @@ Khoản thanh toán có liên kết công nợ lấy số tiền và dư nợ t�
 Chỉ gửi ảnh quản trị vào Telegram riêng chủ quán. Website giữ quyền xem chứng từ hiện có. Nhóm có cấu hình PT hoặc PC chỉ nhận bản thanh toán rút gọn. Không chuyển số dư và tổng công nợ ra ngoài. Mẫu NB dùng cho giao dịch chuyển quỹ hiện có. Việc mở luồng THU sang CHI mới vẫn tách riêng.
 
 Kiểm thử bằng node scripts/test-summary17.mjs và node scripts/test-slip-jobs.mjs cùng npm test. Khôi phục ứng dụng về 7fde1e4 nếu cần, giữ nguyên dữ liệu lịch sử và đối chiếu các phiếu chờ trước khi gửi lại.
+
+## 18. Tự động gửi ảnh sau khi ghi sổ
+
+Áp dụng cho sự kiện mới có dispatchVersion 18. Không gửi bù phiếu lịch sử. PT và PC gửi bản quản trị riêng cho chủ quán. Nhóm Telegram và nhóm Zalo đã ghép chỉ nhận bản thanh toán rút gọn, không nhận số dư, tổng thu chi hay tổng công nợ. Đầu kỳ, chuyển quỹ và điều chỉnh chỉ hiện loại, mã, cơ sở, thời điểm, trạng thái trong nhóm. Không thay đổi quyền nghiệp vụ, đích đã ghép, lịch báo cáo hay luồng chuyển nội bộ mục 15.
+
+Một slipClaim cho mỗi phiếu. Gửi đồng thời theo từng đích, thử lại một lần riêng đích bị từ chối rõ ràng. Mất kết nối, hết thời gian hay phản hồi không rõ thì báo riêng chủ quán, không tự gửi lại. slipResult lưu states, attempts và kết quả báo chủ. Khi lịch tài chính gặp claim quá 5 phút thiếu kết quả, ghi slipUncertain và cảnh báo một lần. Không tự gửi lại ảnh đã nhận hay ghi lại bút toán.
+
+Kiểm thử bằng node scripts/test-slip18.mjs và npm test. Nếu cần khôi phục mã về f0ca036, giữ nguyên nhật ký, đối chiếu từng đích còn chờ và không phát lại giao dịch.

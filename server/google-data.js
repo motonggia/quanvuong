@@ -1,3 +1,4 @@
+import {markSlip} from './slip-delivery.js';
 import {waitUntil} from '@vercel/functions';
 import {changesAssistant,scheduleChat} from './assistant-cache.js';
 import {invoiceNumber} from './invoice-number.js';
@@ -11,7 +12,7 @@ export async function googleRpc(payload,{url=process.env.QV_BRIDGE_URL,key=proce
  const slips=request===fetch&&url===process.env.QV_BRIDGE_URL&&process.env.VERCEL_ENV==='production'&&process.env.QV_FINANCE11==='true';
  const event=slips&&['f11_append','tg_book_pair'].includes(payload.op)&&payload.event;
  const issue=event&&['fund','income','expense','purchase','payment','count','bill','receivable','close','accept','remit','adjust','transfer'].includes(event.type);
- if(issue)payload={...payload,event:{...event,slipVersion:1}};
+ if(issue)payload={...payload,event:markSlip(event)};
  const body=JSON.stringify(payload),ts=now,sig=createHmac('sha256',key).update(ts+'.'+body).digest('hex');
  let r=await request(u,{method:'POST',body:JSON.stringify({body,ts,sig}),headers:{'content-type':'application/json'},redirect:'manual',signal:AbortSignal.timeout(55000)});
  if([301,302,303].includes(r.status)){

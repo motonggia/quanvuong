@@ -1,0 +1,35 @@
+import {externalSlip} from './slip-summary.js';
+import {telegramCall} from './telegram.js';
+
+const changesFund=new Set(['fund','income','expense','purchase','payment','remit','accept','transfer','adjust']);
+export function markSlip(event){
+ return {...event,slipVersion:1,...(changesFund.has(event.type)?{dispatchVersion:18}:{})};
+}
+export function groupCopy(original,event){
+ if(['PT','PC'].includes(original.kind))return externalSlip(original,event);
+ const {code,kind,title,at,status}=original;
+ const branch=original.entries.find(([key])=>key==='Cơ sở')?.[1]||'Chưa xác định';
+ return {code,kind,title,at,status,external:true,entries:[['Cơ sở',branch]],
+  caption:['QUÁN VUÔNG','■ '+title.toUpperCase()+' ■','▪ '+code,'▪ '+branch,'▪ '+at,'🟢 '+status,'','QUANVUONG.ONLINE'].join('\n')};
+}
+export async function attempt(send,wait){
+ const history=[];
+ for(let n=0;n<2;n++){
+  let state;
+  try{state=await send()}catch{state='unknown'}
+  history.push(state);
+  if(n||!['retry','failed'].includes(state))break;
+  await wait(2500);
+ }
+ return history;
+}
+const names={owner:'Telegram riêng',group:'Nhóm Telegram',zalo:'Nhóm Zalo'};
+export async function warnOwner(code,states,env,request){
+ const bad=Object.entries(states).filter(([,v])=>v!=='sent');
+ if(!bad.length)return;
+ const text=['🔴 QUÁN VUÔNG · '+code,...bad.map(([k,v])=>names[k]+' · '+(v==='unknown'?'Chưa xác minh được kết quả gửi':'Gửi ảnh chưa thành công')),'Kiểm tra tin đã nhận trước khi gửi lại. Không ghi sổ lần nữa.'].join('\n');
+ try{
+  const result=await telegramCall('sendMessage',{chat_id:env.TELEGRAM_MANAGER_CHAT_ID,text},{token:env.TELEGRAM_BOT_TOKEN,request});
+  return result?.message_id?'sent':'unknown';
+ }catch{return 'unknown'}
+}

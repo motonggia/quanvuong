@@ -1,3 +1,4 @@
+import {groupCopy,attempt,warnOwner} from './slip-delivery.js';
 import {managerialSlip,externalSlip} from './slip-summary.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {describeSlip,renderSlip,slipType} from './slips.js';
@@ -43,11 +44,20 @@ async function notify(target,png,d,env,request){
   const res=await request('https://api.telegram.org/bot'+env.TELEGRAM_BOT_TOKEN+'/sendPhoto',{method:'POST',body,redirect:'error',signal:AbortSignal.timeout(15000)});
   const j=await res.json();
   if(res.ok&&j.ok&&j.result?.message_id)return 'sent';
-  return res.status>=400&&res.status<500?'failed':'unknown';
+  if(res.status===429)return 'retry';
+  return res.status>=400&&res.status<500&&res.status!==408&&j?.ok===false?'failed':'unknown';
  }catch{return 'unknown'}
 }
-export async function processSlips(rpc,env,{only,render=renderSlip,request=fetch}={}){
+export async function processSlips(rpc,env,{only,render=renderSlip,request=fetch,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
  const db=await rpc({op:'f11_read'}),seq=new Map(),pending=[];
+ if(!only){
+  const closed=new Set(db.journal.filter(r=>['slipResult','slipUncertain'].includes(r.type)).map(r=>r.slip));
+  for(const c of db.journal.filter(r=>r.type==='slipClaim'&&r.dispatchVersion===18&&!closed.has(r.slip)&&Date.now()-r.at>300000).slice(0,4)){
+   const states=Object.fromEntries(c.targets.map(t=>[t,'unknown']));
+   const alarm={id:hash('slip-uncertain:'+c.slip).slice(0,32),branch:c.branch,type:'slipUncertain',actor:'system',source:'cron',slip:c.slip,at:Date.now(),states};
+   if(await record(rpc,alarm))await warnOwner(c.code,states,env,request);
+  }
+ }
  const claims=new Set(db.journal.filter(r=>r.type==='slipClaim').map(r=>r.slip));
  for(const r of db.journal){
   if(r.slipVersion!==1)continue;
@@ -70,16 +80,27 @@ export async function processSlips(rpc,env,{only,render=renderSlip,request=fetch
    const saved=await rpc({op:'voucher_save',actor:e.actor,kind:collection,ref:e.receipt||e.id,label:'QV · '+d.title+' · '+d.code,sourceHash:hash('slip-v1:'+e.id),format:'png',data:png.toString('base64')});
    if(!saved?.id)throw Error('ARCHIVE_FAILED');
    const base={branch:e.branch,source:'cron',actor:'system',slip:e.id,fileId:saved.id,caption:d.caption};
+   const expanded=e.dispatchVersion===18&&['PT','PC','DK','NB','DCT'].includes(kind);
    const targets=['owner'];
-   if(!['NB','DS','DK','QT','CN','DCT'].includes(kind)&&(env.QV_SLIP_GROUP_TYPES||'').split(',').includes(kind))targets.push('group');
-   if(!['NB','DS','DK','QT','CN','DCT'].includes(kind)&&(env.QV_SLIP_ZALO_TYPES||'').split(',').includes(kind)&&env.QV_FINANCE11_ZALO==='true')targets.push('zalo');
+   if(expanded){
+    targets.push('group','zalo');
+    Object.assign(base,{code:d.code,dispatchVersion:18});
+   }else{
+    if(!['NB','DS','DK','QT','CN','DCT'].includes(kind)&&(env.QV_SLIP_GROUP_TYPES||'').split(',').includes(kind))targets.push('group');
+    if(!['NB','DS','DK','QT','CN','DCT'].includes(kind)&&(env.QV_SLIP_ZALO_TYPES||'').split(',').includes(kind)&&env.QV_FINANCE11_ZALO==='true')targets.push('zalo');
+   }
    const restricted=targets.length>1&&['PT','PC'].includes(kind);
-   const outward=restricted?externalSlip(original,e):original;
-   const publicPng=restricted?await render(outward):png;
+   const outward=expanded?groupCopy(original,e):restricted?externalSlip(original,e):original;
+   const publicPng=expanded||restricted?await render(outward):png;
    if(!await record(rpc,{...base,id:hash('slip-claim:'+e.id).slice(0,32),type:'slipClaim',at:Date.now(),targets}))continue;
-   const states={};
-   for(const target of targets)states[target]=await notify(target,target==='owner'?png:publicPng,target==='owner'?d:outward,env,request);
-   await record(rpc,{...base,id:randomUUID(),type:'slipResult',at:Date.now(),states});
+   const states={},attempts={};
+   await Promise.all(targets.map(async target=>{
+    const send=()=>notify(target,target==='owner'?png:publicPng,target==='owner'?d:outward,env,request);
+    attempts[target]=expanded?await attempt(send,wait):[await send()];
+    states[target]=attempts[target].at(-1);
+   }));
+   const alert=expanded?await warnOwner(d.code,states,env,request):undefined;
+   await record(rpc,{...base,id:randomUUID(),type:'slipResult',at:Date.now(),states,attempts,alert});
    console.log('QV_SLIP',kind,Object.values(states).join(','));
   }catch{console.warn('QV_SLIP_PENDING',kind)}
  }

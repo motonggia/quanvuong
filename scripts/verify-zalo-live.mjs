@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {zaloConfigured,zaloStockEnabled,verifyZaloBot,sendZaloText,sendZaloPhoto} from '../server/zalo.js';
+import {zaloEnabled,zaloConfigured,zaloStockEnabled,verifyZaloBot,sendZaloText,sendZaloPhoto} from '../server/zalo.js';
 import {googleRpc} from '../server/google-data.js';
 import {buildInvoiceArtifacts} from '../server/invoice-render.js';
 
@@ -65,6 +65,10 @@ async function setup(){
 
 async function verify(){
  if(process.argv.includes('--setup-only')){await setup();return}
+ if(process.env.VERCEL_ENV==='production'&&process.env.QV_FINANCE11==='true'){
+  assert(zaloEnabled()&&/^[1-9]\d*$/.test(process.env.TELEGRAM_MANAGER_CHAT_ID)&&/^-[1-9]\d*$/.test(process.env.TELEGRAM_GROUP_CHAT_ID)&&process.env.TELEGRAM_BOT_TOKEN,'SLIP_TARGETS_MISSING');
+  console.log('QV_SLIP18_TARGETS_CONFIGURED 3 no test sends');
+ }
  if(process.env.VERCEL_ENV!=='production'||(process.env.QV_ZALO_ENABLED!=='true'&&process.env.QV_ZALO_STOCK_ENABLED!=='true')){console.log('Zalo live verification skipped: feature disabled or non-production');return}
  assert(zaloConfigured()&&zaloStockEnabled(),'ZALO_CONFIG_MISSING');
  const capability=await googleRpc({op:'zalo_capabilities'});assert.equal(capability.version,1);

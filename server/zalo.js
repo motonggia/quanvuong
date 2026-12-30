@@ -21,6 +21,7 @@ async function call(method,body,{env=process.env,request=fetch}={}){
    if(typeof data.result.message_id==='string'&&data.result.message_id.length>0)return {state:'sent'};
   }
   if(r.status===429||Number(data?.error_code)===429)return {state:'retry'};
+  if(method==='sendPhoto'&&r.status===408)return {state:'unknown'};
   if(r.status>=400&&r.status<500||Number(data?.error_code)>=400&&Number(data?.error_code)<500)return {state:'failed'};
   return {state:'unknown'};
  }catch{return {state:'unknown'}}
