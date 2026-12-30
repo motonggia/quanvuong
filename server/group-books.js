@@ -1,3 +1,4 @@
+import {fundName} from './f11/fund-labels.js';
 import {createHmac,createHash} from 'node:crypto';
 import approved from '../docs/finance-v1.1/approved.json' with {type:'json'};
 import {command,project,last} from './f11/ledger.js';
@@ -110,7 +111,7 @@ export async function groupBooks({m,callback,launchId,env,chatId,send,rpc=google
     review+='\nChọn tài khoản ngân hàng chi.';
    }
    const db=await dbRead();
-   s.options=db.branches.filter(b=>b.active).flatMap(b=>s.opening?[{branch:b.id,name:b.name}]:project(db,b.id).funds.filter(f=>f.kind==='bank').map(f=>({branch:b.id,from:f.id,name:b.name+' · '+f.name})));
+   s.options=db.branches.filter(b=>b.active).flatMap(b=>s.opening?[{branch:b.id,name:b.name}]:project(db,b.id).funds.filter(f=>f.kind==='bank').map(f=>({branch:b.id,from:f.id,name:b.name+' · '+fundName(f,env)})));
    if(!s.options.length)return say(review+'\n'+(s.opening?'Chưa có cơ sở hoạt động.':'Chưa có tài khoản ngân hàng. Cần thiết lập số dư đầu kỳ trước.'));
    if(action?.startsWith('pick')){
     const option=s.options[Number(action.slice(4))];

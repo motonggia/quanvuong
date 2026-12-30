@@ -1,3 +1,4 @@
+import {fundLine} from '../server/f11/fund-labels.js';
 import {verifyFinance} from './verify-finance-release.mjs';
 import {checkSource} from './check-business-source.mjs';
 import assert from 'node:assert/strict';
@@ -22,6 +23,12 @@ async function verify(){
   await verifyFinance();
   assert.equal(await googleRpc({op:'tg_book_version'}),1);
   const db=await googleRpc({op:'f11_read'});
+  if(process.env.QV_BANK_SUFFIXES){
+   const suffixes=JSON.parse(process.env.QV_BANK_SUFFIXES);
+   const verified=db.journal.filter(f=>f.type==='fund'&&f.kind==='bank'&&Object.hasOwn(suffixes,f.id)&&
+    fundLine({...f,balance:f.opening},process.env).startsWith(f.name+' • '+suffixes[f.id]+' · '));
+   console.log('QV_BANK_LABELS_MATCHED',verified.length);
+  }
   console.log('QV_BOOK_BRIDGE_OK',JSON.stringify({branches:db.branches.filter(x=>x.active).length,banks:db.journal.filter(x=>x.type==='fund'&&x.kind==='bank').length,policies:db.journal.filter(x=>x.type==='policy').length}));
   const docs=await googleRpc({op:'voucher_list'});
   assert.ok(Array.isArray(docs)&&docs.every(d=>!d.file&&!d.data));

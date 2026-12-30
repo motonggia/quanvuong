@@ -1,3 +1,4 @@
+import {fundName} from './f11/fund-labels.js';
 import {createHmac} from 'node:crypto';
 import {download} from './vouchers.js';
 import {recognize} from './expense-album.js';
@@ -72,7 +73,7 @@ export async function groupBalance({m,callback,chatId,env,send,rpc=googleRpc,rea
  console.log('QV_BALANCE_READ_LEDGER');
  const db=await rpc({op:'f11_read'});
  const banks=db.branches.filter(b=>b.active).flatMap(b=>project(db,b.id).funds.filter(f=>f.kind==='bank').map(f=>({
-  name:b.name+' · '+f.name,balance:f.balance,key:sign(JSON.stringify([b.id,f.id]))
+  name:b.name+' · '+fundName(f,env),balance:f.balance,key:sign(JSON.stringify([b.id,f.id]))
  })));
  const preview=header+'\nSố dư cần kiểm tra: '+money(value);
  if(!selected){

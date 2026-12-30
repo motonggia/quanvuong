@@ -1,3 +1,4 @@
+import {fundLine,fundName,resolveFund} from './fund-labels.js';
 import {menu,preview as previewReport} from '../reports/service.js';
 import {chunks} from '../reports/format.js';
 import {askModel,usageText,draftLines,analysisText} from './assistant.js';
@@ -66,7 +67,7 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
   if(!o&&action!=='payvia')return stale();
   const label=o&&o.id+' · '+(o.customer||'')+' · Còn '+money(o.due);
   const funds=v.funds.filter(f=>['cash','bank'].includes(f.kind));
-  const method=f=>(f.kind==='cash'?'Tiền mặt':'Chuyển khoản')+' · '+f.name;
+  const method=f=>(f.kind==='cash'?'Tiền mặt':'Chuyển khoản')+' · '+fundName(f,env);
   if(action==='collect'){
    if(!funds.length)return say('Cần tạo quỹ tiền mặt hoặc ngân hàng trước.');
    return say(label,funds.map(f=>[btn('payvia:'+branch+':'+token(branch,o,f),method(f))]));
@@ -92,7 +93,7 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
  if(['taichinh','congno','quyettoan','quytien','caubinhtc','soquy','canhbao'].includes(action)&&!arg){
   return say(branches.length?'Chọn cơ sở':'Cần cấu hình cơ sở.',branches.map(b=>[btn(action+':'+b.id,b.name)]));
  }
- if(action==='finput'&&arg)return ask('finput',arg,usage[part]+(part==='proposal'&&process.env.DEEPSEEK_API_KEY?'\nGõ AI trước yêu cầu soạn đơn, nhập/xuất kho (ghi rõ tên, số lượng và đơn vị), phân tích chênh lệch hoặc câu hỏi về doanh thu hôm nay, công nợ, quỹ, cảnh báo, tồn kho toàn hệ thống hoặc khoản thu chi để gửi nội dung cho DeepSeek (tốn phí API). Không gửi dữ liệu cá nhân.':'')+'\n'+part);
+ if(action==='finput'&&arg)return ask('finput',arg,usage[part]+(['count','transfer','expense','income','settle','accept'].includes(part)?'\nCó thể nhập tên quỹ hoặc 4 số cuối duy nhất thay mã quỹ.':'')+(part==='proposal'&&process.env.DEEPSEEK_API_KEY?'\nGõ AI trước yêu cầu soạn đơn, nhập/xuất kho (ghi rõ tên, số lượng và đơn vị), phân tích chênh lệch hoặc câu hỏi về doanh thu hôm nay, công nợ, quỹ, cảnh báo, tồn kho toàn hệ thống hoặc khoản thu chi để gửi nội dung cho DeepSeek (tốn phí API). Không gửi dữ liệu cá nhân.':'')+'\n'+part);
  if(['taichinh','congno','quyettoan','quytien','caubinhtc','soquy','canhbao'].includes(action)){
   const v=view(db,user,{branch:arg},Date.now());
   if(action==='taichinh'){
@@ -113,7 +114,7 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
    lines.push(...v.pending.map(t=>'Chờ bếp xác nhận · '+t.id+' · '+t.amount+'đ'));
    return say(lines.join('\n').slice(0,3800)||'Không có nợ mở.',[...(nav.length?[nav]:[]),...pageRows.filter(o=>o.type==='sale'&&o.due>0).map(o=>[btn('collect:'+arg+':'+token(arg,o),'Thu '+o.id+' · '+money(o.due))]),[btn('finput:'+arg+':settle','Ghi thanh toán'),btn('finput:'+arg+':accept','Bếp nhận')],[btn('finput:'+arg+':bill','Thêm khoản phải trả')]]);
   }
-  if(action==='quytien')return say(v.funds.map(f=>f.name+' · '+f.balance+'đ · '+f.id).join('\n')||'Cần cấu hình quỹ.',[[btn('finput:'+arg+':count','Đối soát'),btn('finput:'+arg+':transfer','Chuyển quỹ')]]);
+  if(action==='quytien')return say(v.funds.map(f=>fundLine(f,env)).join('\n')||'Cần cấu hình quỹ.',[[btn('finput:'+arg+':count','Đối soát'),btn('finput:'+arg+':transfer','Chuyển quỹ')]]);
   if(action==='soquy')return say('Ghi sổ '+arg,[[btn('finput:'+arg+':income','Thu khác'),btn('finput:'+arg+':expense','Chi phí')],[btn('finput:'+arg+':proposal','Nhập nhanh / Hỏi AI')],[btn('aiusage','Chi phí AI')],[btn('reports','Báo cáo V1.1')]]);
   if(action==='canhbao'){
    const open=v.alerts.filter(i=>i.status==='open');
@@ -134,7 +135,14 @@ export async function panel({loadStock,action,arg,part,prompt,m,callback,chatId,
  const message=attachment?'Telegram photo '+attachment:m.text;
  const type=action==='finput'?m.reply_to_message.text.split('\n').at(-1):action;
  const x={type,branch,id:messageId(chatId,m),confirmed:true,revision:db.revision};
- const [a,b,c,d,f,g]=message.split('|').map(s=>s.trim());
+ const fields=message.split('|').map(s=>s.trim());
+ const selectors={settle:[2],accept:[1],count:[0],transfer:[0,1],expense:[1],income:[1],payment:[1]};
+ for(const index of selectors[type]||[]){
+  const id=resolveFund(v.funds,fields[index],env);
+  if(!id)return say('Không tìm thấy quỹ hoặc thông tin bị trùng. Kiểm tra tên và 4 số cuối trong Quỹ tiền.');
+  fields[index]=id;
+ }
+ const [a,b,c,d,f,g]=fields;
  if(type==='settle'){
   const o=v.obligations.find(r=>r.id===a);
   if(!o)return say('Mã nghĩa vụ không hợp lệ.');
