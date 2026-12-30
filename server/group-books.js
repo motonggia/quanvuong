@@ -1,4 +1,5 @@
 import {createHmac,createHash} from 'node:crypto';
+import approved from '../docs/finance-v1.1/approved.json' with {type:'json'};
 import {command,project,last} from './f11/ledger.js';
 import {finance11} from './f11/service.js';
 import {googleRpc} from './google-data.js';
@@ -11,6 +12,16 @@ const fmt=n=>n.toLocaleString('vi-VN')+'đ';
 const file=m=>m?.photo?.at(-1)||(/^image\/(jpeg|png|webp)$/.test(m?.document?.mime_type)?m.document:null);
 const valid=s=>typeof s==='string'&&s.length>0&&s.length<=120&&!/[<>\r\n]/.test(s);
 const positive=s=>/^[1-9]\d{0,13}$/.test(s);
+const categories=(db,branch)=>(last(db.journal.filter(e=>e.branch===branch),'categories')?.categories||db.categories||approved.categories).filter(c=>c.active!==false&&!['sale','income'].includes(c.id));
+function prepare(db,user,entry){
+ const event=command(db,user,entry,'telegram',Date.now(),approved);
+ if(!event.duplicate&&entry.type==='expense'&&entry.category){
+  const cat=categories(db,entry.branch).find(x=>x.id===entry.category);
+  if(!cat)throw Error('VERSION_CONFLICT');
+  event.category={id:cat.id,name:cat.name};
+ }
+ return event;
+}
 const errors={BANK_CONFLICT:'Mã chuyển khoản đã được dùng.',BANK_REF:'Mã chuyển khoản không hợp lệ.',DUPLICATE_DOCUMENT:'Mã chứng từ đã được dùng.',DUPLICATE_VOUCHER:'Ảnh trùng chứng từ đã lưu.',DAY_CLOSED:'Ngày đã chốt.',NEEDS_CONFIG:'Cơ sở chưa có cấu hình ngày kinh doanh.',VERSION_CONFLICT:'Sổ đã thay đổi. Mở lại phiếu để kiểm tra.',STALE_PROMPT:'Đã có bước mới. Dùng tin mới nhất.',SIZE:'Ảnh quá lớn để lưu.',DUPLICATE_FUND:'Tên tài khoản đã tồn tại. Không ghi đè số dư.'};
 export async function groupBooks({m,callback,env,chatId,send,rpc=googleRpc,read=download,ocr=recognize}){
  const actor='tg:'+env.TELEGRAM_MANAGER_CHAT_ID,user={id:actor,owner:true};
@@ -106,7 +117,7 @@ export async function groupBooks({m,callback,env,chatId,send,rpc=googleRpc,read=
     if(!option||s.optionHash!==hash(JSON.stringify(s.options)))return expired();
     s.option=option;
     if(s.opening)return prompt('detail',option.name+' · '+fmt(s.amount)+'\nTrả lời tên tài khoản mới, dùng tên gợi nhớ, không ghi số tài khoản.',[],true);
-    s.cats=(last(db.journal.filter(e=>e.branch===option.branch),'categories')?.categories||[]).filter(c=>!['sale','income'].includes(c.id));
+    s.cats=categories(db,option.branch);
     return prompt('detail',option.name+' · '+fmt(s.amount)+'\nTrả lời theo mẫu: Nội dung | Mã chứng từ | Mã chuyển khoản'+(s.cats.length?' | Số danh mục\n'+s.cats.map((c,i)=>(i+1)+'. '+c.name).join('\n'):''),[],true);
    }
    s.optionHash=hash(JSON.stringify(s.options));
@@ -125,17 +136,17 @@ export async function groupBooks({m,callback,env,chatId,send,rpc=googleRpc,read=
     if(fields.length!==(s.cats.length?4:3)||!fields.every(valid)||s.cats.length&&!category)return say('Thiếu thông tin hoặc sai danh mục. Trả lời lại tin yêu cầu nội dung.');
     Object.assign(entry,{type:'expense',amount:s.amount,from:o.from,note,document,bankRef,...category?{category:category.id}:{}});
    }
-   const event=command(db,user,entry,'telegram');
-   s.entry=entry;s.day=event.day;
+   const event=prepare(db,user,entry);
+   s.entry=entry;s.day=event.day;s.categoryName=event.category?.name;
    s.preview=title+' · '+o.name+'\n'+(s.opening?'Tạo tài khoản mới: '+entry.name+'\nSố dư đầu kỳ: '+fmt(s.amount):'Trừ quỹ: '+fmt(s.amount)+' · '+event.day+'\n'+entry.note+' · '+(event.category?.name||'')+'\nChứng từ '+entry.document+' · Chuyển khoản '+entry.bankRef+(s.reason?'\nHóa đơn '+fmt(s.amounts[0])+' · '+s.reason:''));
    return prompt('confirm',s.preview+'\nChưa ghi sổ. Hiệu lực 10 phút.',[['Xác nhận ghi sổ','save']]);
   }
   if(s.stage!=='confirm'||action!=='save')return expired();
   const db=await dbRead(),entry=s.entry;
-  const event=command(db,user,entry,'telegram');
+  const event=prepare(db,user,entry);
   if(event.duplicate)return say('Phiếu đã ghi trước đó · '+entry.id);
   if(s.opening)unique(db,entry);
-  if(event.day!==s.day)return expired();
+  if(event.day!==s.day||event.category?.name!==s.categoryName)return expired();
   // Claim once before submission. Ledger revision and event ID arbitrate races.
   await state({expected,next:{stage:'done',step:expected+1}});
   if(s.opening)await finance11(rpc,user,'telegram',{...entry,revision:db.revision},true);

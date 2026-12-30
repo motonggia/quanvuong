@@ -201,3 +201,27 @@ await input('',commit);assert.equal(project(bookDb,'A').funds[0].balance,270000)
 await beginExpense();await input('Chi vận hành | HD002 | REF001 | 1');assert.match(last.text,/đã được dùng/);
 assert.equal(bookDb.journal.length,4);
 console.log('PASS owner opening and atomic expense, two vouchers, balance, duplicate, mismatch, replay');
+
+// Same prerequisites as the live installation before settlement configuration.
+bookDb.journal=bookDb.journal.filter(x=>x.type==='fund');
+bookDb.categories=[{id:'operation',name:'Phí',active:true}];
+await beginExpense();await input('Vận hành | HD003 | REF003 | 1');
+assert.match(last.text,/Chưa ghi sổ/);
+await input('',button(0));
+assert.match(last.text,/Đã ghi sổ/);
+assert.equal(bookDb.journal.at(-1).category.id,'operation');
+assert.match(bookDb.journal.at(-1).day,/^\d{4}-\d\d-\d\d$/);
+assert.equal(bookDb.journal.length,2);
+console.log('PASS group booking without settlement policy, approved business day and dynamic category');
+for(const cmd of ['dauky','phieuchi']){
+ const message={...source,message_id:mid++,photo:undefined,text:'/'+cmd+'@QuanVuongKhoOrderBot'};
+ const opts={...g,rpc:bookRpc};
+ assert.equal((await (await handleTelegram(request({...message,from:{id:999,is_bot:false}}),opts)).json()).status,'ignored');
+ await handleTelegram(request(message),opts);
+ assert.match(last.text,/#QVSO /);
+ const cancel=button(0);
+ await handleTelegram(new Request('https://test.invalid/api/telegram',{method:'POST',headers:{'x-telegram-bot-api-secret-token':env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify({callback_query:{...cb,data:cancel,from:m.from}})}),opts);
+ assert.match(last.text,/Đã đóng/);
+}
+assert.equal(bookDb.journal.length,2);
+console.log('PASS group commands, unauthorized sender and cancellation');

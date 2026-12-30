@@ -45,7 +45,7 @@ export function requestFingerprint(user,{revision,...payload}){
   ?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
  return createHash('sha256').update(canonical).digest('hex');
 }
-export function command(db,user,input,source,now=Date.now()){
+export function command(db,user,input,source,now=Date.now(),expenseCalendar=null){
  const {id,type,branch}=input;
  check(/^[a-f0-9-]{32,36}$/.test(id)&&input.confirmed===true&&text(user.id));
  const permission=['policyDraft','reportConfig','policy','fund','grant','rule','categories'].includes(type)?'configure':['accept','approve','extend','close','resolve'].includes(type)?'approve':'write';
@@ -139,7 +139,8 @@ export function command(db,user,input,source,now=Date.now()){
   return {...e,ref:input.ref,note:input.note};
  }
  const calendar=policy||db.journal.findLast(r=>r.type==='policy'&&r.kitchen===branch);
- e.day=businessDay(now,calendar);
+ // A confirmed expense needs a business date even before settlement is configured.
+ e.day=businessDay(now,calendar||(type==='expense'?expenseCalendar:null));
  const {amount,ref,note,bankRef}=input;
  check(integer(amount)&&text(note));
  if(type==='adjust'){
