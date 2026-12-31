@@ -1,5 +1,5 @@
 import {waitUntil} from '@vercel/functions';
-import {recipient,accountTag} from './directory.js';
+import {oneOff,recipient,accountTag} from './directory.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {businessDay,command,project,check} from './ledger.js';
 import {fundName,suffix} from './fund-labels.js';
@@ -44,9 +44,9 @@ export async function wireImage(ctx,p){
   qr=memoQR(p.memo);
   entries.push(['QR văn bản','Chỉ chứa nội dung CK']);
  }
- if(!p.memoOnly&&p.plan.partner20?.contact&&!p.plan.to&&!p.plan.photo20){
+ if(!p.memoOnly&&(p.once||p.plan.partner20?.contact)&&!p.plan.to&&!p.plan.photo20){
   const data=await (ctx.rpc||googleRpc)({op:'f11_read'});
-  const v=recipient(data,p.plan.partner20,ctx.env);
+  const v=p.once?oneOff(p.once,ctx.env):recipient(data,p.plan.partner20,ctx.env);
   const config={QV_PAYMENT_BANK_NAME:v.bank,QV_PAYMENT_BANK_BIN:v.bin,QV_PAYMENT_ACCOUNT:v.account,QV_PAYMENT_ACCOUNT_NAME:v.holder};
   qr=(await (await import('../invoice-payment.js')).createWirePayment(p.memo,p.plan.amount,config)).qrDataUri;
   entries.push(['Chủ tài khoản',v.holder]);
@@ -100,6 +100,12 @@ export async function issueWire(ctx,input,snapshot){
  if(to)p.accounts.push(ctx.memoOnly?['Quỹ ghi sổ',to.name]:['Quỹ nhận',fundName(to,ctx.env)]);
  if(!to&&plan.partner20)p.accounts.push(['Người nhận',plan.partner20.name+' · '+plan.partner20.bank+' • '+plan.partner20.tail]);
  p.tail=to?suffix(to,ctx.env):plan.partner20?.tail||'';
+ if(ctx.once&&!p.memoOnly){
+  check(from&&!to&&!plan.partner20,'INVALID_ENTRY');
+  const v=oneOff(ctx.once,ctx.env);
+  p.once=ctx.once;p.tail=ctx.once.tail;
+  p.accounts.push(['Người nhận',v.name+' · '+v.bank+' • '+p.tail]);
+ }
  p.unit=db.branches.find(b=>b.id===p.branch).name;
  p.kind=from&&to?'NB':to?'PT':'PC';
  if(p.kind==='NB')delete p.share29;
@@ -131,8 +137,8 @@ async function review(ctx,db,p,img,rpc,reportMessage){
  if(!img.success)errors.push('Chưa xác minh trạng thái chuyển thành công');
  if(img.memo!==p.memo.replace(' ',''))errors.push('Nội dung CK chưa khớp');
  if(img.value!==plan.amount)errors.push('Số tiền trên ảnh · '+(img.value?money(img.value):'chưa xác định'));
- if(plan.partner20?.contact&&img.tail===p.tail){
-  const dest=recipient(db,plan.partner20,ctx.env);
+ if((p.once||plan.partner20?.contact)&&img.tail===p.tail){
+  const dest=p.once?oneOff(p.once,ctx.env):recipient(db,plan.partner20,ctx.env);
   if(img.accountTag!==accountTag(dest.account,ctx.env))errors.push('Chưa khớp toàn bộ số tài khoản trong danh bạ');
  }
  const matched=img.success&&img.memo===p.memo.replace(' ','')&&img.value===plan.amount;

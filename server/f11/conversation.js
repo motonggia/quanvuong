@@ -3,7 +3,7 @@ import {project} from './ledger.js';
 import {role,parseTopup} from './topup-core.js';
 import {fundName} from './fund-labels.js';
 import {money} from '../reports/format.js';
-import {contacts,payeeLabel,directory} from './directory.js';
+import {inlinePayee,contacts,payeeLabel,directory} from './directory.js';
 import {googleRpc} from '../google-data.js';
 
 const norm=s=>String(s||'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replaceAll('đ','d').replace(/\s+/g,' ').trim();
@@ -31,6 +31,18 @@ export async function conversation(ctx){
  const {m,chatId,env,send,rpc=googleRpc}=ctx;
  if(!m?.text||m.reply_to_message||m.forward_origin||m.via_bot||m.quote||m.external_reply||m.sender_chat||chatId!==String(env.TELEGRAM_MANAGER_CHAT_ID))return;
  const raw=m.text.trim().replace(/^\/ai(?:@\w+)?\s+/i,'');
+ if(raw.length<=600&&/^(tao|lap|xuat) phieu chi .*?(?:so tai khoan|stk)\b/.test(norm(raw))&&/\d{6}/.test(raw)){
+  const match=raw.match(/^(?:tạo|tao|lập|lap|xuất|xuat)\s+phi[eế]u\s+chi\s+(\d[\d.,]*\s*(?:tr|triệu|trieu|k|nghìn|ngàn|vnd|đ)?)\s+(?:(?:với|voi)\s+)?(?:số tài khoản|so tai khoan|stk)\s*:?\s*(\d{6,19})[ \t]+([a-zA-Z0-9 ]+)\s*\r?\n[ \t]*([\p{L} ]+)$/iu);
+  try{
+   const value=match&&readAmount(match[1]);
+   if(!value||env.QV_TRANSFER_FIRST==='false')throw Error('INVALID');
+   const partner=inlinePayee(await rpc({op:'f11_read'}),env,match[3],match[2],match[4].trim());
+   return {value,partner,inline:true,dir:'out',natural:true};
+  }catch(e){
+   await send('sendMessage',{chat_id:chatId,protect_content:true,text:e.message==='CONTACT_CHANGED'?'Tên người nhận khác danh bạ. Chưa lập phiếu.':'Chưa xác minh được thông tin. Nhập số tiền, số tài khoản và ngân hàng, xuống dòng ghi tên chủ tài khoản.'});
+   return true;
+  }
+ }
  if(raw.startsWith('/')||raw.length>600||/[<>\r\n]/.test(raw))return;
  const q=norm(raw.replace(/chị(?=\s)/giu,'nguoi'));
  if(/doanh thu|doanh so|thu chi hom|bao cao|loi nhuan|huong dan|tu van|vi du|gia su|soan tin|gia von/.test(q))return;

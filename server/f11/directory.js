@@ -152,3 +152,27 @@ export function verifyDirectory(db,env){
 export function accountTag(number,env){
  return createHmac('sha256',key(env)).update('account:'+number).digest('hex');
 }
+
+// A one-off payee stays encrypted with the voucher and never becomes a directory suggestion.
+export function inlinePayee(db,env,bank,account,name){
+ const v=parse({bank:bank.replace(/\s/g,''),account,name,holder:name});
+ const old=contacts(db,env).find(p=>p.bank===v.bank&&recipient(db,p,env).account===account);
+ if(old&&old.holder!==v.holder)throw Error('CONTACT_CHANGED');
+ if(old)return old;
+ const version=randomUUID();
+ return {name:v.name,holder:v.holder,bank:v.bank,tail:account.slice(-4),version,once:seal(v,version,env)};
+}
+export function oneOff(p,env){
+ const v=unseal(p.once,p.version,env);
+ if(v.account.slice(-4)!==p.tail||v.bank!==p.bank||v.name!==p.name)throw Error('CONTACT_CHANGED');
+ return v;
+}
+export async function savePayee(p,env,rpc){
+ const db=await rpc({op:'f11_read'}),v=oneOff(p,env);
+ const old=inlinePayee(db,env,v.bank,v.account,v.name);
+ if(old.contact)return old;
+ const id=p.version;
+ await rpc({op:'f11_append',revision:db.revision,event:{id,type:'payee24',source:'telegram',branch:'directory',actor:owner(env),at:Date.now(),contact:id,blob:p.once}});
+ const {once,...rest}=p;
+ return {...rest,contact:id};
+}

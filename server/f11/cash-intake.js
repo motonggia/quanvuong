@@ -1,6 +1,6 @@
 import {splitExpense} from './split-expense.js';
 import {conversation,readAmount,namedDebts} from './conversation.js';
-import {contacts} from './directory.js';
+import {contacts,savePayee} from './directory.js';
 import {issueWire,bankEntry,wireEnabled} from './transfer-first.js';
 import {similar,warning} from './bank-review.js';
 import {createHash} from 'node:crypto';
@@ -59,6 +59,21 @@ export async function intake({m,callback,chatId,send,env,rpc=googleRpc,image}){
   const back=[['Quay lại','back'],['Hủy','stop']];
   let action=cb?.[3]||'';
   if(action==='stop'||reply&&/^hủy$/i.test(text)){s.done=true;await save();return say('Đã hủy nháp. Chưa ghi sổ.')}
+  const inlineKinds=['purchase','operation','periodic','other'];
+  if(s.inline&&action==='back'){delete s.kind;delete s.entry}
+  if(s.inline&&!s.kind&&!reply&&!inlineKinds.includes(action)){
+   if(s.partner?.once&&!s.choice){
+    if(!['store','once'].includes(action))return show([money(s.value),s.partner.name,s.partner.bank+' • '+s.partner.tail,'Lưu tài khoản này vào danh bạ?'].join('\\n'),[[['Lưu vào danh bạ','store'],['Chỉ dùng lần này','once']],[['Hủy','stop']]]);
+    if(action==='store')s.partner=await savePayee(s.partner,env,rpc);
+    s.choice=action;
+   }
+   return show([s.partner?.name||'Phiếu chi',s.partner?s.partner.bank+' • '+s.partner.tail:'',money(s.value)+' · Chọn loại chi'].join('\\n'),[...Object.entries(menus.out).filter(([k])=>inlineKinds.includes(k)).map(([k,v])=>[[v,k]]),[['Hủy','stop']]]);
+  }
+  if(s.inline&&Object.hasOwn(menus.out,action)){
+   if(['transfer','bill'].includes(action)||s.partner?.once&&!s.choice)return stale();
+   s.kind=action;
+   if(!s.memo)return show('Nhập lý do chi hoặc gõ Hủy.',[],'purpose');
+  }
   if(action==='fix'||!s.value&&!reply)return show('Nhập số tiền hoặc gõ Hủy.',[],'value');
   if(reply){
    if(s.field==='value'){
@@ -95,7 +110,7 @@ export async function intake({m,callback,chatId,send,env,rpc=googleRpc,image}){
    if(s.negative&&action==='yes'){s.warned=true;return show('🔴 Số dư sẽ âm. Xác nhận lần hai?',[[['Xác nhận lần hai','again']],back])}
    if(s.negative&&!s.warned)return stale();
    s.done=true;await save();
-   if(wireEnabled(env)&&bankEntry(db,s.entry))return await issueWire({rpc,env,chatId,send,memoOnly:s.memoOnly},s.entry);
+   if(wireEnabled(env)&&bankEntry(db,s.entry))return await issueWire({rpc,env,chatId,send,memoOnly:s.memoOnly,once:s.partner?.once?s.partner:undefined},s.entry);
    await finance11(rpc,user,'telegram',s.entry,true);
    return say('Đã ghi sổ · '+money(s.value)+'\n/quytien',manageRows(s.entry.id,s.photo20));
   }
@@ -104,7 +119,7 @@ export async function intake({m,callback,chatId,send,env,rpc=googleRpc,image}){
   if(!label)return stale();
   const top=['capital','transfer'].includes(kind);
   const accounts=db.branches.filter(b=>b.active).flatMap(b=>project(db,b.id).funds.map(f=>({...f,branchName:b.name})));
-  const options=accounts.filter(f=>!top||role(f)==='CHI');
+  const options=accounts.filter(f=>s.inline?f.kind==='bank'&&role(f)==='CHI':!top||role(f)==='CHI');
   if(s.natural&&!s.fund){
    const cash=/tiền mặt|tien mat/i.test(s.memo);
    const candidates=options.filter(f=>cash?f.kind==='cash':role(f)===(incoming&&!top?'THU':'CHI'));
@@ -184,7 +199,7 @@ export async function intake({m,callback,chatId,send,env,rpc=googleRpc,image}){
    return say([label+' · '+money(v),s.reference,s.stamp,s.memo,'Ngày ghi sổ · '+event.day,source&&fundName(source,env)+' · '+money(source.balance)+' → '+money(source.balance-v),f.branchName+' · '+fundName(f,env)+' · '+money(f.balance)+' → '+money(f.balance+v),event.shortfall&&'🔴 Thiếu '+money(event.shortfall),'Chưa ghi sổ. Kiểm tra ngày và tiền đã nhận.'].filter(Boolean).join('\n'),[[button(wireEnabled(env)?'Đúng · Duyệt phiếu':'Đúng · Xác nhận ghi sổ','confirm'),button('Sai · Sửa','edit')],...(wireEnabled(env)&&!source&&!s.photo20?[[button('Không có số tài khoản','plain')]]:[]),[button('Chọn lại nguồn','redo'),button('Hủy','cancel')]]);
   }
   const category=(last(rows,'categories')?.categories||db.categories||approved.categories).find(c=>c.id===kind&&c.active!==false);
-  const entry={...base,...(near?{review:near.id}:{}),type:debt?'payment':incoming?'income':'expense',amount:v,note:[label,s.memo].filter(Boolean).join(' · '),[incoming?'to':'from']:f.id,...(f.kind==='bank'?{bankRef:s.reference}:{}),...(debt?{ref:debt.id,expected:debt.due}:{document:s.reference||'QV-'+id,category:category?.id}),...(s.partner?{partner20:{...s.partner,dir:s.dir,kind},party:s.partner.name}:{})};
+  const entry={...base,...(near?{review:near.id}:{}),type:debt?'payment':incoming?'income':'expense',amount:v,note:[label,s.memo].filter(Boolean).join(' · '),[incoming?'to':'from']:f.id,...(f.kind==='bank'?{bankRef:s.reference}:{}),...(debt?{ref:debt.id,expected:debt.due}:{document:s.reference||'QV-'+id,category:category?.id}),...(s.partner?.once?{party:s.partner.name}:s.partner?{partner20:{...s.partner,dir:s.dir,kind},party:s.partner.name}:{})};
   const event=command(db,user,entry,'telegram',Date.now(),approved);
   const after=f.balance+(incoming?v:-v);
   entry.intake20=event.day;s.entry=entry;s.warned=false;s.negative=after<0&&!incoming;

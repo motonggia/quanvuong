@@ -58,6 +58,7 @@
 | 35 | Đọc SỐ TIỀN phiếu chi và kiểm tra mã QR văn bản khi ghép ảnh | Kiểm thử cách ly | Chờ nghiệm thu Telegram | Đối chiếu trên ảnh gốc. Mốc trước 9a0c8e6. |
 | 37 | Ưu tiên nội dung CK khi đối chiếu phiếu | Hai PC cùng tiền, PT thiếu đuôi tài khoản, chống trùng | Đạt cách ly | Nghiệm thu qua Telegram riêng. Mốc trước 8a64618. |
 | 38 | Album chuyển khoản Telegram riêng | Mỗi ảnh có mã mở một phiếu, giữ luồng hóa đơn kèm chuyển khoản | Đạt cách ly | Nghiệm thu Telegram. Mốc trước e477305. |
+| 39 | Lập phiếu chi từ tin có số tài khoản | Hỏi lưu vào danh bạ hoặc chỉ dùng cho phiếu, giữ số 0 đầu | Đạt cách ly | Nghiệm thu Telegram. Mốc trước 8ba0e9b. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 

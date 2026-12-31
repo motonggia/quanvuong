@@ -218,3 +218,22 @@ console.log('PASS 37 two equal expenses and one receipt by memo, ambiguous codes
  assert.equal(balance(),originalBalance);
  console.log('PASS 38 owner album routes three transfers to separate reviews, no posting');
 }
+{
+ env.QV_DIRECTORY_KEY='test'.repeat(12);
+ const instruction='Tạo phiếu chi 10tr với số tài khoản \n\n0123456719 MB bank\nNguyễn Văn Mẫu';
+ const before=balance(),saved=()=>db.journal.filter(x=>x.type==='payee24').length,n=saved();
+ await msg(instruction);assert.match(last.text,/Lưu tài khoản/);await tap('Hủy');assert.equal(saved(),n);
+ await msg(instruction);await tap('Chỉ dùng');await tap('Chi khác');await msg('Chi mẫu',last);
+ assert.match(last.text,/10tr/);await tap('Đúng');await tap('Xác nhận lần hai');
+ const w=wires().at(-1);assert.ok(w.once,last.text);assert.equal(saved(),n);
+ const {oneOff}=await import('../server/f11/directory.js');
+ const frame=PNG.sync.read(png);
+ const qrText=jsQR(new Uint8ClampedArray(frame.data),frame.width,frame.height)?.data;
+ assert.ok(qrText?.includes('0123456719')&&qrText.includes('10000000')&&qrText.includes(w.memo));
+ assert.equal(oneOff(w.once,env).account,'0123456719');
+ assert.equal(w.plan.amount,10000000);assert.equal(balance(),before);
+ await msg(instruction);await tap('Lưu vào');assert.equal(saved(),n+1);await tap('Hủy');
+ await msg(instruction);assert.match(last.text,/Chọn loại chi/);assert.equal(saved(),n+1);
+ assert.ok(!JSON.stringify(db).includes('0123456719'));
+ console.log('PASS 39 inline bank expense, leading zero, one-off QR, save, reuse and cancel');
+}
