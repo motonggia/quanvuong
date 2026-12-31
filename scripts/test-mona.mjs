@@ -49,3 +49,18 @@ if(process.argv[2]){
  await db.close();
  console.log('PASS 44 isolated PostgreSQL replay and duplicate payment');
 }
+import {verifyPreviewClient} from '../server/mona-sandbox.js';
+const preview={...env,VERCEL_GIT_COMMIT_REF:'codex/receipts-v1',QV_MONA_SANDBOX:'false'};
+const check=async(url,opts)=>{
+ if(url.endsWith('/oauth/token'))return Response.json({access_token:'mock'});
+ assert.equal(url,'https://api.monapay.vn/api/v1/client/me');
+ assert.equal(opts.method,'GET');
+ assert.equal(opts.headers.Authorization,'Bearer mock');
+ return Response.json({data:{id:'mock'}});
+};
+assert.equal(await verifyPreviewClient(preview,check),'VERIFIED');
+assert.equal(await verifyPreviewClient({...preview,VERCEL_ENV:'production'},check),'SKIP');
+assert.equal(await verifyPreviewClient({...preview,VERCEL_GIT_COMMIT_REF:'other'},check),'SKIP');
+await assert.rejects(verifyPreviewClient(preview,async()=>new Response(null,{status:401})));
+await assert.rejects(verifyPreviewClient(preview,async()=>Response.json({access_token:'mock'})));
+console.log('PASS MONA read-only profile mock');

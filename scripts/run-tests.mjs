@@ -7,6 +7,11 @@ for(const name of ['test-mona','test-receipts29','test-delivery-day','test-incom
  const r=spawnSync(process.execPath,['scripts/'+name+'.mjs'],{stdio:'inherit',env});
  if(r.error||r.status!==0)process.exit(r.status||1);
 }
+if(process.env.VERCEL_ENV==="preview"){
+ const {verifyPreviewClient}=await import("../server/mona-sandbox.js");
+ try{console.log("QV_MONA_PROFILE",await verifyPreviewClient(process.env))}
+ catch{console.error("QV_MONA_PROFILE FAILED");process.exit(1)}
+}
 const live=spawnSync(process.execPath,['scripts/verify-google-live.mjs'],{stdio:'inherit',env:process.env});if(live.status!==0)process.exit(live.status??1);
 const telegram=spawnSync(process.execPath,['scripts/verify-telegram-live.mjs'],{stdio:'inherit',env:process.env});if(telegram.status!==0)process.exit(telegram.status??1);
 const invoice=spawnSync(process.execPath,['scripts/verify-invoice-live.mjs'],{stdio:'inherit',env:process.env});if(invoice.status!==0)process.exit(invoice.status??1);

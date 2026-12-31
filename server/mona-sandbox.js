@@ -70,3 +70,15 @@ export async function handleSandbox(req,env,store){
   return Response.json({success:true,status:result});
  }catch{return new Response(null,{status:503})}
 }
+
+// Read-only credential check. No sandbox transaction or webhook registration.
+export async function verifyPreviewClient(env,request=fetch){
+ if(env.VERCEL_ENV!=='preview'||env.VERCEL_GIT_COMMIT_REF!=='codex/receipts-v1')return 'SKIP';
+ if(!env.MONA_CLIENT_ID&&!env.MONA_CLIENT_SECRET)return 'NO_KEYS';
+ const token=await sandboxToken({...env,QV_MONA_SANDBOX:'true'},request);
+ const res=await request(api+'client/me',{method:'GET',redirect:'error',signal:AbortSignal.timeout(8000),
+  headers:{Authorization:'Bearer '+token}});
+ const payload=res.ok&&await res.json();
+ if(payload?.success===false||!payload?.data?.id)throw Error('CLIENT_CHECK_FAILED');
+ return 'VERIFIED';
+}
