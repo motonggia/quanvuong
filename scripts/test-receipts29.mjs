@@ -12,8 +12,10 @@ const rpc=async req=>{
 };
 const env={TELEGRAM_MANAGER_CHAT_ID:'123',TELEGRAM_GROUP_CHAT_ID:'-123',TELEGRAM_BOT_TOKEN:'123:test',QV_ZALO_ENABLED:'true',ZALO_BOT_TOKEN:'fake-token-001',ZALO_REPORT_CHAT_ID:'zgr-fake',QV_RECEIVING_QR:JSON.stringify({fund:'dest',name:'Test',account:'000000001234',holder:'TEST USER',bin:'970415'})};
 let tg=0,z=0,owner=0;
+const captions=[];
 const request=async(url,{body})=>{
  const dest=body.get('chat_id');
+ captions.push([dest,body.get('caption')]);
  if(dest==='-123'&&++tg===1)return Response.json({ok:false},{status:429});
  if(dest==='zgr-fake')z++;
  if(dest==='123')owner++;
@@ -44,3 +46,8 @@ assert.match(result,/Thực chi hôm nay · 1 phiếu · 6,5k/);
 assert.match(result,/Đã chuyển nội bộ hôm nay · 1 phiếu · 1k/);
 assert.match(result,/Thực thu hôm nay · 0 phiếu · 0đ/);
 console.log('PASS 29-31 dispatch claims, QR, cancellation, retries, carry-forward, corrections and owner controls');
+
+assert.deepEqual(captions.filter(([,c])=>c.includes('Chuyển xong!')),[
+ ['zgr-fake','Phiếu thu · PT-001 · Chờ chuyển khoản · Chưa ghi sổ\nChuyển xong! Gửi lại ảnh thành công!']
+]);
+console.log('PASS Zalo pending PT reminder isolated from Telegram and cancellation');

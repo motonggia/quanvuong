@@ -176,7 +176,9 @@ export async function shareWire(rpc,env,id,{request=fetch,render=renderSlip,wait
  catch(e){if(e.message==='VERSION_CONFLICT')return;throw e}
  const states={},attempts={};
  await Promise.all(targets.map(async t=>{
-  attempts[t]=await attempt(()=>notify(t,png,d,env,request),wait);
+  const remind=t==='zalo'&&p.kind==='PT'&&!cancelled&&!proved&&!plan.photo20;
+  const message=remind?{...d,caption:d.caption+'\nChuyển xong! Gửi lại ảnh thành công!'}:d;
+  attempts[t]=await attempt(()=>notify(t,png,message,env,request),wait);
   states[t]=attempts[t].at(-1);
  }));
  const alert=await warnOwner(p.code,states,env,request);
