@@ -39,8 +39,8 @@ export async function recognize(inputs,extract=amount){
   return values;
  }finally{await worker.terminate()}
 }
-export async function checkExpensePair(inputs){
- const texts=await recognize(inputs,t=>t);
+export async function checkExpensePair(inputs,texts){
+ texts??=await recognize(inputs,t=>t);
  const amounts=texts.map((t,i)=>amount(t,i===1));
  const {default:sharp}=await import('sharp');
  const {default:jsQR}=await import('jsqr');
@@ -60,7 +60,7 @@ export function compareExpenseMemo(qr,texts,amounts){
  }
  return amounts;
 }
-export async function expenseAlbum({m,callback,chatId,env,send,rpc=googleRpc,read=download,ocr=checkExpensePair,retryAlbum=false,pairReply=false}){
+export async function expenseAlbum({m,callback,chatId,env,send,rpc=googleRpc,read=download,ocr=checkExpensePair,wireAlbum,scan=recognize,retryAlbum=false,pairReply=false}){
  const sign=s=>createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(chatId+'|'+s).digest('base64url').slice(0,12);
  const say=(text,rows=[])=>send('sendMessage',{chat_id:chatId,text,reply_markup:{inline_keyboard:rows}});
  const expired=()=>say('Bộ ảnh đã thay đổi hoặc hết hạn. Dùng tin mới nhất hoặc gửi lại đúng hai ảnh.');
@@ -86,16 +86,27 @@ export async function expenseAlbum({m,callback,chatId,env,send,rpc=googleRpc,rea
   }else id=sign((retryAlbum?'retry:':'album:')+m.media_group_id);
   a=await state({add:{mid:m.message_id,file}});
   if(a.skip)return retryAlbum?say('Ảnh này đã nhận. Hãy trả lời ảnh còn lại trong cùng album bằng /doichieu hoặc kiểm tra tin đối chiếu trước.'):undefined;
+  if(a.invalid&&wireAlbum&&!retryAlbum&&!pairReply){
+   const inputs=[await read(file,send,env)];
+   return wireAlbum([{mid:m.message_id,file}],inputs,await scan(inputs,t=>t));
+  }
   if(a.invalid)return expired();
   if(a.files.length!==2){
    console.log('QV_ALBUM_ONE_IMAGE');
    return say(retryAlbum?'Đã nhận 1 ảnh cũ. Trả lời ảnh còn lại trong cùng album bằng /doichieu.':'Đã nhận 1 ảnh, đang chờ ảnh còn lại trong album.');
   }
   console.log('QV_ALBUM_PAIR_RECEIVED');
-  await say('Đã nhận đủ 2 ảnh. Đang đối chiếu, chưa lưu chứng từ.').catch(()=>console.warn('QV_ALBUM_ACK_FAILED'));
+  await say(wireAlbum?'Đang phân loại ảnh. Chưa ghi sổ.':'Đã nhận đủ 2 ảnh. Đang đối chiếu, chưa lưu chứng từ.').catch(()=>console.warn('QV_ALBUM_ACK_FAILED'));
   const inputs=await Promise.all(a.files.map(f=>read(f.file,send,env)));
   if(hash(inputs[0])===hash(inputs[1]))return say('Hai ảnh giống nhau. Gửi lại hóa đơn trước, chuyển khoản sau.');
-  const amounts=await ocr(inputs).catch(()=>[null,null]);
+  let texts;
+  if(wireAlbum&&!retryAlbum&&!pairReply){
+   texts=await scan(inputs,t=>t);
+   const {extractTransfer}=await import('./f11/photo20.js');
+   const first=extractTransfer(texts[0]);
+   if(first.success||first.blocked)return wireAlbum(a.files,inputs,texts);
+  }
+  const amounts=await ocr(inputs,texts).catch(()=>[null,null]);
   if(amounts.warning)return say(amounts.warning);
   console.log(amounts.includes(null)?'QV_ALBUM_NEEDS_INPUT':'QV_ALBUM_READ');
   a=await state({rev:a.rev,amounts});

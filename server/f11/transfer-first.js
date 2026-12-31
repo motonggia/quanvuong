@@ -163,6 +163,13 @@ export async function matchWire(ctx,db,img){
  if(!pending.length&&!img.memo)return false;
  if(!pending.length)return false;
  if(!exact&&img.memo){await say(ctx,'Mã phiếu trên ảnh không trùng phiếu đang chờ. Kiểm tra /phieucho trước khi chọn.')}
+ if(exact&&ctx.album){
+  const key=digest('album:'+img.photo20.hash+':'+ctx.m.message_id).slice(0,14);
+  try{await ctx.rpc({op:'tg_book_state',actor:identity(ctx).id,key,expected:0,next:{step:1,img,wire:exact.id}})}
+  catch(e){if(e.message==='STALE_PROMPT')return true;throw e}
+  await say(ctx,exact.code+' · '+(img.value?money(img.value):'Chưa rõ số tiền')+' · Chưa ghi sổ',[[button('Kiểm tra '+exact.code,'link'+key,exact.id)]]);
+  return true;
+ }
  if(exact){await review(ctx,db,exact,img,ctx.rpc||googleRpc);return true}
  const key=digest('img:'+img.photo20.hash+':'+ctx.m.message_id).slice(0,14);
  await (ctx.rpc||googleRpc)({op:'tg_book_state',actor:identity(ctx).id,key,expected:0,next:{step:1,img}});
@@ -243,7 +250,7 @@ export async function wireAction(ctx){
   if(/^void(?:_\d{1,12})?$/.test(op)){const event={...draft(ctx,p.branch,'wireVoid'),wireId:p.id,share29:p.kind!=='NB'};await append(rpc,db,event);publish(rpc,env,event.id);await closeButtons(Number(op.split('_')[1]),event);return done('Đã hủy phiếu chờ. Số dư giữ nguyên.')}
   if(op?.startsWith('link')){
    const s=await rpc({op:'tg_book_state',actor:actor.id,key:op.slice(4),read:true});
-   check(s?.img);await review(ctx,db,p,s.img,rpc);return true;
+   check(s?.img&&(!s.wire||s.wire===p.id));await review(ctx,db,p,s.img,rpc);return true;
   }
   check(proof&&db.journal.findLast(x=>x.type==='wireCheck'&&x.wireId===p.id).id===proof.id&&!proof.held);
   if(op==='hold'){await append(rpc,db,{...draft(ctx,p.branch,'wireCheck'),wireId:p.id,held:true});return done('Giữ phiếu chờ. Gửi lại ảnh khi sẵn sàng.')}

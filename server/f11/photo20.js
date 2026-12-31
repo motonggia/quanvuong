@@ -29,6 +29,19 @@ export function extractTransfer(raw,tag){
  const memo=ids.size===1?[...ids][0]:undefined;
  return {success:true,...(accounts.length===1&&typeof tag==='function'?{accountTag:tag(accounts[0])}:{}),memo,recipient,bank,value:amount(body,true),reference:ref?.toUpperCase(),stamp:match?.[1],tail:accounts.length===1?accounts[0].slice(-4):null};
 }
+export async function albumWires(ctx,files,inputs,texts){
+ const {env,chatId,send,rpc=googleRpc}=ctx;
+ const db=await rpc({op:'f11_read'});
+ for(const [i,text] of texts.entries()){
+  const r=extractTransfer(text,env.QV_DIRECTORY_KEY||env.QV_BRIDGE_SECRET?n=>accountTag(n,env):null);
+  const {mid,file}=files[i],hash=createHash('sha256').update(inputs[i]).digest('hex');
+  const duplicate=[...db.journal,...db.ledger.events||[]].some(e=>e.amount&&[e.photo20?.hash,e.invoice24?.hash].includes(hash)||e.bankRef&&e.bankRef.toUpperCase()===r.reference);
+  const img={...r,photo20:{hash,document:!!file.mime_type,fileId:file.file_id,stamp:r.stamp||''}};
+  if(!duplicate&&r.success&&r.memo&&await matchWire({...ctx,rpc,album:true,m:{message_id:mid}},db,img))continue;
+  await send('sendMessage',{chat_id:chatId,reply_parameters:{message_id:mid,allow_sending_without_reply:true},text:duplicate?'Trùng ảnh hoặc mã giao dịch. Không ghi thêm.':'Chưa xác định được phiếu từ ảnh này. Kiểm tra riêng ảnh chuyển khoản. Chưa ghi sổ.'});
+ }
+ return true;
+}
 export const token20=(env,s)=>createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(env.TELEGRAM_MANAGER_CHAT_ID+'|'+s).digest('base64url').slice(0,14);
 export async function photoMenu({m,env,send,chatId,rpc=googleRpc,read=download,ocr=recognize}){
  let intro='',extra=[];

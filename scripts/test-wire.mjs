@@ -194,3 +194,27 @@ for(const tail of [null,'9999']){
 }
 assert.equal(balance(),originalBalance);
 console.log('PASS 37 two equal expenses and one receipt by memo, ambiguous codes rejected, no automatic posting');
+{
+ const messages=[],files=[],items=[pt,...pair];
+ const texts=items.map((item,i)=>transferText(item.memo,i?'200,000':'10,000,000'));
+ const albumRpc=async x=>{
+  if(x.op==='expense_album'){
+   if(files.length===2)return {invalid:true};
+   files.push(x.add);return {files};
+  }
+  if(x.op==='f11_read')return structuredClone(testDb);
+  if(x.op==='f11_append'){testDb.journal.push(x.event);return {id:x.event.id}}
+  return rpc(x);
+ };
+ const deliver=async update=>handleTelegram(new Request('https://test.invalid',{method:'POST',headers:{'x-telegram-bot-api-secret-token':env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify(update)}),{env,rpc:albumRpc,read:async file=>Buffer.from(file.file_id),ocr:async inputs=>inputs.map(b=>texts[Number(b.toString())]),send:async(method,obj)=>{if(method==='sendMessage')messages.push({...obj,chat,message_id:++seq});return {message_id:seq}}});
+ for(const i of [0,1,2])await deliver({message:{chat,from,message_id:++seq,media_group_id:'test38',photo:[{file_id:String(i)}]}});
+ const links=messages.filter(m=>m.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data?.startsWith('wf:link'));
+ assert.equal(links.length,3,JSON.stringify(messages.map(x=>x.text)));
+ for(const [i,message] of links.entries()){
+  assert.ok(message.text.includes(items[i].code));
+  await deliver({callback_query:{from,id:String(++seq),message,data:message.reply_markup.inline_keyboard[0][0].callback_data}});
+  assert.match(messages.at(-1).text,/Khớp nội dung CK/);
+ }
+ assert.equal(balance(),originalBalance);
+ console.log('PASS 38 owner album routes three transfers to separate reviews, no posting');
+}

@@ -1,7 +1,7 @@
 import {directory} from '../server/f11/directory.js';
 import {wireAction} from '../server/f11/transfer-first.js';
 import {intake} from '../server/f11/cash-intake.js';
-import {photoMenu} from '../server/f11/photo20.js';
+import {photoMenu,albumWires} from '../server/f11/photo20.js';
 import {topupBot} from '../server/f11/topup-bot.js';
 import {privateChat} from '../server/private-chat.js';
 import {groupBooks} from '../server/group-books.js';
@@ -92,8 +92,10 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
  const pairReply=!retryAlbum&&!m?.media_group_id&&!!imageOf(m)&&!!imageOf(m.reply_to_message)&&String(m.reply_to_message.from?.id)===chatId&&String(m.reply_to_message.chat?.id)===chatId;
  if(chat.type==='private'&&(pairReply||retryAlbum||m?.media_group_id||callback?.data?.startsWith('ea:')||m?.reply_to_message?.from?.is_bot&&m.reply_to_message.text?.includes('#QVCHI-'))){
   try{
-   const result=await expenseAlbum({m,callback,chatId,env,send,rpc,retryAlbum,pairReply});
-   console.log(result?.message_id?'QV_ALBUM_REPLY_ACCEPTED':'QV_ALBUM_SKIPPED');
+   const wireAlbum=ownerPrivate&&env.QV_FINANCE11==='true'&&env.QV_TRANSFER_FIRST!=='false'&&m?.media_group_id?
+    (files,inputs,texts)=>albumWires({chatId,env,send,rpc},files,inputs,texts):undefined;
+   const result=await expenseAlbum({m,callback,chatId,env,send,rpc,retryAlbum,pairReply,wireAlbum,read,scan:ocr});
+   console.log(result===true?'QV_ALBUM_WIRE_REVIEW':result?.message_id?'QV_ALBUM_REPLY_ACCEPTED':'QV_ALBUM_SKIPPED');
    return reply('sent');
   }catch(e){
    const code=/^(?:TELEGRAM_HTTP_\d{3}|SIZE|BAD_FILE|DOWNLOAD|BUSY|INVALID_ENTRY|DUPLICATE_VOUCHER|BRIDGE_[A-Z_]+)$/.test(e.message)?e.message:'UNKNOWN';
