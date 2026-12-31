@@ -261,3 +261,13 @@ assert.deepEqual(compareMemo('Nội dung QV PC0101268000001'),[200000,200000]);
 assert.match(compareMemo('QV PC0101268000002').warning,/khác/);
 assert.match(compareMemo('QV PC0X01268000001').warning,/Chưa xác minh/);
 console.log('PASS 35 matched, crossed and unreadable expense references');
+{
+ const prev=process.env.QV_FINANCE11;
+ process.env.QV_FINANCE11='true';
+ const {ownerCommands:list}=await import('../server/telegram-owner.js?menu42');
+ if(prev===undefined)delete process.env.QV_FINANCE11;else process.env.QV_FINANCE11=prev;
+ assert.equal(list.filter(x=>x.command==='khopphieu').length,1);
+ assert.equal(list.at(-1).command,'khopphieu');
+ assert.ok(list.some(x=>x.command==='doichieu'));
+ console.log('PASS 42 owner menu includes khopphieu once and keeps doichieu');
+}
