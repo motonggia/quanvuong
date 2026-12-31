@@ -125,7 +125,7 @@ export async function intake({m,callback,chatId,send,env,rpc=googleRpc,image,mod
   const kind=s.kind,label=menus[s.dir]?.[kind],incoming=s.dir==='in';
   if(!label)return stale();
   const top=['capital','transfer'].includes(kind);
-  const accounts=db.branches.filter(b=>b.active).flatMap(b=>project(db,b.id).funds.map(f=>({...f,branchName:b.name})));
+  const accounts=db.branches.filter(b=>b.active).flatMap(b=>project(db,b.id).funds.filter(f=>!f.archived).map(f=>({...f,branchName:b.name})));
   const options=accounts.filter(f=>s.inline?f.kind==='bank'&&role(f)==='CHI':!top||role(f)==='CHI');
   if(s.natural&&!s.fund){
    const cash=/tiền mặt|tien mat/i.test(s.memo);

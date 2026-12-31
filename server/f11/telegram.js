@@ -87,7 +87,7 @@ export async function panel({send,loadStock,action,arg,part,prompt,m,callback,ch
   const stale=()=>say('Đơn đã thay đổi. Mở /congno để kiểm tra lại.');
   if(!o&&action!=='payvia')return stale();
   const label=o&&o.id+' · '+(o.customer||'')+' · Còn '+money(o.due);
-  const funds=v.funds.filter(f=>['cash','bank'].includes(f.kind));
+  const funds=v.funds.filter(f=>!f.archived&&['cash','bank'].includes(f.kind));
   const method=f=>(f.kind==='cash'?'Tiền mặt':'Chuyển khoản')+' · '+fundName(f,env);
   if(action==='collect'){
    if(!funds.length)return say('Cần tạo quỹ tiền mặt hoặc ngân hàng trước.');

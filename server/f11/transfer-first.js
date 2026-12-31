@@ -1,3 +1,4 @@
+import {route,incomePayment} from '../income-switch.js';
 import {waitUntil} from '@vercel/functions';
 import {oneOff,recipient,accountTag} from './directory.js';
 import {createHash,randomUUID} from 'node:crypto';
@@ -26,6 +27,8 @@ export function receivingConfig(env,fund,tail){
    return {QV_PAYMENT_BANK_NAME:c.name,QV_PAYMENT_BANK_BIN:c.bin,QV_PAYMENT_ACCOUNT:c.account,QV_PAYMENT_ACCOUNT_NAME:c.holder};
   }
  }
+ const c=route(env);
+ if(c?.id===fund&&c.account.endsWith(tail))return incomePayment(c);
  if(env.QV_PAYMENT_FUND_ID===fund&&env.QV_PAYMENT_ACCOUNT?.endsWith(tail))return env;
 }
 const append=(rpc,db,event)=>rpc({op:'f11_append',revision:db.revision,event});

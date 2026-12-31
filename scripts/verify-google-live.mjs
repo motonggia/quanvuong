@@ -1,7 +1,7 @@
 import {writeFile} from 'node:fs/promises';
 import {previousOrders} from '../server/invoice-routing.js';
 import {dataView} from '../server/google-data.js';
-import {setupIncome} from './setup-income.mjs';
+import {setupIncome,switchIncome} from './setup-income.mjs';
 import {verifyDirectory} from '../server/f11/directory.js';
 import {role} from '../server/f11/topup-core.js';
 import {setupGreetings} from './setup-greetings.mjs';
@@ -92,6 +92,12 @@ async function verify(){
    const ids=previousOrders(dataView(raw),fund?.at);
    await writeFile(new URL("../server/previous-orders.js",import.meta.url),"export default "+JSON.stringify(ids)+";\n");
    console.log("QV_PREVIOUS_ORDERS",ids.length);
+   const cutoff=await switchIncome(googleRpc,process.env);
+   if(cutoff){
+    const history=previousOrders(dataView(await googleRpc({op:"snapshot"})),cutoff);
+    await writeFile(new URL("../server/pre-switch.js",import.meta.url),"export default "+JSON.stringify(history)+";\n");
+    console.log("QV_SWITCH historical invoices",history.length);
+   }
   }
  }
 }

@@ -45,7 +45,7 @@ async function center11(){
      const num=(k,label,value='')=>add(k,label,input('number',value),i=>i.value===''?null:Number(i.value));
      const select=(k,label,pairs)=>add(k,label,selection([['','Chọn…'],...pairs]));
      const json=(k,label,data)=>{const t=e('textarea');t.rows=8;t.value=JSON.stringify(data,null,2);return add(k,label,t,i=>JSON.parse(i.value))};
-     const funds=v.funds.map(f=>[f.id,f.name+' · '+fmt(f.balance)]);
+     const funds=v.funds.filter(f=>!f.archived||type==="count").map(f=>[f.id,f.name+' · '+fmt(f.balance)]);
      const categories=v.categories||[];
      if(type==='grant'){
       add('member','Tên tài khoản quản trị trên web',input('text'),i=>'web:'+i.value.trim());

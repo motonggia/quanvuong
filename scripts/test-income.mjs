@@ -29,3 +29,25 @@ for(const o of orders){
  await createInvoicePayment('QV20250101-001',12345,selected);
 }
 console.log('PASS invoice QR before and after fund activation');
+import {switchIncome} from './setup-income.mjs';
+import {project} from '../server/f11/ledger.js';
+import {role} from '../server/f11/topup-core.js';
+db.journal[1].id=cfg.id;
+const change={account:'12300999',bin:'970416',name:'ACB',holder:'TEST NAME',opening:0,commit:'new',id:'b'.repeat(32),oldTail:cfg.tail};
+const active={...env,QV_INCOME_SWITCH:JSON.stringify(change),VERCEL_GIT_COMMIT_SHA:'new'};
+await assert.rejects(switchIncome(rpc,{...active,VERCEL_GIT_COMMIT_SHA:'wrong'}));
+const cut=await switchIncome(rpc,active);
+assert.equal(await switchIncome(rpc,active),cut);
+assert.equal(db.journal.length,3);
+assert.equal(db.journal[0].opening,11);
+assert.equal(db.journal[2].opening,0);
+assert(!JSON.stringify(db).includes(change.account));
+const prior=previousOrders(orders,Date.parse(orders[1].date)+1);
+for(const [id,n,bin] of [['old','99990000',cfg.bin],['new',env.QV_PAYMENT_ACCOUNT,cfg.bin],['later',change.account,change.bin]]){
+ const p=await createInvoicePayment('QV20250101-001',12345,invoiceEnv(id,active,ids,prior));
+ assert.equal(p.bin,bin);assert.equal(p.account,n);
+}
+process.env.QV_INCOME_SWITCH=active.QV_INCOME_SWITCH;
+process.env.QV_INCOME_SETUP=active.QV_INCOME_SETUP;
+assert.deepEqual(project(db,'k').funds.filter(f=>role(f)==='THU').map(f=>f.id),[change.id]);
+console.log('PASS switch preserves both previous QR generations, CHI and ledger, single THU');

@@ -1,3 +1,4 @@
+import {route} from '../income-switch.js';
 import {similar} from './bank-review.js';
 import {topupCommand} from './topup-core.js';
 import {validate as validateReport} from '../reports/config.js';
@@ -41,7 +42,7 @@ export function project(db,branch){
  const funds=rows.filter(e=>e.type==='fund').map(f=>{
   const balance=f.opening+sum(rows,e=>(e.to===f.id?e.amount:0)-(e.from===f.id?e.amount:0));
   check(Number.isSafeInteger(balance),'OVERFLOW');
-  return {...f,balance};
+  return {...f,balance,...(route()?.oldId===f.id?{archived:true}:{})};
  });
  return {sales,rows,obligations,funds};
 }
@@ -128,6 +129,7 @@ export function command(db,user,input,source,now=Date.now(),expenseCalendar=null
   return {...e,name:input.name,kind:input.kind,opening:input.opening};
  }
  const fund=key=>{
+  check(!funds.some(x=>x.id===key&&x.archived)||['count','adjust'].includes(type)||rows.some(x=>x.type==='wireRequest'&&x.plan?.id===id&&[x.plan.to,x.plan.from].includes(key)),'ARCHIVED_FUND');
   const f=funds.find(x=>x.id===key);
   check(f&&(user.owner||last(rows.filter(r=>r.member===user.id),'grant')?.funds.includes(key)),'FORBIDDEN');
   return f;

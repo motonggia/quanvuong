@@ -6,6 +6,7 @@ import {writeFile} from 'node:fs/promises';
 const synthetic={QV_PAYMENT_BANK_NAME:'VietinBank',QV_PAYMENT_BANK_BIN:'970415',QV_PAYMENT_ACCOUNT:'000000000001',QV_PAYMENT_ACCOUNT_NAME:'TEST ACCOUNT'};
 const live=process.argv.includes('--configured');
 const env=live?process.env:synthetic;
+if(live&&env.QV_INCOME_SWITCH){const {route,incomePayment}=await import("../server/income-switch.js");Object.assign(env,incomePayment(route(env)))}
 const code='QV20261228-001',total=340000;
 const p=await createInvoicePayment(code,total,env);
 assert.equal(paymentMemo(code),'QV 281226 001');

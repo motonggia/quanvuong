@@ -1,7 +1,7 @@
 import {similar} from './bank-review.js';
 // No account numbers in source. Ambiguous account labels must not select a direction.
 export function role(f){
- if(f.kind!=='bank')return null;
+ if(f.archived||f.kind!=='bank')return null;
  if(['THU','CHI'].includes(f.role))return f.role;
  const words=new Set(String(f.name||'').toUpperCase().replace(/CHI NHÁNH/g,'').split(/[^\p{L}]+/u));
  if(words.has('THU')===words.has('CHI'))return null;
