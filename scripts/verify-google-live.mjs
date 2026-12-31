@@ -1,3 +1,4 @@
+import {setupIncome} from './setup-income.mjs';
 import {verifyDirectory} from '../server/f11/directory.js';
 import {role} from '../server/f11/topup-core.js';
 import {setupGreetings} from './setup-greetings.mjs';
@@ -69,6 +70,8 @@ async function verify(){
   const docs=await googleRpc({op:'voucher_list'});
   assert.ok(Array.isArray(docs)&&docs.every(d=>!d.file&&!d.data));
   console.log('QV_VOUCHER_PRIVATE_INDEX_OK');
+  const result=await setupIncome(googleRpc,process.env);
+  if(result)console.log(result);
  }
 }
 try{await verify()}catch(e){console.error('FAIL Google live verification: '+(/^[A-Z_]{3,40}$/.test(e.message||'')?e.message:e.code==='ERR_ASSERTION'?'DATA_MISMATCH':'CONNECTION_ERROR'));process.exitCode=1}

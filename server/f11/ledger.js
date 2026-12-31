@@ -116,6 +116,10 @@ export function command(db,user,input,source,now=Date.now(),expenseCalendar=null
   return topupCommand({db,user,input,e,rows,funds,day:businessDay(now,policy||expenseCalendar),check});
  }
  if(type==='fund'){
+  if(input.last4!==undefined){
+   check(user.owner&&source==='portal'&&input.kind==='bank'&&typeof input.last4==='string'&&/^[0-9]{4}$/.test(input.last4));
+   e.last4=input.last4;
+  }
   check(text(input.name)&&integer(input.opening)&&['bank','cash'].includes(input.kind));
   if(input.observedAt!==undefined){
    check(user.owner&&source==='telegram'&&input.kind==='bank'&&Number.isSafeInteger(input.observedAt)&&input.observedAt>0&&input.observedAt<=now);

@@ -47,6 +47,7 @@
 | 24 | Danh bạ riêng và QR phiếu chi | /danhba, lưu từ QR, ảnh hoặc chữ, chọn người nhận | Kiểm thử cách ly | Xác nhận thực tế. Trước khi đổi QV_DIRECTORY_KEY hoặc khóa cầu nối dùng dự phòng cần chuyển khóa dữ liệu. Bản trước 03a7631. |
 | 25 | Trò chuyện tài chính phần 01 | Nhận lệnh qua câu tự nhiên trong chat chủ quán, tra quỹ, công nợ, danh bạ, dự thảo phiếu | Kiểm thử cách ly | Nghiệm thu giao dịch được chủ quán duyệt. Khôi phục 127258b nếu cần. |
 | 26 | Bổ sung quỹ | Nhập lý do, đổi nội dung phiếu chờ, QR riêng theo quỹ qua QV_RECEIVING_QR | Kiểm thử cách ly | Xác minh hiển thị Telegram. Mốc khôi phục 5fa669f. |
+| 27 | Quỹ THU của Bếp | QR bán hàng và nguồn chuyển sang CHI, cấu hình theo commit, số dư đầu 0đ | Đạt kiểm thử tạo và chống trùng | Xác minh sổ và QR Production. Khôi phục mã 95024cd và cấu hình QR cũ, giữ lịch sử quỹ. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 
