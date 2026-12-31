@@ -27,17 +27,38 @@ function intent(q){
   return {dir:'out',kind:/\b(mua|nhap)\b/.test(q)?'purchase':/dinh ky|tien thue/.test(q)?'periodic':/\b(dien|nuoc|van hanh|xang|ship|luong)\b/.test(q)?'operation':/chi khac/.test(q)?'other':null};
  return null;
 }
+// Only generic expense terms may leave the bot. Never send the message or payee.
+async function suggestedKind(note,ctx,db){
+ const q=norm(note);
+ if(!q||/\b(cong no|tra no|tra nha cung cap|chuyen noi bo|hoan tien)\b/.test(q))return;
+ if(/\b(thuong|chi khac)\b/.test(q))return 'other';
+ const local=intent('chi '+q)?.kind;
+ if(['operation','periodic','purchase'].includes(local))return local;
+ const terms=q.match(/\b(?:sua chua|bao tri|bao duong|thiet bi|may moc|nguyen lieu|van chuyen|giao hang|dong goi|bao bi|thuc pham|quang cao|ve sinh|hang thang|mat bang|dat coc|phi dich vu|internet|nha bep)\b/g);
+ if(!terms||!ctx.env.DEEPSEEK_API_KEY?.trim())return;
+ try{
+  const {askModel}=await import('./assistant.js');
+  const {messageId}=await import('../telegram-finance.js');
+  const result=await askModel(ctx.rpc||googleRpc,db,{id:messageId(ctx.chatId,ctx.m),branch:'system'},
+   {text:'Phân loại chi từ các từ khóa sau. Chỉ trả một từ purchase (mua hàng), operation (vận hành), periodic (định kỳ), other (khác), unknown (chưa rõ). '+terms.join(', ')},
+   'tg:'+ctx.chatId,ctx.env,ctx.modelFetch||fetch,'chat');
+  if(['operation','periodic','purchase','other'].includes(result))return result;
+ }catch{/* Keep the manual picker available. */}
+}
 export async function conversation(ctx){
  const {m,chatId,env,send,rpc=googleRpc}=ctx;
  if(!m?.text||m.reply_to_message||m.forward_origin||m.via_bot||m.quote||m.external_reply||m.sender_chat||chatId!==String(env.TELEGRAM_MANAGER_CHAT_ID))return;
  const raw=m.text.trim().replace(/^\/ai(?:@\w+)?\s+/i,'');
  if(raw.length<=600&&/^(tao|lap|xuat) phieu chi .*?(?:so tai khoan|stk)\b/.test(norm(raw))&&/\d{6}/.test(raw)){
-  const match=raw.match(/^(?:tạo|tao|lập|lap|xuất|xuat)\s+phi[eế]u\s+chi\s+(\d[\d.,]*\s*(?:tr|triệu|trieu|k|nghìn|ngàn|vnd|đ)?)\s+(?:(?:với|voi)\s+)?(?:số tài khoản|so tai khoan|stk)\s*:?\s*(\d{6,19})[ \t]+([a-zA-Z0-9 ]+)\s*\r?\n[ \t]*([\p{L} ]+)$/iu);
+  const parts=raw.split(/\s*(?:\n|[;,])\s*(?:nội dung|lý do|noi dung|ly do)\s*[:：]?\s*/iu);
+  const memo=parts[1]?.trim();
+  const match=parts[0].trim().match(/^(?:tạo|tao|lập|lap|xuất|xuat)\s+phi[eế]u\s+chi\s+(\d[\d.,]*\s*(?:tr|triệu|trieu|k|nghìn|ngàn|vnd|đ)?)\s+(?:(?:với|voi)\s+)?(?:số tài khoản|so tai khoan|stk)\s*:?\s*(\d{6,19})[ \t]+([a-zA-Z0-9 ]+)\s*\r?\n[ \t]*([\p{L} ]+)$/iu);
   try{
    const value=match&&readAmount(match[1]);
-   if(!value||env.QV_TRANSFER_FIRST==='false')throw Error('INVALID');
-   const partner=inlinePayee(await rpc({op:'f11_read'}),env,match[3],match[2],match[4].trim());
-   return {value,partner,inline:true,dir:'out',natural:true};
+   if(parts.length>2||parts.length===2&&(!memo||memo.length>90||/[<>\n\r]|\d{6}/.test(memo))||!value||env.QV_TRANSFER_FIRST==='false')throw Error('INVALID');
+   const db=await rpc({op:'f11_read'});
+   const partner=inlinePayee(db,env,match[3],match[2],match[4].trim());
+   return {value,partner,memo,suggestion:memo?await suggestedKind(memo,ctx,db):undefined,inline:true,dir:'out',natural:true};
   }catch(e){
    await send('sendMessage',{chat_id:chatId,protect_content:true,text:e.message==='CONTACT_CHANGED'?'Tên người nhận khác danh bạ. Chưa lập phiếu.':'Chưa xác minh được thông tin. Nhập số tiền, số tài khoản và ngân hàng, xuống dòng ghi tên chủ tài khoản.'});
    return true;
@@ -47,6 +68,15 @@ export async function conversation(ctx){
  const q=norm(raw.replace(/chị(?=\s)/giu,'nguoi'));
  if(/doanh thu|doanh so|thu chi hom|bao cao|loi nhuan|huong dan|tu van|vi du|gia su|soan tin|gia von/.test(q))return;
  const answer=async text=>{await send('sendMessage',{chat_id:chatId,text,protect_content:true});return true};
+ const quick=raw.match(/^(?:(?:tạo|lập|xuất)\s+phiếu\s+)?chi\s+(\d[\d.,]*\s*(?:tr|triệu|k|nghìn|ngàn|vnd|đ)?)\s+cho\s+([\p{L} ]+?)[,; ]+\s*(?:nội dung|lý do)\s*:?\s*(.+)$/iu);
+ if(quick&&env.QV_TRANSFER_FIRST!=='false'&&!/[?@]|\d{6}/.test(raw)&&quick[3].length<=90&&!/\b(huy|khong|dung lai|vi du|otp|pin|mat khau)\b/.test(q)){
+  const db=await rpc({op:'f11_read'}),value=readAmount(quick[1]);
+  const hits=contacts(db,env).filter(p=>[p.name,p.holder].some(x=>norm(x)===norm(quick[2])));
+  if(value&&hits.length===1){
+   const memo=quick[3].trim();
+   return {value,partner:hits[0],memo,suggestion:await suggestedKind(memo,ctx,db),inline:true,dir:'out',natural:true};
+  }
+ }
  const lines=(title,list)=>answer([title,...list.slice(0,24),list.length>24?'Còn '+(list.length-24)+' mục.':''].filter(Boolean).join('\n').slice(0,3950));
  const lookup=/\b(so du|con bao nhieu|con may|con nhieu|bao nhieu tien|xem quy)\b/.test(q)&&/\b(quy|tai khoan|so du|tien mat)\b/.test(q);
  const debt=/\b(no|phai thu|phai tra)\b/.test(q)&&/\b(ai|bao nhieu|con no|xem|danh sach|nhieu nhat|cong no cua|cho toi biet)\b/.test(q);

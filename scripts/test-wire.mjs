@@ -237,3 +237,19 @@ console.log('PASS 37 two equal expenses and one receipt by memo, ambiguous codes
  assert.ok(!JSON.stringify(db).includes('0123456719'));
  console.log('PASS 39 inline bank expense, leading zero, one-off QR, save, reuse and cancel');
 }
+{
+ const before=balance(),count=wires().length;
+ await msg('Chi 120k cho Nguyễn Văn Mẫu, nội dung tiền điện');
+ assert.match(last.text,/CHI VẬN HÀNH/);assert.match(last.text,/Duyệt|đề xuất/);
+ await tap('Quay lại');await tap('Chi khác');assert.match(last.text,/CHI KHÁC/);await tap('Hủy');
+ await msg('Tạo phiếu chi 120k với số tài khoản\n0123456720 MB bank\nNguyễn Văn Test\nNội dung thưởng Tết');
+ await tap('Chỉ dùng');assert.match(last.text,/CHI KHÁC/);await tap('Hủy');
+ const {intake}=await import('../server/f11/cash-intake.js');
+ let payload='';
+ const simulate=async result=>intake({m:{message_id:++seq,text:'Chi 120k cho Nguyễn Văn Mẫu, nội dung bảo trì thiết bị'},chatId:'123',env:{...env,DEEPSEEK_API_KEY:'mock'},rpc,send:async(_,p)=>{last=p},modelFetch:async(_,opts)=>{payload=opts.body;return Response.json({choices:[{finish_reason:'stop',message:{content:result}}]})}});
+ await simulate('operation');assert.match(last.text,/CHI VẬN HÀNH/);
+ assert.match(payload,/bao tri/);assert.doesNotMatch(payload,/120k|Nguyễn|01234567|MBBank/);
+ await simulate('post');assert.match(last.text,/Chọn loại chi/);
+ assert.equal(wires().length,count);assert.equal(balance(),before);
+ console.log('PASS 40 private expense shortcut, sanitized AI classification, invalid output fallback, no posting');
+}
