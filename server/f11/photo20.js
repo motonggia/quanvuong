@@ -27,7 +27,20 @@ export function extractTransfer(raw,tag){
  const codes=[...description.matchAll(/\bqv[\s-]*(pt|pc|nb)[\s-]*((?:\d[ \t-]*){6}8(?:[ \t-]*\d){6,})\b/gi)];
  const ids=new Set(codes.map(m=>'QV'+m[1].toUpperCase()+m[2].replace(/\D/g,'')));
  const memo=ids.size===1?[...ids][0]:undefined;
- return {success:true,...(accounts.length===1&&typeof tag==='function'?{accountTag:tag(accounts[0])}:{}),memo,recipient,bank,value:amount(body,true),reference:ref?.toUpperCase(),stamp:match?.[1],tail:accounts.length===1?accounts[0].slice(-4):null};
+ return {success:true,...(accounts.length===1&&typeof tag==='function'?{accountTag:tag(accounts[0])}:{}),memo,...(ids.size>1?{ambiguousMemo:true}:{}),recipient,bank,value:amount(body,true),reference:ref?.toUpperCase(),stamp:match?.[1],tail:accounts.length===1?accounts[0].slice(-4):null};
+}
+export async function recoverMemo(db,img,bytes,scan){
+ if(!img.success||!img.value||img.ambiguousMemo||db.journal.some(p=>p.type==='wireRequest'&&img.memo&&p.memo.replace(' ','')===img.memo))return;
+ if(!db.journal.some(p=>p.type==='wireRequest'&&p.plan?.amount===img.value))return;
+ try{
+  const codes=await (scan||(await import('./memo-retry.js')).rereadMemo)(bytes);
+  if(codes.length!==1)return;
+  const hits=db.journal.filter(p=>p.type==='wireRequest'&&p.memo.replace(' ','')===codes[0]);
+  if(hits.length!==1||hits[0].plan.amount!==img.value)return;
+  if(img.memo&&img.memo.slice(0,4)!==codes[0].slice(0,4))return;
+  img.firstMemo=img.memo;img.memo=codes[0];img.reread=true;
+  console.log('QV_MEMO_REREAD_MATCH');
+ }catch{console.warn('QV_MEMO_REREAD_UNAVAILABLE')}
 }
 export async function albumWires(ctx,files,inputs,texts){
  const {env,chatId,send,rpc=googleRpc}=ctx;
@@ -37,7 +50,8 @@ export async function albumWires(ctx,files,inputs,texts){
   const {mid,file}=files[i],hash=createHash('sha256').update(inputs[i]).digest('hex');
   const duplicate=[...db.journal,...db.ledger.events||[]].some(e=>e.amount&&[e.photo20?.hash,e.invoice24?.hash].includes(hash)||e.bankRef&&e.bankRef.toUpperCase()===r.reference);
   const img={...r,photo20:{hash,document:!!file.mime_type,fileId:file.file_id,stamp:r.stamp||''}};
-  if(!duplicate&&r.success&&r.memo&&await matchWire({...ctx,rpc,album:true,m:{message_id:mid}},db,img))continue;
+  if(!duplicate)await recoverMemo(db,img,inputs[i]);
+  if(!duplicate&&r.success&&img.memo&&await matchWire({...ctx,rpc,album:true,m:{message_id:mid}},db,img))continue;
   await send('sendMessage',{chat_id:chatId,reply_parameters:{message_id:mid,allow_sending_without_reply:true},text:duplicate?'Trùng ảnh hoặc mã giao dịch. Không ghi thêm.':'Chưa xác định được phiếu từ ảnh này. Kiểm tra riêng ảnh chuyển khoản. Chưa ghi sổ.'});
  }
  return true;
@@ -63,6 +77,7 @@ export async function photoMenu({m,env,send,chatId,rpc=googleRpc,read=download,o
     image.warning='Hóa đơn · Chọn Chi để lập phiếu trước khi chuyển khoản.';
     await intake({m,env,send,chatId,rpc,image});return;
    }
+   if(wireEnabled(env))await recoverMemo(db,image,bytes);
    if(wireEnabled(env)&&await matchWire({m,env,send,chatId,rpc},db,image))return;
    if(wireEnabled(env))image.warning='Chưa có phiếu chờ. Chọn Thu hoặc Chi để lập phiếu bổ sung.';
    if(r.tail&&hits.length!==1)image.warning='🟡 Chưa khớp tài khoản. Kiểm tra lại khi chọn quỹ.';

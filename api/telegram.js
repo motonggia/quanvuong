@@ -87,6 +87,13 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
    return reply('balance_unavailable');
   }
  }
+ if(ownerPrivate&&env.QV_FINANCE11==='true'&&m?.text?.trim()==='/khopphieu'){
+  const src=m.reply_to_message;
+  if(String(src?.from?.id)===chatId&&String(src?.chat?.id)===chatId&&(src.photo?.length||src.document?.mime_type?.startsWith('image/'))){
+   await photoMenu({m:{...src,message_id:m.message_id},env,send,chatId,rpc,read,ocr});
+  }else await send('sendMessage',{chat_id:chatId,text:'Trả lời ảnh chuyển khoản của bạn bằng /khopphieu.'});
+  return reply('sent');
+ }
  const retryAlbum=chat.type==='private'&&m?.text?.trim().toLowerCase()==='/doichieu';
  const imageOf=msg=>msg?.photo?.length||msg?.document?.mime_type?.startsWith('image/');
  const pairReply=!retryAlbum&&!m?.media_group_id&&!!imageOf(m)&&!!imageOf(m.reply_to_message)&&String(m.reply_to_message.from?.id)===chatId&&String(m.reply_to_message.chat?.id)===chatId;

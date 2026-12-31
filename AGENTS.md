@@ -60,6 +60,7 @@
 | 38 | Album chuyển khoản Telegram riêng | Mỗi ảnh có mã mở một phiếu, giữ luồng hóa đơn kèm chuyển khoản | Đạt cách ly | Nghiệm thu Telegram. Mốc trước e477305. |
 | 39 | Lập phiếu chi từ tin có số tài khoản | Hỏi lưu vào danh bạ hoặc chỉ dùng cho phiếu, giữ số 0 đầu | Đạt cách ly | Nghiệm thu Telegram. Mốc trước 8ba0e9b. |
 | 40 | Rút gọn lập phiếu chi trong chat riêng | Gợi ý loại chi từ lý do, giữ bước duyệt | Đạt cách ly với AI mô phỏng | Xác minh trên Telegram và DeepSeek. Mốc trước d810fe6. |
+| 41 | Đọc lại vùng nội dung CK khi mã không khớp, hỗ trợ /khopphieu | Đã thử OCR ảnh mẫu và hai phiếu cùng tiền | Đạt cách ly | Xác minh ảnh gốc Telegram. Mốc trước ffd999d. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 

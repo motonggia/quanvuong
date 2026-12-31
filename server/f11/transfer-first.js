@@ -157,7 +157,7 @@ async function review(ctx,db,p,img,rpc,reportMessage){
  });
  const proof={...draft(ctx,p.branch,'wireCheck'),reportMessage,wireId:p.id,img,errors,balances,review:near?.id};
  await append(rpc,db,proof);
- const text=[p.code+' · '+money(plan.amount),matched&&'🟢 Khớp nội dung CK và số tiền',plan.note,...balances,
+ const text=[p.code+' · '+money(plan.amount),img.reread&&'Đã đọc lại nội dung CK · '+p.memo,matched&&'🟢 Khớp nội dung CK và số tiền',plan.note,...balances,
   receiptMatch&&!p.memoOnly&&(!p.tail||img.tail!==p.tail)&&('🟡 Kiểm tra người nhận trước khi ghi sổ · '+recipientInfo(img)),p.memoOnly&&recipientInfo(img),p.memoOnly&&'Kiểm tra đúng quỹ và người nhận trên ảnh.',img.photo20.stamp,...errors.map(x=>'🟡 '+x),errors.length?'Kiểm tra ảnh gốc hoặc gửi lại ảnh.':'Đã đối chiếu · Chưa ghi sổ'].filter(Boolean).join('\n');
  await say(ctx,text,[[errors.length?button('Đối chiếu thủ công','manual',proof.id):p.memoOnly?button('Đúng quỹ và người nhận','verify',proof.id):button('Đúng · Ghi sổ','post',proof.id),button('Sai · Giữ chờ','hold',proof.id)]]);
 }
@@ -168,7 +168,7 @@ export async function matchWire(ctx,db,img){
  if(original&&!exact){await say(ctx,'Phiếu đã đóng. Không ghi thêm.');return true}
  if(!pending.length&&!img.memo)return false;
  if(!pending.length)return false;
- if(!exact&&img.memo){await say(ctx,'Mã phiếu trên ảnh không trùng phiếu đang chờ. Kiểm tra /phieucho trước khi chọn.')}
+
  if(exact&&ctx.album){
   const key=digest('album:'+img.photo20.hash+':'+ctx.m.message_id).slice(0,14);
   try{await ctx.rpc({op:'tg_book_state',actor:identity(ctx).id,key,expected:0,next:{step:1,img,wire:exact.id}})}
@@ -179,7 +179,9 @@ export async function matchWire(ctx,db,img){
  if(exact){await review(ctx,db,exact,img,ctx.rpc||googleRpc);return true}
  const key=digest('img:'+img.photo20.hash+':'+ctx.m.message_id).slice(0,14);
  await (ctx.rpc||googleRpc)({op:'tg_book_state',actor:identity(ctx).id,key,expected:0,next:{step:1,img}});
- await say(ctx,'Chưa khớp mã. Chọn phiếu để kiểm tra thủ công.',pending.slice(-40).map(p=>[button(p.code+' · '+money(p.plan.amount),'link'+key,p.id)]));
+ const candidates=pending.filter(p=>img.value===p.plan.amount&&(!img.memo||img.memo.startsWith('QV'+p.kind)));
+ const options=candidates.length?[...candidates,...pending.filter(p=>!candidates.includes(p))]:pending;
+ await say(ctx,[img.memo?'Mã đọc được · '+img.memo:'Chưa đọc được một mã phiếu duy nhất.',candidates.length===1?'Cùng số tiền · '+candidates[0].code+' · Cần kiểm tra mã.':'Chọn phiếu để kiểm tra thủ công.','Chưa ghi sổ.'].join('\n'),options.slice(0,40).map(p=>[button(p.code+' · '+money(p.plan.amount),'link'+key,p.id)]));
  return true;
 }
 export async function wireAction(ctx){

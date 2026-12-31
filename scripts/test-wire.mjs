@@ -253,3 +253,26 @@ console.log('PASS 37 two equal expenses and one receipt by memo, ambiguous codes
  assert.equal(wires().length,count);assert.equal(balance(),before);
  console.log('PASS 40 private expense shortcut, sanitized AI classification, invalid output fallback, no posting');
 }
+{
+ const {recoverMemo}=await import('../server/f11/photo20.js');
+ const {rereadMemo}=await import('../server/f11/memo-retry.js');
+ const {default:sharp}=await import('sharp');
+ const receipt=await sharp(Buffer.from('<svg width="576" height="720"><rect width="100%" height="100%" fill="white"/><g font-size="21" fill="#101726"><text x="70" y="345">10,000,000 VND</text><text x="50" y="580">Nội dung</text><text x="267" y="580">QV PC3112268000085</text></g></svg>')).jpeg({quality:78}).toBuffer();
+ const codes=await rereadMemo(receipt);
+ assert.deepEqual(codes,['QVPC3112268000085']);
+ const sampleDb={journal:[{type:'wireRequest',memo:'QV PC3112268000085',plan:{amount:10000000}},...pair]};
+ const wrong=extractTransfer(transferText('QV PC5112268000085','10,000,000'));
+ await recoverMemo(sampleDb,wrong,receipt,async()=>codes);
+ assert.equal(wrong.memo,codes[0]);
+ for(const reads of [[],pair.map(x=>x.memo.replace(' ','')),codes]){
+  const unknown=extractTransfer(transferText('QV PC0101268999999'));
+  await recoverMemo(sampleDb,unknown,receipt,async()=>reads);
+  assert.ok(!unknown.reread);
+ }
+ const original={photo:[{file_id:'old'}],from,chat,message_id:++seq};
+ sample=transferText(pair[1].memo);
+ await handleTelegram(new Request('https://test.invalid',{method:'POST',headers:{'x-telegram-bot-api-secret-token':env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify({message:{message_id:++seq,from,chat,text:'/khopphieu',reply_to_message:original}})}),{env,rpc,read:async()=>receipt,ocr:async(_,extract)=>[extract(sample)],send:async(_,p)=>{last=p}});
+ assert.ok(last.text.includes(pair[1].code),last.text);
+ assert.equal(balance(),originalBalance);
+ console.log('PASS 41 memo crop OCR, unmatched first pass, ambiguity, amount guard and original photo reply');
+}
