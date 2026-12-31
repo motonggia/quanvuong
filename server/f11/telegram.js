@@ -12,7 +12,7 @@ import {messageId,foldPayload} from '../telegram-finance.js';
 import {finance11,view} from './service.js';
 import {card,buttons} from './worker.js';
 
-export const actions=['reports','aiusage','collect','payvia','paidin','taichinh','congno','canhbao','info','evidence','explain','requestExtension','resolve','payment','finput','fconfirm','quyettoan','quytien','caubinhtc','soquy'];
+export const actions=['reports','aiusage','collect','payvia','paidin','taichinh','congno','canhbao','info','evidence','explain','requestExtension','resolve','payment','finput','fplain','fconfirm','quyettoan','quytien','caubinhtc','soquy'];
 const usage={
  settle:'Mã nghĩa vụ | số đồng | mã quỹ | nội dung | mã ngân hàng nếu có',
  accept:'Mã chuyển | mã quỹ nhận',
@@ -34,10 +34,19 @@ const balance=n=>n>0?'Còn nợ '+money(n):n<0?'Thừa '+money(-n):'Đã thanh t
 export async function panel({send,loadStock,action,arg,part,prompt,m,callback,chatId,env,rpc,say,ask,clear,btn}){
  const user={id:'tg:'+chatId,owner:true};
  const sign=(stamp,text)=>createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(JSON.stringify([chatId,stamp,text])).digest('base64url').slice(0,24);
- if(action==='fconfirm'){
+ let db;
+ const supportsMemo=entry=>wireEnabled(env)&&['income','expense','payment','purchase'].includes(entry.type)&&!entry.photo20&&!entry.partner20&&!entry.reviewPending;
+ if(action==='fconfirm'||action==='fplain'){
   const text=callback?.message?.text;
   if(!text||!/^\d{13}$/.test(arg)||Math.abs(Date.now()-Number(arg))>600000||sign(arg,text)!==part)return say('Phiếu hết hạn hoặc bị thay đổi.');
   const entry=JSON.parse(text.split('\n').at(-1));
+  if(action==='fplain'){
+   if(!supportsMemo(entry)||entry.memoOnly)return say('Lựa chọn không hợp lệ.');
+   db=await rpc({op:'f11_read'});
+   if(!bankEntry(db,entry))return say('Chỉ áp dụng cho quỹ ngân hàng.');
+   const summary=text.split('\n').slice(1,-2).join('\n');
+   return preview({...entry,memoOnly:true},summary+'\nKhông có số tài khoản · QR chỉ chứa nội dung CK',true);
+  }
   if(entry.reviewPending){
    const {reviewPending,summary,...next}=entry;
    return preview({...next,review:reviewPending},summary,true);
@@ -45,8 +54,9 @@ export async function panel({send,loadStock,action,arg,part,prompt,m,callback,ch
   let res;
   try{
    if(wireEnabled(env)&&['payment','transfer','income','expense','purchase'].includes(entry.type)&&bankEntry(await rpc({op:'f11_read'}),entry)){
-    return await issueWire({chatId,env,rpc,send},entry);
+    return await issueWire({chatId,env,rpc,send,memoOnly:entry.memoOnly},entry);
    }
+   if(entry.memoOnly)return say('Không thể tạo QR. Chưa ghi sổ.');
    res=await finance11(rpc,user,'telegram',entry,true)}
   catch(err){
    if(err.message==='BANK_CONFLICT')return say('Mã giao dịch ngân hàng đã được ghi. Hãy đối chiếu lại.');
@@ -57,7 +67,7 @@ export async function panel({send,loadStock,action,arg,part,prompt,m,callback,ch
   if(entry.type==='payment'&&!res.duplicate)return say('Đã ghi · '+entry.ref+' · '+money(entry.amount)+' · '+balance(entry.expected-entry.amount)+'\nMã phiếu '+res.id);
   return say(res.duplicate?'Đã ghi trước đó.':'Đã ghi · '+res.id);
  }
- const db=await rpc({op:'f11_read'});
+ db=await rpc({op:'f11_read'});
  if(action==='reports'){
   if(!arg)return say('Xem trước toàn hệ thống · hôm nay',menu.map(([code,label])=>[btn('reports:'+code,label)]));
   const result=await previewReport(rpc,db,user,arg,Date.now());
@@ -198,7 +208,8 @@ export async function panel({send,loadStock,action,arg,part,prompt,m,callback,ch
  if(type==='accept'&&!v.pending.some(t=>t.id===a))return say('Không có khoản chuyển đang chờ.');
  if(type==='bill'&&f&&!Number.isFinite(x.dueAt))return say('Hạn không hợp lệ.');
  return preview(x,type==='proposal'?message+'\nPhiếu nháp · '+(x.draft.type==='expense'?'Chi':'Thu')+' '+x.draft.amount.toLocaleString('vi-VN')+'đ · '+x.draft.note+' · chưa ghi sổ':type==='accept'?'Nhận '+v.pending.find(t=>t.id===a).amount+'đ · '+message:attachment?'Ảnh chứng từ · chưa xác nhận tiền':message);
- function preview(entry,summary,reviewed=false){
+ async function preview(entry,summary,reviewed=false){
+  db??=await rpc({op:'f11_read'});
   const near=!reviewed&&similar(db,entry);
   if(near){
    entry={...entry,summary,reviewPending:near.id};
@@ -206,6 +217,7 @@ export async function panel({send,loadStock,action,arg,part,prompt,m,callback,ch
   }
   const stamp=String(Date.now()),text=['Kiểm tra · '+entry.branch+' · '+entry.type,summary,'Chưa ghi sổ · Xác nhận trong 10 phút',JSON.stringify(entry)].join('\n');
   if(text.length>4000)return say('Nội dung quá dài.');
-  return say(text,[[btn('fconfirm:'+stamp+':'+sign(stamp,text),near?'Giao dịch khác':'Xác nhận'),btn('cancel',near?'Đã ghi rồi':'Hủy')]],foldPayload(text));
+  const extra=supportsMemo(entry)&&!entry.memoOnly&&bankEntry(db,entry)?[[btn('fplain:'+stamp+':'+sign(stamp,text),'Không có số tài khoản')]]:[];
+  return say(text,[[btn('fconfirm:'+stamp+':'+sign(stamp,text),near?'Giao dịch khác':'Xác nhận'),btn('cancel',near?'Đã ghi rồi':'Hủy')],...extra],foldPayload(text));
  }
 }

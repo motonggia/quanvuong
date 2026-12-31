@@ -52,6 +52,7 @@
 | 29 | Gửi ảnh phiếu thu, chi, hóa đơn | Chủ quán và hai nhóm, thử lại riêng đích đã từ chối | Kiểm thử cách ly | Kiểm tra giao dịch thật, không phát lại phiếu cũ. |
 | 30 | BC01–03 | Phiếu trong ngày, chốt cũ, vốn, nội bộ và treo qua ngày | Kiểm thử lịch giả lập | Theo dõi 06h, 14h, 22h. |
 | 31 | Duyệt và hủy | Chỉ Telegram riêng chủ quán, xác nhận trước khi ghi sổ hoặc hủy | Kiểm thử cách ly | Nghiệm thu thao tác thật. Mốc khôi phục 29–31 là 151388f, giữ lịch sử. |
+| 32 | Phiếu thu, chi không có số tài khoản | QR văn bản chỉ chứa nội dung CK. Kiểm tra quỹ và người nhận rồi xác nhận ghi sổ. | Đã giải mã hai ảnh thử và kiểm tra chặn ghi sớm | Nghiệm thu trên phiếu thật. Mốc trước 3a29596. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 

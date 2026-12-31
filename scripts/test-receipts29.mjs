@@ -51,3 +51,15 @@ assert.deepEqual(captions.filter(([,c])=>c.includes('Chuyển xong!')),[
  ['zgr-fake','Phiếu thu · PT-001 · Chờ chuyển khoản · Chưa ghi sổ\nChuyển xong! Gửi lại ảnh thành công!']
 ]);
 console.log('PASS Zalo pending PT reminder isolated from Telegram and cancellation');
+{
+ const {wireImage}=await import('../server/f11/transfer-first.js');
+ const {PNG}=await import('pngjs');
+ const {default:decode}=await import('jsqr');
+ const test={...p,memo:'QV PT3112268000001',memoOnly:true};
+ const plain=await wireImage({env,rpc},test);
+ const img=PNG.sync.read(Buffer.from(plain.qr.split(',')[1],'base64'));
+ assert.equal(decode(img.data,img.width,img.height).data,test.memo);
+ assert(!JSON.stringify(plain.entries).includes('TEST USER'));
+ assert.equal((await wireImage({env,rpc},{...test,plan:{...test.plan,photo20:true}})).qr,undefined);
+ console.log('PASS 32 explicit text QR overrides saved account, suppressed after proof');
+}

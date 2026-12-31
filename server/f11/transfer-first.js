@@ -39,14 +39,19 @@ export async function wireImage(ctx,p){
  const reason=capital?'Lý do nạp quỹ':'Nghiệp vụ';
  const entries=[['Cơ sở',p.unit],[reason,p.plan.note],...p.accounts,['Nội dung CK',p.memo]];
  let qr;
- if(p.plan.partner20?.contact&&!p.plan.to&&!p.plan.photo20){
+ if(p.memoOnly&&!p.plan.photo20){
+  const {memoQR}=await import('./memo-qr.js');
+  qr=memoQR(p.memo);
+  entries.push(['QR văn bản','Chỉ chứa nội dung CK']);
+ }
+ if(!p.memoOnly&&p.plan.partner20?.contact&&!p.plan.to&&!p.plan.photo20){
   const data=await (ctx.rpc||googleRpc)({op:'f11_read'});
   const v=recipient(data,p.plan.partner20,ctx.env);
   const config={QV_PAYMENT_BANK_NAME:v.bank,QV_PAYMENT_BANK_BIN:v.bin,QV_PAYMENT_ACCOUNT:v.account,QV_PAYMENT_ACCOUNT_NAME:v.holder};
   qr=(await (await import('../invoice-payment.js')).createWirePayment(p.memo,p.plan.amount,config)).qrDataUri;
   entries.push(['Chủ tài khoản',v.holder]);
  }
- const receiving=!p.plan.photo20&&receivingConfig(ctx.env,p.plan.to,p.tail);
+ const receiving=!p.memoOnly&&!p.plan.photo20&&receivingConfig(ctx.env,p.plan.to,p.tail);
  if(receiving){
   const result=await (await import('../invoice-payment.js')).createWirePayment(p.memo,p.plan.amount,receiving);
   qr=result.qrDataUri;
@@ -67,7 +72,7 @@ async function display(ctx,p){
    await new Promise(resolve=>setTimeout(resolve,2500));await send();
   }
  }catch{await say(ctx,'Chưa gửi được ảnh phiếu. Dùng /phieucho để xem lại.')}
- await say(ctx,[p.code+' · '+title,money(p.plan.amount),capital&&reason+' · '+p.plan.note,capital&&!p.plan.photo20&&!qr&&'🟡 Chưa có QR được xác minh cho quỹ nhận.',...p.accounts.map(a=>a.join(' · ')),status,p.plan.photo20?'':'Nội dung CK · '+p.memo,p.plan.photo20?'':'Chuyển xong, gửi lại ảnh thành công.'].filter(Boolean).join('\n'),p.plan.photo20?actions(p):[[{text:'Sao chép nội dung CK',copy_text:{text:p.memo}}],...actions(p)]);
+ await say(ctx,[p.code+' · '+title,money(p.plan.amount),capital&&reason+' · '+p.plan.note,p.memoOnly&&'QR chỉ chứa nội dung CK. Tự nhập tài khoản nhận và số tiền.',capital&&!p.plan.photo20&&!qr&&'🟡 Chưa có QR được xác minh cho quỹ nhận.',...p.accounts.map(a=>a.join(' · ')),status,p.plan.photo20?'':'Nội dung CK · '+p.memo,p.plan.photo20?'':'Chuyển xong, gửi lại ảnh thành công.'].filter(Boolean).join('\n'),p.plan.photo20?actions(p):[[{text:'Sao chép nội dung CK',copy_text:{text:p.memo}}],...actions(p)]);
 }
 function publish(rpc,env,id){
  if(rpc!==googleRpc||env.VERCEL_ENV!=='production')return;
@@ -92,12 +97,17 @@ export async function issueWire(ctx,input){
  const to=funds.find(f=>f.id===plan.to),from=funds.find(f=>f.id===plan.from);
  p.accounts=[];
  if(from)p.accounts.push(['Quỹ chi',fundName(from,ctx.env)]);
- if(to)p.accounts.push(['Quỹ nhận',fundName(to,ctx.env)]);
+ if(to)p.accounts.push(ctx.memoOnly?['Quỹ ghi sổ',to.name]:['Quỹ nhận',fundName(to,ctx.env)]);
  if(!to&&plan.partner20)p.accounts.push(['Người nhận',plan.partner20.name+' · '+plan.partner20.bank+' • '+plan.partner20.tail]);
  p.tail=to?suffix(to,ctx.env):plan.partner20?.tail||'';
  p.unit=db.branches.find(b=>b.id===p.branch).name;
  p.kind=from&&to?'NB':to?'PT':'PC';
  if(p.kind==='NB')delete p.share29;
+ if(ctx.memoOnly){
+  check(p.kind!=='NB'&&!plan.photo20&&!plan.partner20,'INVALID_ENTRY');
+  p.memoOnly=true;
+  p.tail='';
+ }
  const date=new Date(p.at+25200000).toISOString().slice(2,10).replaceAll('-','').match(/../g).reverse().join('');
  // Separate namespace from legacy sequential codes.
  p.code=p.kind+'-'+date+'-8'+String(db.revision).padStart(6,'0');
@@ -108,6 +118,9 @@ export async function issueWire(ctx,input){
  if(plan.photo20)await review(ctx,await rpc({op:'f11_read'}),p,{photo20:plan.photo20,value:plan.amount,reference:plan.bankRef},rpc);
  publish(rpc,ctx.env,p.id);
  return true;
+}
+function recipientInfo(img){
+ return 'Người nhận trên ảnh · '+[img.recipient||'Chưa xác định',img.bank,img.tail&&'• '+img.tail].filter(Boolean).join(' · ');
 }
 async function review(ctx,db,p,img,rpc,reportMessage){
  const {plan}=p;
@@ -121,7 +134,8 @@ async function review(ctx,db,p,img,rpc,reportMessage){
   const dest=recipient(db,plan.partner20,ctx.env);
   if(img.accountTag!==accountTag(dest.account,ctx.env))errors.push('Chưa khớp toàn bộ số tài khoản trong danh bạ');
  }
- if(!p.tail||img.tail!==p.tail)errors.push('Tài khoản nhận chưa khớp hoặc thiếu 4 số cuối');
+ if(p.memoOnly&&!img.recipient)errors.push('Chưa đọc được tên người nhận. Kiểm tra ảnh gốc.');
+ if(!p.memoOnly&&(!p.tail||img.tail!==p.tail))errors.push('Tài khoản nhận chưa khớp hoặc thiếu 4 số cuối');
  if(img.photo20.stamp?.includes('/')){const [d,m,y]=img.photo20.stamp.split(' ')[0].split('/');if(y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0')!==plan.day)errors.push('Ngày trên ảnh khác ngày lập phiếu')}
  if(plan.bankRef&&img.reference&&plan.bankRef!==img.reference)errors.push('Mã ngân hàng khác nhau');
  const near=similar(db,{...plan,bankRef:img.reference||plan.bankRef});
@@ -134,8 +148,8 @@ async function review(ctx,db,p,img,rpc,reportMessage){
  });
  const proof={...draft(ctx,p.branch,'wireCheck'),reportMessage,wireId:p.id,img,errors,balances,review:near?.id};
  await append(rpc,db,proof);
- const text=[p.code+' · '+money(plan.amount),plan.note,...balances,img.photo20.stamp,...errors.map(x=>'🟡 '+x),errors.length?'Kiểm tra ảnh gốc hoặc gửi lại ảnh.':'Đã đối chiếu · Chưa ghi sổ'].filter(Boolean).join('\n');
- await say(ctx,text,[[errors.length?button('Đối chiếu thủ công','manual',proof.id):button('Đúng · Ghi sổ','post',proof.id),button('Sai · Giữ chờ','hold',proof.id)]]);
+ const text=[p.code+' · '+money(plan.amount),plan.note,...balances,p.memoOnly&&recipientInfo(img),p.memoOnly&&'Kiểm tra đúng quỹ và người nhận trên ảnh.',img.photo20.stamp,...errors.map(x=>'🟡 '+x),errors.length?'Kiểm tra ảnh gốc hoặc gửi lại ảnh.':'Đã đối chiếu · Chưa ghi sổ'].filter(Boolean).join('\n');
+ await say(ctx,text,[[errors.length?button('Đối chiếu thủ công','manual',proof.id):p.memoOnly?button('Đúng quỹ và người nhận','verify',proof.id):button('Đúng · Ghi sổ','post',proof.id),button('Sai · Giữ chờ','hold',proof.id)]]);
 }
 export async function matchWire(ctx,db,img){
  const pending=open(db,identity(ctx).id);
@@ -238,9 +252,15 @@ export async function wireAction(ctx){
    check(m.text?.trim()&&m.text.length<=160&&!/[<>\r\n]/.test(m.text));
    const next={...proof,id:randomUUID(),at:Date.now(),reason:m.text.trim()};
    await append(rpc,db,next);
-   return done([p.code,money(p.plan.amount),...proof.balances,...proof.errors,next.reason].join('\n'),[[button('Đúng · Ghi sổ','post',next.id),button('Sai · Giữ chờ','hold',next.id)]]);
+   return done([p.code,money(p.plan.amount),...(p.memoOnly?[recipientInfo(proof.img)]:[]),...proof.balances,...proof.errors,next.reason].join('\n'),[[p.memoOnly?button('Đúng quỹ và người nhận','verify',next.id):button('Đúng · Ghi sổ','post',next.id),button('Sai · Giữ chờ','hold',next.id)]]);
   }
-  check(op==='post'&&(!proof.errors.length||proof.reason)&&Date.now()-proof.at<=600000);
+  check((!proof.errors.length||proof.reason)&&Date.now()-proof.at<=600000);
+  if(op==='verify'&&p.memoOnly&&!proof.recipientConfirmed){
+   const next={...proof,id:randomUUID(),recipientConfirmed:Date.now()};
+   await append(rpc,db,next);
+   return done([p.code,money(p.plan.amount),recipientInfo(proof.img),...proof.balances,'Đã xác nhận quỹ và người nhận · Chưa ghi sổ'].join('\n'),[[button('Đúng · Ghi sổ','post',next.id),button('Sai · Giữ chờ','hold',next.id)]]);
+  }
+  check(op==='post'&&(!p.memoOnly||proof.recipientConfirmed));
   const {plan}=p,img=proof.img;
   const {funds}=project(db,p.branch);
   const balances=funds.filter(f=>[plan.from,plan.to].includes(f.id)).map(f=>fundName(f,env)+' · '+money(f.balance)+' → '+money(f.balance+(plan.from===f.id?-plan.amount:plan.amount)));

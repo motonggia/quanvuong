@@ -119,3 +119,31 @@ await msg('/napquy');await tap('Chủ quán');await msg('6tr',last);assert.match
 await msg('Bổ sung dự phòng',last);assert.match(last.text,/Bổ sung dự phòng/);
 await tap('Hủy');assert.equal(balance(),2980050);
 console.log('PASS 26 /napquy reason and cancellation');
+function checkMemo(kind){
+ const w=db.journal.findLast(x=>x.type==='wireRequest');
+ assert.equal(w.kind,kind);assert.equal(w.memoOnly,true);assert.equal(w.tail,'');
+ assert.equal(last.reply_markup.inline_keyboard[0][0].copy_text.text,w.memo);
+ const img=PNG.sync.read(png);
+ assert.equal(jsQR(img.data,img.width,img.height)?.data,w.memo);
+ return w;
+}
+await msg('/napquy');await tap('Chủ quán');await msg('42k',last);await msg('Vốn',last);
+await tap('Không có số tài khoản');await tap('Đúng');
+checkMemo('PT');
+await msg('33k');await tap('🔴 CHI');await tap('Chi khác');await tap('Không có số tài khoản');await tap('Đúng');
+const plain=checkMemo('PC');
+fixture='chi1.png';
+sample='Chuyển tiền thành công\n33,000 VND\nNGUYEN VAN A\n12345678 • Bank\nNội dung '+plain.memo;
+const before=balance();
+const {matchWire,wireAction}=await import('../server/f11/transfer-first.js');
+const plainContext={rpc,env,chatId:'123',send:async(method,payload)=>{if(method==='sendMessage')last={...payload,chat};return {message_id:1}}};
+await matchWire(plainContext,db,{...extractTransfer(sample),photo20:{fileId:'test32',hash:'c'.repeat(64),stamp:''}});
+assert.match(last.text,/NGUYEN VAN A/);
+assert.ok(!last.text.includes('12345678'));
+const proof=db.journal.at(-1);
+await wireAction({...plainContext,callback:{id:'fake',data:'wf:post:'+proof.id,message:last}});
+assert.equal(balance(),before);
+await wireAction({...plainContext,callback:{id:'verify',data:'wf:verify:'+proof.id,message:last}});
+assert.match(last.text,/Đã xác nhận quỹ/);assert.equal(balance(),before);
+await tap('Đúng · Ghi sổ');assert.equal(balance(),before-33000,last.text);
+console.log('PASS 32 plain QR decoded on PT and PC, explicit recipient check before posting');

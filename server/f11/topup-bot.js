@@ -77,7 +77,7 @@ export async function topupBot({m,callback,chatId,env,send,rpc=googleRpc}){
    text.push('▪ '+label(o.to)+' · '+money(d.beforeTo)+' → '+money(d.beforeTo+d.value));
    if(d.shortfall)text.push('🔴 Thiếu '+money(d.shortfall)+' ở THU. Ghi sổ sẽ làm số dư âm.');
    text.push('🟡 Chưa ghi sổ · Hiệu lực 10 phút');
-   return say(text.join('\n'),[[button(w?'Xác nhận lần hai':wireEnabled(env)?'Đúng · Duyệt phiếu':d.photo20?'Đúng · Xác nhận ghi sổ':'Xác nhận ghi sổ · Đúng',w?'again':'confirm',w||d.id),button('Hủy','cancel',d.id)],[button('Sai · Sửa','edit',d.id),button('Chọn lại nguồn','redo',d.id)]]);
+   return say(text.join('\n'),[[button(w?'Xác nhận lần hai':wireEnabled(env)?'Đúng · Duyệt phiếu':d.photo20?'Đúng · Xác nhận ghi sổ':'Xác nhận ghi sổ · Đúng',w?'again':'confirm',w||d.id),button('Hủy','cancel',d.id)],...(wireEnabled(env)&&!o.from&&!d.photo20?[[button('Không có số tài khoản','plain',d.id)]]:[]),[button('Sai · Sửa','edit',d.id),button('Chọn lại nguồn','redo',d.id)]]);
   };
   if(pic||form){
    const k=(pic||form)[1],step=Number((pic||form)[2]||1);
@@ -136,10 +136,14 @@ export async function topupBot({m,callback,chatId,env,send,rpc=googleRpc}){
   }
   const warning=op==='again'&&db.journal.find(r=>r.type==='topupWarning'&&r.id===id);
   const d=db.journal.find(r=>r.type==='topupDraft'&&r.id===(warning?warning.topupId:id));
-  if(!d||!['confirm','again','cancel','edit','redo','different'].includes(op))return expired();
+  if(!d||!['plain','plainyes','confirm','again','cancel','edit','redo','different'].includes(op))return expired();
   const choice=choices.find(c=>c.b.id===d.branch&&c.to.id===d.destination&&(c.from?.id||null)===d.origin);
   if(!choice)return expired();
   if(db.journal.some(x=>x.type==='wireRequest'&&x.plan.topupId===d.id))return say('Phiếu đã lập. Kiểm tra /phieucho hoặc /quytien.');
+  if(op==='plain'||op==='plainyes'){
+   if(!wireEnabled(env)||d.origin||d.photo20||d.actor!=='tg:'+chatId)return expired();
+   if(op==='plain')return say([label(choice.to),money(d.value),d.memo,'Không có số tài khoản · QR chỉ chứa nội dung CK','Chưa ghi sổ'].filter(Boolean).join('\n'),[[button('Đúng · Duyệt phiếu','plainyes',d.id),button('Hủy','cancel',d.id)]]);
+  }
   if(op==='different')return d.review?preview(choice,d,null,true):expired();
   const submit=(type,extra={})=>write(d.branch,type,{topupId:d.id,...(d.review?{review:d.review}:{}),...extra},key('post',type,d.id));
   if(op==='edit'||op==='redo'){
@@ -158,7 +162,7 @@ export async function topupBot({m,callback,chatId,env,send,rpc=googleRpc}){
   if(op==='again'&&!warning)return expired();
   if(wireEnabled(env)){
    const type=d.origin?'transfer':'capital';
-   return await issueWire({rpc,env,chatId,send},{id:key('post',type,d.id),branch:d.branch,confirmed:true,type,revision:db.revision,topupId:d.id,...(d.review?{review:d.review}:{}),...(warning?{warning:warning.id}:{})});
+   return await issueWire({rpc,env,chatId,send,memoOnly:op==='plainyes'},{id:key('post',type,d.id),branch:d.branch,confirmed:true,type,revision:db.revision,topupId:d.id,...(d.review?{review:d.review}:{}),...(warning?{warning:warning.id}:{})});
   }
   const result=await submit(d.origin?'transfer':'capital',warning?{warning:warning.id}:{});
   return say((result.duplicate?'Đã ghi trước đó.':'Đã ghi sổ.')+'\n'+label(choice.to)+' · Số dư sau giao dịch '+money(d.beforeTo+d.value)+'\n/quytien để xem số dư hiện tại.',manageRows(key('post',d.origin?'transfer':'capital',d.id),d.photo20));
