@@ -1,3 +1,4 @@
+import {interpretOwner} from '../server/owner-intent.js';
 import {directory} from '../server/f11/directory.js';
 import {wireAction} from '../server/f11/transfer-first.js';
 import {intake} from '../server/f11/cash-intake.js';
@@ -29,7 +30,7 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
   if(Buffer.byteLength(raw)>65536)return reply('invalid',413);
   update=JSON.parse(raw);
  }catch{return reply('invalid',400)}
- const m=update?.message,callback=update?.callback_query;
+ let m=update?.message,callback=update?.callback_query;
  if(!!m===!!callback||m?.sender_chat)return reply('ignored');
  const chat=m?.chat||callback?.message?.chat,sender=m?.from||callback?.from;
  const manager=String(env.TELEGRAM_MANAGER_CHAT_ID||''),group=String(env.TELEGRAM_GROUP_CHAT_ID||'');
@@ -57,6 +58,11 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
   }catch{return reply('delivery_pending',503)}
  }
  if(ownerPrivate&&env.QV_FINANCE11==='true'){
+  try{
+   const intent=await interpretOwner(m,callback,env,send,chatId);
+   if(intent===true)return reply('sent');
+   if(intent){m=intent;callback=undefined}
+  }catch{return reply('delivery_pending',503)}
   try{if(await directory({m,callback,chatId,env,send,rpc,read,ocr}))return reply('sent');if(await wireAction({m,callback,chatId,env,send,rpc}))return reply('sent');if(await intake({m,callback,chatId,env,send,rpc,modelFetch}))return reply('sent');if(await topupBot({m,callback,chatId,env,send,rpc}))return reply('sent')}
   catch{return reply('delivery_pending',503)}
  }

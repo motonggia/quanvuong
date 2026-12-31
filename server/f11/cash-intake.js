@@ -25,8 +25,13 @@ const valid=s=>s&&s.length<=90&&!/[<>\r\n]/.test(s);
 export async function intake({m,callback,chatId,send,env,rpc=googleRpc,image,modelFetch}){
  if(chatId!==String(env.TELEGRAM_MANAGER_CHAT_ID))return false;
  if(!image&&await splitExpense({m,callback,chatId,send,env,rpc}))return true;
- const text=m?.text?.trim()||'',parent=m?.reply_to_message;
- const reply=parent?.from?.is_bot&&String(parent.from.id)===env.TELEGRAM_BOT_TOKEN.split(':')[0]&&parent.text?.match(/#QVT ([\w-]{14}):(\d+)/);
+ let text=m?.text?.trim()||'',parent=m?.reply_to_message;
+ let reply=parent?.from?.is_bot&&String(parent.from.id)===env.TELEGRAM_BOT_TOKEN.split(':')[0]&&parent.text?.match(/#QVT ([\w-]{14}):(\d+)/);
+ const edit=text.match(/^sửa (?:thành|số tiền thành)\s+(\d[\d.,]*\s*(?:tr|triệu|k|nghìn|ngàn|đ|vnd)?)$/iu);
+ if(edit&&parent?.from?.is_bot&&String(parent.from.id)===env.TELEGRAM_BOT_TOKEN.split(':')[0]&&String(parent.chat?.id)===chatId){
+  reply=parent.reply_markup?.inline_keyboard?.flat().map(b=>b.callback_data?.match(/^tc:([\w-]{14}):(\d+):fix$/)).find(Boolean);
+  if(reply)text=edit[1];
+ }
  const cb=callback?.data?.match(/^tc:([\w-]{14}):(\d+):(\w+)$/);
  const line=!parent&&text.match(/^(?:(?:thu|chi|nạp|chuyển)\s+)?(\d[\d.,]*\s*(?:tr|k|đ|vnd)?)(?:\s+(.+))?$/i);
  let natural;
@@ -48,6 +53,7 @@ export async function intake({m,callback,chatId,send,env,rpc=googleRpc,image,mod
   if(cb)await send('answerCallbackQuery',{callback_query_id:callback.id}).catch(()=>{});
   const s=step?await state({read:true}):natural||image||{value:amount(line[1]),memo:valid(line[2])?line[2]:''};
   if(!s||step&&(s.step!==step||s.done))return stale();
+  if(edit&&reply&&s.entry){delete s.entry;s.field="value";s.natural=true;delete s.warned}
   const save=()=>state({expected:step,next:{...s,step:step+1}});
   const show=async(title,rows=[],field='')=>{
    s.field=field;

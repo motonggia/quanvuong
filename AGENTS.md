@@ -73,6 +73,7 @@
 | 40 | Rút gọn lập phiếu chi trong chat riêng | Gợi ý loại chi từ lý do, giữ bước duyệt | Đạt cách ly với AI mô phỏng | Xác minh trên Telegram và DeepSeek. Mốc trước d810fe6. |
 | 41 | Đọc lại vùng nội dung CK khi mã không khớp, hỗ trợ /khopphieu | Đã thử OCR ảnh mẫu và hai phiếu cùng tiền | Đạt cách ly | Xác minh ảnh gốc Telegram. Mốc trước ffd999d. |
 | 42 | Menu riêng chủ quán /khopphieu | Bổ sung cuối menu, giữ lệnh cũ | Kiểm tra getMyCommands khi triển khai | Xác minh hiển thị trên thiết bị. |
+| 43 | Nhận diện ý định trong chat riêng | Hỏi lại khi thiếu dữ liệu, đọc số dư và công nợ, nhập nhiều món, sửa tiền nháp | Đạt cách ly | Xác minh Telegram. Mốc trước 86ca1ae. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 

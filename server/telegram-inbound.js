@@ -34,6 +34,15 @@ export function parseInbound(text,stock){
  const lines=input.slice(1);if(!lines.length||lines.length>100)throw Error('INVALID_INBOUND');
  const results=[],seen=new Set();
  for(const l of lines){
+  const leading=l.match(/^(\d{1,7}(?:[.,]\d{1,3})?)\s*(.+)$/);
+  if(leading){
+   const [,amount,rest]=leading;
+   const [unit,...name]=rest.trim().split(/\s+/);
+   const withUnit=name.length&&stock.some(x=>matchesUnit(x,unit));
+   const item=find(stock,withUnit?name.join(' '):rest.trim());
+   if(seen.has(item.sku))throw Error('DUPLICATE_PRODUCT');
+   seen.add(item.sku);results.push(parseAmount(amount+(withUnit?' '+unit:''),item));continue;
+  }
   const m=l.match(/^(.*?)\s+(\d{1,7}(?:[.,]\d{1,3})?\s*(?:[^0-9| ]+)?\s*(?:\|\s*(?:tồn trước|ton truoc)\s*\d{1,7}(?:[.,]\d{1,3})?\s*(?:[^0-9| ]+)?)?)$/i);
   if(!m)throw Error('INVALID_INBOUND');
   const item=find(stock,m[1]);if(seen.has(item.sku))throw Error('DUPLICATE_PRODUCT');seen.add(item.sku);

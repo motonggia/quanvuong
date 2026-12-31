@@ -68,6 +68,16 @@ export async function conversation(ctx){
  const q=norm(raw.replace(/chị(?=\s)/giu,'nguoi'));
  if(/doanh thu|doanh so|thu chi hom|bao cao|loi nhuan|huong dan|tu van|vi du|gia su|soan tin|gia von/.test(q))return;
  const answer=async text=>{await send('sendMessage',{chat_id:chatId,text,protect_content:true});return true};
+ const short=raw.match(/^chi\s+(?:cho\s+)?([\p{L} ]+?)\s+(\d[\d.,]*\s*(?:tr|triệu|k|nghìn|ngàn|vnd|đ))(?:\s+(.+))?$/iu);
+ if(short&&env.QV_TRANSFER_FIRST!=='false'&&!/[?@]|\d{6}|\b(?:đừng|hủy|không|hoặc)\s/iu.test(raw)&&!/\d/.test(short[3]||'')&&!/^(?:tien|mua|tra|cho|van hanh|khac|dinh ky)\b/.test(norm(short[1]))){
+  const db=await rpc({op:'f11_read'}),value=readAmount(short[2]),name=norm(short[1]);
+  const hits=contacts(db,env).filter(p=>[p.name,p.holder].some(x=>norm(x)===name||norm(x).endsWith(' '+name)));
+  const memo=short[3]?.trim();
+  if(value&&hits.length===1&&(!memo||memo.length<=90)&&!/\b(tra no|cong no|nha cung cap)\b/.test(q)){
+   const suggestion=memo?await suggestedKind(memo,ctx,db):undefined;
+   if(suggestion||!memo||!/^chi cho /i.test(raw))return {value,partner:hits[0],memo,suggestion,inline:true,dir:'out',natural:true};
+  }
+ }
  const quick=raw.match(/^(?:(?:tạo|lập|xuất)\s+phiếu\s+)?chi\s+(\d[\d.,]*\s*(?:tr|triệu|k|nghìn|ngàn|vnd|đ)?)\s+cho\s+([\p{L} ]+?)[,; ]+\s*(?:nội dung|lý do)\s*:?\s*(.+)$/iu);
  if(quick&&env.QV_TRANSFER_FIRST!=='false'&&!/[?@]|\d{6}/.test(raw)&&quick[3].length<=90&&!/\b(huy|khong|dung lai|vi du|otp|pin|mat khau)\b/.test(q)){
   const db=await rpc({op:'f11_read'}),value=readAmount(quick[1]);

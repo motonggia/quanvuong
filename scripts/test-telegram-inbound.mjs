@@ -20,3 +20,4 @@ console.log('PASS Telegram inbound: item menu, quick multi-line parsing, counted
 const dynamic=[{sku:'MAT-X',name:'Vật tư',unit:'lít',aliases:['litre'],decimals:2,current:0}];
 assert.equal(parseInbound('Nhập kho\nMAT-X 1,25 litre',dynamic)[0].quantity,1.25);
 assert.throws(()=>parseInbound('Nhập kho\nMAT-X 1,253 litre',dynamic));
+assert.deepEqual(parseInbound('/nhapkho\n5kg hành phi\n1,5 kg xôi chín',stock).map(x=>x.quantity),[5,1.5]);
