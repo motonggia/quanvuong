@@ -55,6 +55,7 @@
 | 32 | Phiếu thu, chi không có số tài khoản | QR văn bản chỉ chứa nội dung CK. Kiểm tra quỹ và người nhận rồi xác nhận ghi sổ. | Đã giải mã hai ảnh thử và kiểm tra chặn ghi sớm | Nghiệm thu trên phiếu thật. Mốc trước 3a29596. |
 | 33 | Chính sách tài chính V1.1 | Giữ chính sách hiện có | Chờ chốt | Chốt mô hình 3C, giá vốn, công nợ và ngày hiệu lực. |
 | 34 | Chi từ câu lệnh văn bản, hỏi lại tổng hay mỗi phiếu khi đọc sai | Gộp 1 hoặc tách 2 phiếu không tài khoản, mặc định quỹ CHI Bếp và Chi khác, sửa trước duyệt | Đã kiểm thử cách ly | Nghiệm thu trên Telegram riêng. Mốc trước 04fab4e. |
+| 35 | Đọc SỐ TIỀN phiếu chi và kiểm tra mã QR văn bản khi ghép ảnh | Kiểm thử cách ly | Chờ nghiệm thu Telegram | Đối chiếu trên ảnh gốc. Mốc trước 9a0c8e6. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 

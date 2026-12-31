@@ -11,7 +11,7 @@ export function amount(text,transfer){
  for(let i=0;i<lines.length;i++){
   let s=lines[i];
   if(/\bphi\b|so du|giam gia|tien thua|truoc thue|tien khach dua|tam tinh|hoan tien/.test(s))continue;
-  const named=label.test(s);
+  const named=label.test(s)||(!transfer&&/^[\s|:–-]*so tien\s*[:：]?\s*(?:[\d., ]+\s*(?:d|vnd|₫)?)?\s*$/.test(s)&&lines.some(x=>/phieu chi|pc[- ]?\d{6}|bang chu/.test(x)));
   if(named&&!/\d/.test(s))s+=' '+(lines[i+1]||'');
   if(!named&&(!transfer||!/(vnd|d\b|₫)/.test(s)))continue;
   const matches=s.match(/\d[\d.,]*\d|\d/g)||[];
@@ -39,7 +39,28 @@ export async function recognize(inputs,extract=amount){
   return values;
  }finally{await worker.terminate()}
 }
-export async function expenseAlbum({m,callback,chatId,env,send,rpc=googleRpc,read=download,ocr=recognize,retryAlbum=false,pairReply=false}){
+export async function checkExpensePair(inputs){
+ const texts=await recognize(inputs,t=>t);
+ const amounts=texts.map((t,i)=>amount(t,i===1));
+ const {default:sharp}=await import('sharp');
+ const {default:jsQR}=await import('jsqr');
+ const {data,info}=await sharp(inputs[0],{limitInputPixels:24000000}).rotate().resize({width:1100,height:1600,fit:'inside',withoutEnlargement:true}).toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true});
+ const qr=jsQR(new Uint8ClampedArray(data),info.width,info.height)?.data;
+ return compareExpenseMemo(qr,texts,amounts);
+}
+export function compareExpenseMemo(qr,texts,amounts){
+ const pc=qr?.trim().match(/^QV\s*PC(\d{6}8\d{6,})$/i)?.[1];
+ if(pc){
+  if(/PC-\d{6}-8\d{6,}|CHƯA GHI SỔ/iu.test(texts[1]))return {warning:'🟡 Ảnh thứ hai có dấu hiệu là phiếu chi. Cần ảnh chuyển khoản để đối chiếu.'};
+  const refs=[...texts[1].matchAll(/\bQV\s*PC\s*(\d{6}8\d{6,})\b/gi)];
+  if(refs.length!==1)return {warning:'🟡 Chưa xác minh được mã phiếu trên ảnh chuyển khoản. Tạm khóa lưu.'};
+  if(refs[0][1]!==pc)return {warning:'🔴 Mã chuyển khoản khác mã QR phiếu chi. Kiểm tra lại cặp ảnh. Tạm khóa lưu.'};
+ }else if(!qr&&/QV\s*PC|PC-\d{6}-8\d{6,}/i.test(texts[0])){
+  return {warning:'🟡 Chưa xác minh được mã QR phiếu chi. Tạm khóa lưu.'};
+ }
+ return amounts;
+}
+export async function expenseAlbum({m,callback,chatId,env,send,rpc=googleRpc,read=download,ocr=checkExpensePair,retryAlbum=false,pairReply=false}){
  const sign=s=>createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(chatId+'|'+s).digest('base64url').slice(0,12);
  const say=(text,rows=[])=>send('sendMessage',{chat_id:chatId,text,reply_markup:{inline_keyboard:rows}});
  const expired=()=>say('Bộ ảnh đã thay đổi hoặc hết hạn. Dùng tin mới nhất hoặc gửi lại đúng hai ảnh.');
@@ -75,6 +96,7 @@ export async function expenseAlbum({m,callback,chatId,env,send,rpc=googleRpc,rea
   const inputs=await Promise.all(a.files.map(f=>read(f.file,send,env)));
   if(hash(inputs[0])===hash(inputs[1]))return say('Hai ảnh giống nhau. Gửi lại hóa đơn trước, chuyển khoản sau.');
   const amounts=await ocr(inputs).catch(()=>[null,null]);
+  if(amounts.warning)return say(amounts.warning);
   console.log(amounts.includes(null)?'QV_ALBUM_NEEDS_INPUT':'QV_ALBUM_READ');
   a=await state({rev:a.rev,amounts});
  }else{

@@ -250,3 +250,14 @@ for(const [index,b] of layout.slice(-3,-1).flat().entries()){
 }
 assert.equal(bookDb.journal.length,2);
 console.log('PASS original 16 owner buttons and callbacks preserved, three new actions appended');
+assert.equal(amount('| SỐ TIỀN 200.000đ\nBằng chữ Hai trăm nghìn đồng.',false),200000);
+assert.equal(amount('PHIẾU CHI\nSỐ TIỀN\n375.500đ',false),375500);
+assert.equal(amount('Chuyển tiền thành công\nSố tiền 200.000đ',false),null);
+assert.equal(amount('PHIẾU CHI\nSỐ TIỀN 200.000đ\nTổng tiền 100.000đ',false),null);
+console.log('PASS 35 expense amount, transfer isolation and conflicting totals');
+const {compareExpenseMemo}=await import('../server/expense-album.js');
+const compareMemo=t=>compareExpenseMemo('QV PC0101268000001',['PHIẾU CHI',t],[200000,200000]);
+assert.deepEqual(compareMemo('Nội dung QV PC0101268000001'),[200000,200000]);
+assert.match(compareMemo('QV PC0101268000002').warning,/khác/);
+assert.match(compareMemo('QV PC0X01268000001').warning,/Chưa xác minh/);
+console.log('PASS 35 matched, crossed and unreadable expense references');
