@@ -135,8 +135,10 @@ async function review(ctx,db,p,img,rpc,reportMessage){
   const dest=recipient(db,plan.partner20,ctx.env);
   if(img.accountTag!==accountTag(dest.account,ctx.env))errors.push('Chưa khớp toàn bộ số tài khoản trong danh bạ');
  }
- if(p.memoOnly&&!img.recipient)errors.push('Chưa đọc được tên người nhận. Kiểm tra ảnh gốc.');
- if(!p.memoOnly&&(!p.tail||img.tail!==p.tail))errors.push('Tài khoản nhận chưa khớp hoặc thiếu 4 số cuối');
+ const matched=img.success&&img.memo===p.memo.replace(' ','')&&img.value===plan.amount;
+ const receiptMatch=matched&&p.kind==='PT'&&!plan.partner20;
+ if(p.memoOnly&&!img.recipient&&!matched)errors.push('Chưa đọc được tên người nhận. Kiểm tra ảnh gốc.');
+ if(!p.memoOnly&&!receiptMatch&&(!p.tail||img.tail!==p.tail))errors.push('Tài khoản nhận chưa khớp hoặc thiếu 4 số cuối');
  if(img.photo20.stamp?.includes('/')){const [d,m,y]=img.photo20.stamp.split(' ')[0].split('/');if(y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0')!==plan.day)errors.push('Ngày trên ảnh khác ngày lập phiếu')}
  if(plan.bankRef&&img.reference&&plan.bankRef!==img.reference)errors.push('Mã ngân hàng khác nhau');
  const near=similar(db,{...plan,bankRef:img.reference||plan.bankRef});
@@ -149,7 +151,8 @@ async function review(ctx,db,p,img,rpc,reportMessage){
  });
  const proof={...draft(ctx,p.branch,'wireCheck'),reportMessage,wireId:p.id,img,errors,balances,review:near?.id};
  await append(rpc,db,proof);
- const text=[p.code+' · '+money(plan.amount),plan.note,...balances,p.memoOnly&&recipientInfo(img),p.memoOnly&&'Kiểm tra đúng quỹ và người nhận trên ảnh.',img.photo20.stamp,...errors.map(x=>'🟡 '+x),errors.length?'Kiểm tra ảnh gốc hoặc gửi lại ảnh.':'Đã đối chiếu · Chưa ghi sổ'].filter(Boolean).join('\n');
+ const text=[p.code+' · '+money(plan.amount),matched&&'🟢 Khớp nội dung CK và số tiền',plan.note,...balances,
+  receiptMatch&&!p.memoOnly&&(!p.tail||img.tail!==p.tail)&&('🟡 Kiểm tra người nhận trước khi ghi sổ · '+recipientInfo(img)),p.memoOnly&&recipientInfo(img),p.memoOnly&&'Kiểm tra đúng quỹ và người nhận trên ảnh.',img.photo20.stamp,...errors.map(x=>'🟡 '+x),errors.length?'Kiểm tra ảnh gốc hoặc gửi lại ảnh.':'Đã đối chiếu · Chưa ghi sổ'].filter(Boolean).join('\n');
  await say(ctx,text,[[errors.length?button('Đối chiếu thủ công','manual',proof.id):p.memoOnly?button('Đúng quỹ và người nhận','verify',proof.id):button('Đúng · Ghi sổ','post',proof.id),button('Sai · Giữ chờ','hold',proof.id)]]);
 }
 export async function matchWire(ctx,db,img){

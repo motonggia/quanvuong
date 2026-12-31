@@ -22,8 +22,12 @@ export function extractTransfer(raw,tag){
  const candidate=lines[at-1]?.trim();
  const recipient=candidate&&/^[\p{L} ]{4,64}$/u.test(candidate)?candidate:undefined;
  const bank=at>=0?lines[at].split(accounts[0])[1]?.match(/^[^\p{L}]*([\p{L}]{2,28})/u)?.[1]:undefined;
- const memo=body.match(/\bqv[\s-]*(pt|pc|nb)[\s-]*(\d{6})[\s-]*(8\d{6,})\b/i);
- return {success:true,...(accounts.length===1&&typeof tag==='function'?{accountTag:tag(accounts[0])}:{}),memo:memo?('QV'+memo[1]+memo[2]+memo[3]).toUpperCase():undefined,recipient,bank,value:amount(body,true),reference:ref?.toUpperCase(),stamp:match?.[1],tail:accounts.length===1?accounts[0].slice(-4):null};
+ // Prefer the transfer description. Never pick the first of competing codes.
+ const description=body.split(/\bnoi dung\b/).slice(1).join('\n')||body;
+ const codes=[...description.matchAll(/\bqv[\s-]*(pt|pc|nb)[\s-]*((?:\d[ \t-]*){6}8(?:[ \t-]*\d){6,})\b/gi)];
+ const ids=new Set(codes.map(m=>'QV'+m[1].toUpperCase()+m[2].replace(/\D/g,'')));
+ const memo=ids.size===1?[...ids][0]:undefined;
+ return {success:true,...(accounts.length===1&&typeof tag==='function'?{accountTag:tag(accounts[0])}:{}),memo,recipient,bank,value:amount(body,true),reference:ref?.toUpperCase(),stamp:match?.[1],tail:accounts.length===1?accounts[0].slice(-4):null};
 }
 export const token20=(env,s)=>createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(env.TELEGRAM_MANAGER_CHAT_ID+'|'+s).digest('base64url').slice(0,14);
 export async function photoMenu({m,env,send,chatId,rpc=googleRpc,read=download,ocr=recognize}){

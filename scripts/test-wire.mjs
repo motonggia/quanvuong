@@ -176,3 +176,21 @@ await tap('Hủy nháp');await tap('Tổng 200k',clarify);assert.match(last.text
 await msg(spoken);await tap('Tổng 200k');assert.match(last.text,/2 phiếu chi × 100k · Tổng 200k/);
 await tap('Hủy nháp');assert.equal(balance(),originalBalance);assert.equal(wires().length,count+3);
 console.log('PASS 34 speech ambiguity each vs total, cancel and stale');
+const transferText=(memo,v='200,000')=>'Chuyển tiền thành công\n'+v+' VND\nNội dung '+memo;
+for(const item of pair){
+ const img=extractTransfer(transferText(item.memo));
+ await matchWire(plainContext,db,{...img,photo20:{fileId:'sample',hash:item.id.repeat(2),stamp:''}});
+ assert.ok(last.text.includes(item.code)&&last.text.includes('Khớp nội dung CK'),last.text);
+ assert.equal(last.reply_markup.inline_keyboard[0][0].text,'Đúng quỹ và người nhận');
+}
+assert.equal(extractTransfer(transferText(pair.map(x=>x.memo).join(' '))).memo,undefined);
+const pt={...p,id:'a'.repeat(32),code:'PT-010126-8000099',memo:'QV PT0101268000099',plan:{...p.plan,amount:10000000}};
+const testDb={...db,journal:[...db.journal,pt]};
+for(const tail of [null,'9999']){
+ const img=extractTransfer(transferText('QV PT010126 8000099','10,000,000'));
+ await matchWire({...plainContext,rpc:async x=>{if(x.op==='f11_read')return testDb;return {ok:true}}},testDb,{...img,tail,photo20:{fileId:'test',hash:'9'.repeat(64),stamp:''}});
+ assert.match(last.text,/Khớp nội dung CK/);
+ assert.equal(last.reply_markup.inline_keyboard[0][0].text,'Đúng · Ghi sổ',last.text);
+}
+assert.equal(balance(),originalBalance);
+console.log('PASS 37 two equal expenses and one receipt by memo, ambiguous codes rejected, no automatic posting');

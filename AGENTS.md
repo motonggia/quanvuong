@@ -56,6 +56,7 @@
 | 33 | Chính sách tài chính V1.1 | Giữ chính sách hiện có | Chờ chốt | Chốt mô hình 3C, giá vốn, công nợ và ngày hiệu lực. |
 | 34 | Chi từ câu lệnh văn bản, hỏi lại tổng hay mỗi phiếu khi đọc sai | Gộp 1 hoặc tách 2 phiếu không tài khoản, mặc định quỹ CHI Bếp và Chi khác, sửa trước duyệt | Đã kiểm thử cách ly | Nghiệm thu trên Telegram riêng. Mốc trước 04fab4e. |
 | 35 | Đọc SỐ TIỀN phiếu chi và kiểm tra mã QR văn bản khi ghép ảnh | Kiểm thử cách ly | Chờ nghiệm thu Telegram | Đối chiếu trên ảnh gốc. Mốc trước 9a0c8e6. |
+| 37 | Ưu tiên nội dung CK khi đối chiếu phiếu | Hai PC cùng tiền, PT thiếu đuôi tài khoản, chống trùng | Đạt cách ly | Nghiệm thu qua Telegram riêng. Mốc trước 8a64618. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 
