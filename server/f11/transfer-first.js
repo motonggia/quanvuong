@@ -74,13 +74,13 @@ async function display(ctx,p){
  }catch{await say(ctx,'Chưa gửi được ảnh phiếu. Dùng /phieucho để xem lại.')}
  await say(ctx,[p.code+' · '+title,money(p.plan.amount),capital&&reason+' · '+p.plan.note,p.memoOnly&&'QR chỉ chứa nội dung CK. Tự nhập tài khoản nhận và số tiền.',capital&&!p.plan.photo20&&!qr&&'🟡 Chưa có QR được xác minh cho quỹ nhận.',...p.accounts.map(a=>a.join(' · ')),status,p.plan.photo20?'':'Nội dung CK · '+p.memo,p.plan.photo20?'':'Chuyển xong, gửi lại ảnh thành công.'].filter(Boolean).join('\n'),p.plan.photo20?actions(p):[[{text:'Sao chép nội dung CK',copy_text:{text:p.memo}}],...actions(p)]);
 }
-function publish(rpc,env,id){
- if(rpc!==googleRpc||env.VERCEL_ENV!=='production')return;
- const work=import('../slip-jobs.js').then(j=>j.shareWire(rpc,env,id)).catch(()=>console.warn('QV_WIRE_SHARE_PENDING'));
+export function publish(rpc,env,...ids){
+ if(!ids.length||rpc!==googleRpc||env.VERCEL_ENV!=='production')return;
+ const work=import('../slip-jobs.js').then(async j=>{for(const id of ids)await j.shareWire(rpc,env,id)}).catch(()=>console.warn('QV_WIRE_SHARE_PENDING'));
  try{waitUntil(work)}catch{console.warn('QV_WIRE_SHARE_DEFERRED')}
 }
-export async function issueWire(ctx,input){
- const rpc=ctx.rpc||googleRpc,db=await rpc({op:'f11_read'}),actor=identity(ctx);
+export async function issueWire(ctx,input,snapshot){
+ const rpc=ctx.rpc||googleRpc,db=snapshot||await rpc({op:'f11_read'}),actor=identity(ctx);
  const id=digest('wire:'+input.id);
  const existing=db.journal.find(x=>x.id===id);
  if(existing){
@@ -114,9 +114,10 @@ export async function issueWire(ctx,input){
  p.memo='QV '+p.code.replaceAll('-','');
  check(!db.journal.some(e=>e.code===p.code),'CONFLICT');
  await append(rpc,db,p);
+ if(ctx.batch)ctx.batch.push(p.id);
  await display(ctx,p);
  if(plan.photo20)await review(ctx,await rpc({op:'f11_read'}),p,{photo20:plan.photo20,value:plan.amount,reference:plan.bankRef},rpc);
- publish(rpc,ctx.env,p.id);
+ if(!ctx.batch)publish(rpc,ctx.env,p.id);
  return true;
 }
 function recipientInfo(img){

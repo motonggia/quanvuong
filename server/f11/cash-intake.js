@@ -1,3 +1,4 @@
+import {splitExpense} from './split-expense.js';
 import {conversation,readAmount,namedDebts} from './conversation.js';
 import {contacts} from './directory.js';
 import {issueWire,bankEntry,wireEnabled} from './transfer-first.js';
@@ -23,6 +24,7 @@ const amount=s=>parseTopup(s.replace(/(?:đ|vnd)$/i,'').trim().replace(/^(\d{1,3
 const valid=s=>s&&s.length<=90&&!/[<>\r\n]/.test(s);
 export async function intake({m,callback,chatId,send,env,rpc=googleRpc,image}){
  if(chatId!==String(env.TELEGRAM_MANAGER_CHAT_ID))return false;
+ if(!image&&await splitExpense({m,callback,chatId,send,env,rpc}))return true;
  const text=m?.text?.trim()||'',parent=m?.reply_to_message;
  const reply=parent?.from?.is_bot&&String(parent.from.id)===env.TELEGRAM_BOT_TOKEN.split(':')[0]&&parent.text?.match(/#QVT ([\w-]{14}):(\d+)/);
  const cb=callback?.data?.match(/^tc:([\w-]{14}):(\d+):(\w+)$/);

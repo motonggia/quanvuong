@@ -53,6 +53,8 @@
 | 30 | BC01–03 | Phiếu trong ngày, chốt cũ, vốn, nội bộ và treo qua ngày | Kiểm thử lịch giả lập | Theo dõi 06h, 14h, 22h. |
 | 31 | Duyệt và hủy | Chỉ Telegram riêng chủ quán, xác nhận trước khi ghi sổ hoặc hủy | Kiểm thử cách ly | Nghiệm thu thao tác thật. Mốc khôi phục 29–31 là 151388f, giữ lịch sử. |
 | 32 | Phiếu thu, chi không có số tài khoản | QR văn bản chỉ chứa nội dung CK. Kiểm tra quỹ và người nhận rồi xác nhận ghi sổ. | Đã giải mã hai ảnh thử và kiểm tra chặn ghi sớm | Nghiệm thu trên phiếu thật. Mốc trước 3a29596. |
+| 33 | Chính sách tài chính V1.1 | Giữ chính sách hiện có | Chờ chốt | Chốt mô hình 3C, giá vốn, công nợ và ngày hiệu lực. |
+| 34 | Chi từ câu lệnh văn bản | Gộp 1 hoặc tách 2 phiếu không tài khoản, mặc định quỹ CHI Bếp và Chi khác, sửa trước duyệt | Đã kiểm thử cách ly | Nghiệm thu trên Telegram riêng. Mốc trước 04fab4e. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 
