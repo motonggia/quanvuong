@@ -30,6 +30,10 @@ export function validateInvoiceDelivery(delivery){
   address:text(delivery?.address,104),time:text(delivery?.time,5)
  };
  if(!/^0\d{9}$/.test(result.phone)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(result.time))throw Error('INVOICE_FIELD_INVALID');
+ if(delivery.day!==undefined){
+  if(typeof delivery.day!=='string'||!dayValid(delivery.day))throw Error('INVOICE_FIELD_INVALID');
+  result.day=delivery.day;
+ }
  return result;
 }
 function rows(lines){
@@ -67,11 +71,13 @@ export function renderInvoiceV116({code,day,delivery,lines,total,bank=null,previ
  const d=legacy?{name:text(delivery.name,56),phone:text(delivery.phone,10),address:text(delivery.address,104),time:'—'}:validateInvoiceDelivery(delivery),r=rows(lines),p=payment(bank,preview);
  if(!integer(total)||total!==r.sum)throw Error('INVOICE_TOTAL_INVALID');
  let h=TEMPLATE;
- h=one(h,'QV2812001 — 28.12.2026',esc(invoiceNumber(code))+' — '+day.split('-').reverse().join('.'));
+ h=one(h,'QV2812001 — 28.12.2026',esc(invoiceNumber(code))+' — Ngày đặt hàng: '+day.split('-').reverse().join('/'));
  h=one(h,'Nguyễn Văn A',esc(d.name));
  h=one(h,'09xx xxx xxx',esc(d.phone));
  h=one(h,'<span class="num">43</span> Phạm Ngọc Thạch',esc(d.address));
- h=one(h,'>08:30</span>','>'+esc(d.time)+'</span>');
+ h=one(h,'</style>','.customer>div:last-child{grid-template-columns:37mm minmax(0,1fr)}</style>');
+ h=one(h,'Giờ giao hàng:','Ngày giao nhận:');
+ h=one(h,'>08:30</span>','>'+(d.day?d.day.split('-').reverse().join('/'):'Chưa xác định')+' · '+esc(d.time)+'</span>');
  h=h.replace(/<tbody>[\s\S]*?<\/tbody>/,()=>'<tbody>'+r.html+'</tbody>');
  h=one(h,'XXX.XXXđ',vnd(total));
  h=one(h,'[BANK]',esc(p.name));

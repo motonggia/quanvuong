@@ -20,7 +20,7 @@ const h=renderInvoiceV116(input);
 const rows=h.match(/<tbody>([\s\S]*?)<\/tbody>/)[1];
 assert.equal((rows.match(/<tr>/g)||[]).length,18);
 assert.equal((rows.match(/<td class="num center"><\/td><td><\/td>/g)||[]).length,13);
-assert(h.includes('QV 281226 001 — 28.12.2026'));
+assert(h.includes('QV 281226 001 — Ngày đặt hàng: 28/12/2026'));
 assert.equal(h.split('QV 281226 001').length,3);
 assert(h.includes('340.000đ'));
 assert(h.includes('Chưa cấu hình'));

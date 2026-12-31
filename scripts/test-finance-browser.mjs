@@ -15,7 +15,7 @@ for(const role of ['customer','admin']){
  await p.setRequestInterception(true);
  const html=dash.replace('__FINANCE_UI__',()=>role==='admin'?financeUI:'').replace('__QV_USER__',JSON.stringify({username:'test',role}));
  const fake={branches:[{id:'A',active:true,name:'Test'}],ledger:{sales:[],events:[]},journal:[],categories:[]};
- const data={vouchers:[{label:'Don 01',id:'test',ref:'REF',kind:'order',size:1024,at:'2026-12-30T00:00:00+07:00'}],finance11:view(fake,{owner:true},{branch:'A'},Date.now()),finance:financeView({sales:[{id:'D1',amount:5000,paid:0,day:'2026-12-29',customer:'KH'}],events:[],bills:[]}),master:{data:{suppliers:[],items:[{active:true,kind:'product',sku:'P1',name:'Món',batchMode:true}]}},audit:[{id:'DEMO',after:'NEW'}],operations:{text:'Tình trạng gửi thử'}};
+ const data={catalog:{products:[{sku:'P1',name:'Test',price:1000,unit:'kg'}],profile:{name:'Test',phone:'0900000000',address:'Test'},enabled:true,invoiceEnabled:true},vouchers:[{label:'Don 01',id:'test',ref:'REF',kind:'order',size:1024,at:'2026-12-30T00:00:00+07:00'}],finance11:view(fake,{owner:true},{branch:'A'},Date.now()),finance:financeView({sales:[{id:'D1',amount:5000,paid:0,day:'2026-12-29',customer:'KH'}],events:[],bills:[]}),master:{data:{suppliers:[],items:[{active:true,kind:'product',sku:'P1',name:'Món',batchMode:true}]}},audit:[{id:'DEMO',after:'NEW'}],operations:{text:'Tình trạng gửi thử'}};
  p.on('request',r=>r.respond(r.isNavigationRequest()?{contentType:'text/html',body:html}:{contentType:'application/json',body:JSON.stringify(new URL(r.url()).searchParams.has("reportCode")?{text:render("BC14",{},0)}:data[new URL(r.url()).searchParams.get('action')]||[])}));
  await p.goto('https://test.invalid');
  assert.deepEqual(errors,[]);
@@ -45,7 +45,22 @@ for(const role of ['customer','admin']){
  await p.evaluate(()=>auditPage());
  assert.ok((await p.evaluate(()=>document.body.innerText)).includes('Tình trạng gửi thử'));
  await p.waitForSelector('input[placeholder*="Tìm người"]');
- }else assert(!html.includes('function financePage'));
+ }else {
+  assert(!html.includes('function financePage'));
+  await p.setViewport({width:375,height:812,isMobile:true});
+  await p.waitForSelector('input[type=date]',{timeout:4000});
+  const chosen=await p.evaluate(()=>{
+   const click=t=>[...document.querySelectorAll('button')].find(b=>b.textContent.startsWith(t)).click();
+   click('Ngày kia');click('10:00');click('+');
+   return [document.querySelector('input[type=date]').value,document.querySelector('input[type=time]').value];
+  });
+  assert.equal(chosen[1],'10:00');
+  const posted=p.waitForRequest(r=>r.url().includes('action=place'),{timeout:4000});
+  await p.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='ĐẶT HÀNG'&&b.classList.contains('block')).click());
+  const body=JSON.parse((await posted).postData());
+  assert.equal(body.delivery.day,chosen[0]);
+  assert.equal(body.requestId.slice(0,8),chosen[0].replaceAll('-',''));
+ }
  assert.deepEqual(errors,[]);
 }
 console.log('PASS browser dashboard customer, finance and audit');

@@ -85,9 +85,10 @@ console.log('PASS Scheduled report reservation: per-slot and per-recipient dupli
 
 // Invoice creation shares the order atomic batch and the same request-id lock.
 assert.equal(invoke({op:'invoice_capabilities'}).result.version,1);
-const invoiceInput={...body,requestId:randomUUID(),invoice:{name:'KH KIEM THU',phone:'0900000000',address:'Địa chỉ kiểm thử',time:'08:30'}};
+const invoiceInput={...body,requestId:'20270102-0123-8abc-9123-123456789abc',invoice:{day:'2027-01-02',name:'KH KIEM THU',phone:'0900000000',address:'Địa chỉ kiểm thử',time:'08:30'}};
 const before=writes;
 const a=invoke(invoiceInput);assert.equal(a.ok,true);assert.equal(a.result.invoiceCode,'QV20261228-001');assert.equal(writes,before+1);
+assert.equal(invoke({op:'snapshot'}).result[0].find(r=>r[0]===a.result.id)[7],invoiceInput.requestId);
 const retry=invoke(invoiceInput);assert.equal(retry.result.invoiceCode,a.result.invoiceCode);assert.equal(retry.result.duplicate,true);assert.equal(writes,before+1);
 assert.equal(invoke({...invoiceInput,invoice:{...invoiceInput.invoice,time:'09:00'}}).error,'REQUEST_CONFLICT');
 assert.equal(invoke({...invoiceInput,requestId:randomUUID(),lookupOnly:true,invoice:undefined}).result.missing,true);

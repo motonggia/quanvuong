@@ -11,8 +11,11 @@ import {googleRpc,orderEnabled,getHistory,getStock,placeGoogle} from '../server/
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
 const fail=(error,status)=>json({error},status);
 const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import {deliveryDay,vietnamDay} from '../server/delivery-day.js';
 export function validateOrder(body){
  if(!body||typeof body!=='object'||!idPattern.test(body.requestId||'')||!['Tại cửa hàng','Giao tận nơi'].includes(body.receiving)||!Array.isArray(body.lines)||body.lines.length<1||body.lines.length>18)throw Error('INVALID_ORDER');
+ const day=deliveryDay(body.requestId);
+ if((body.delivery?.day??null)!==day)throw Error('INVALID_DATE');
  const seen=new Set();
  const lines=body.lines.map(l=>{
   if(!l||typeof l.sku!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(l.sku)||seen.has(l.sku)||typeof l.quantity!=='number'||!Number.isInteger(l.quantity*2)||l.quantity<=0||l.quantity>999)throw Error('INVALID_ORDER');
@@ -137,7 +140,11 @@ export async function handleOrders(request,loadEnv=getEnvironment){
     try{
      const active=invoiceEnabled();
      if(active){assertInvoiceReady();if(!body.delivery)body.lookupOnly=true}else delete body.delivery;
+     if(body.delivery?.day&&body.delivery.day<vietnamDay()){
+      body.lookupOnly=true;
+     }
      const order=await placeGoogle(user.username,body,rpc);
+     if(order?.missing&&body.delivery?.day)return fail('Ngày giao nhận đã qua. Vui lòng chọn lại ngày.',400);
      if(order?.missing)return fail('Vui lòng điền thông tin nhận hàng và giờ giao trước khi đặt đơn mới.',400);
      if(!order?.id)throw Error('ORDER_RESULT');
      if(active&&body.delivery&&!order.invoiceCode)throw Error('INVOICE_BRIDGE_NOT_READY');

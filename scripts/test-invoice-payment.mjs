@@ -20,7 +20,7 @@ await assert.rejects(createInvoicePayment(code,0,env));
 await assert.rejects(createInvoicePayment(code,total,{}));
 await assert.rejects(createInvoicePayment(code,total,{...env,QV_PAYMENT_ACCOUNT:'bad'}));
 console.log('PASS QR independently decoded: bank, account, total, memo, CRC; no payment sent');
-const invoice={code,day:'2026-12-28',delivery:{name:'Khách Hàng Kiểm Thử',phone:'0900000000',address:'Số 01, ngõ 43 Phạm Ngọc Thạch, Đống Đa, Hà Nội',time:'08:30'},lines:[
+const invoice={code,day:'2026-12-28',delivery:{name:'Khách Hàng Kiểm Thử',phone:'0900000000',address:'Số 01, ngõ 43 Phạm Ngọc Thạch, Đống Đa, Hà Nội',day:'2027-01-02',time:'08:30'},lines:[
  {name:'Xôi chín (gạo nếp cái)',unit:'kg',qty:3,price:26000},
  {name:'Thịt kho (miếng 50g chín)',unit:'miếng',qty:5,price:13000},
  {name:'Trứng ốp',unit:'quả',qty:2,price:4000},

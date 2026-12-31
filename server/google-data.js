@@ -1,3 +1,4 @@
+import {deliveryDay} from './delivery-day.js';
 import {markSlip} from './slip-delivery.js';
 import {waitUntil} from '@vercel/functions';
 import {changesAssistant,scheduleChat} from './assistant-cache.js';
@@ -30,6 +31,13 @@ export async function googleRpc(payload,{url=process.env.QV_BRIDGE_URL,key=proce
    }).catch(()=>console.warn('QV_SLIP_BACKGROUND_FAILED')));
   }catch{console.warn('QV_SLIP_BACKGROUND_UNAVAILABLE')}
  }
+ if(payload.op==='invoice_get'&&data.result?.delivery){
+  const rows=await googleRpc({op:'snapshot'},{url,key,request});
+  const order=assertRows(rows)[0].find(r=>r[0]===payload.id);
+  if(!order)throw Error('INVOICE_CONFLICT');
+  const day=deliveryDay(order[7]);
+  if(day)data.result.delivery.day=day;
+ }
  return data.result;
 }
 const assertRows=rows=>{if(!Array.isArray(rows)||rows.length!==5||rows.some(r=>!Array.isArray(r)||!r.length))throw Error('BRIDGE_RESPONSE');return rows};
@@ -49,7 +57,7 @@ export function dataView(raw){
   daily.set(day,sequence);
   const orderCode=invoiceNumber('QV'+day.replaceAll('-','')+'-'+String(sequence).padStart(3,'0'));
   const ls=lines.get(o[0]);if(!ls?.length||ls.reduce((a,b)=>a+b.amount,0)!==num(o[4]))throw Error('ORDER_TOTAL_CONFLICT');
-  return {id:o[0],orderCode,customer:String(o[3]).slice(3),day,date:o[1],receiving:o[6],amount:o[4],status:o[5]==='Đã xác nhận'?'CONFIRMED':String(o[5]),synced:true,lines:ls};
+  return {id:o[0],...(deliveryDay(o[7])?{deliveryDay:deliveryDay(o[7])}:{}),orderCode,customer:String(o[3]).slice(3),day,date:o[1],receiving:o[6],amount:o[4],status:o[5]==='Đã xác nhận'?'CONFIRMED':String(o[5]),synced:true,lines:ls};
  });
 }
 export function confirmedOrder(raw,id,customer){
