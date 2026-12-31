@@ -72,5 +72,12 @@ export async function preview(rpc,db,user,code,now,analyze){
   Object.assign(m,extra);
  }
  if(analyze)m.analysis=await analyze(m);
- return {code,approved:catalog[code].approved,text:render(code,m,now,configOf(db).thresholds)};
+ let text=render(code,m,now,configOf(db).thresholds);
+ if(['BC01','BC02','BC03'].includes(code)){
+  const {receipts}=await import('./receipts.js');
+  const summary=receipts(db,now);
+  text=text.replace(/(?=■ \d+ \| (?:CẢNH BÁO|PHÂN TÍCH AI) ■)/,()=>summary.text+'\n\n');
+  return {code,approved:catalog[code].approved,text};
+ }
+ return {code,approved:catalog[code].approved,text};
 }

@@ -1,4 +1,5 @@
-import {alertZalo,retryZalo} from './zalo-delivery.js';
+import {attempt,warnOwner} from './slip-delivery.js';
+import {alertZalo} from './zalo-delivery.js';
 import {invoiceNumber} from './invoice-number.js';
 import { createHash } from 'node:crypto';
 import { paymentConfig } from './invoice-payment.js';
@@ -43,7 +44,7 @@ export function photoTargets(env=process.env){
 }
 export async function sendInvoicePhoto(target,invoice,png,{env=process.env,request=fetch}={}){
  if(!photoTargets(env).includes(target))return 'failed';
- if(target==='zalo')return retryZalo(()=>sendZaloPhoto(invoice,png,{env,request}));
+ if(target==='zalo')return (await attempt(()=>sendZaloPhoto(invoice,png,{env,request}),ms=>new Promise(resolve=>setTimeout(resolve,ms)))).at(-1);
  const token=env.TELEGRAM_BOT_TOKEN;
  const chat=target==='manager'?env.TELEGRAM_MANAGER_CHAT_ID:env.TELEGRAM_GROUP_CHAT_ID;
  const base='https://api.telegram.org';
@@ -53,7 +54,7 @@ export async function sendInvoicePhoto(target,invoice,png,{env=process.env,reque
   const res=await request(base+'/bot'+token+'/sendPhoto',{method:'POST',body:f,redirect:'error',signal:AbortSignal.timeout(15000)});
   const j=await res.json();if(res.ok&&j?.ok===true&&j.result?.message_id)return 'sent';
   if(res.status===429||Number(j?.error_code)===429)return 'retry';
-  return res.status>=400&&res.status<500?'failed':'unknown';
+  return res.status>=400&&res.status<500&&res.status!==408&&j?.ok===false?'failed':'unknown';
  }catch{return 'unknown'}
 }
 // Render before claiming so a temporary renderer failure does not lose a notification.
@@ -66,8 +67,12 @@ export async function notifyInvoiceSafely(id,{alert=alertZalo,rpc=googleRpc,env=
   const claim=await rpc({op:'invoice_claim',id,targets});
   if(!claim?.targets?.length)return {status:'already_claimed'};
   if(claim.targets.some(t=>!targets.includes(t)))throw Error('INVOICE_TARGET_INVALID');
-  const states=Object.fromEntries(await Promise.all(claim.targets.map(async t=>[t,await sendInvoicePhoto(t,invoice,png,{env,request})])));
+  const states=Object.fromEntries(await Promise.all(claim.targets.map(async t=>{
+   const send=()=>sendInvoicePhoto(t,invoice,png,{env,request});
+   return [t,t==='zalo'?await send():(await attempt(send,ms=>new Promise(resolve=>setTimeout(resolve,ms)))).at(-1)];
+  })));
   await rpc({op:'invoice_finish',id,states});
+  await warnOwner(invoiceNumber(invoice.code),{owner:states.manager||'sent',group:states.group||'sent'},env,request);
   if(states.zalo&&states.zalo!=='sent')await alert(invoiceNumber(invoice.code),states.zalo,{env,id});
   return {status:Object.values(states).every(v=>v==='sent')?'sent':'partial',states};
  }catch{console.warn('QV_INVOICE_DELIVERY_PENDING');if(targets.includes('zalo'))await alert('Hóa đơn chưa xác minh','unknown',{env,id});return {status:'pending'}}

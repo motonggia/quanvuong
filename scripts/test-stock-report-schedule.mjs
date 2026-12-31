@@ -11,7 +11,7 @@ const calls=[],sent=[],claims=new Map();
 let loads=0,fail='';
 const rpc=async p=>{
  if(p.op==='schedule')return {slots:['06:00','14:00','22:00'],targets:['manager','group','zalo']};
- if(p.op==='f11_read')return {branches:[{id:'S',active:true},{id:'K',active:true}],ledger:{sales:[]},journal:[{type:'policyDraft',branch:'S',kitchen:'K'}]};
+ if(p.op==='f11_read')return {branches:[{id:'S',active:true},{id:'K',active:true}],ledger:{sales:[]},journal:[{type:'wireRequest',actor:'tg:123',id:'a'.repeat(32),code:'PT-TEST',kind:'PT',plan:{amount:1000,note:'Test'},at:Date.parse('2026-12-27T12:00:00Z')},{type:'policyDraft',branch:'S',kitchen:'K'}]};
  if(p.op==='stock'){loads++;return {rows:[[[]],[[]],[[]],[[],['QV08','Hành phi','kg',8,8]],[[]]]}}
  calls.push(p);const s=claims.get(p.slot)||{};
  if(p.op==='stock_report_claim'){
@@ -32,6 +32,10 @@ assert.equal((await(await call(req(),'2026-12-28T01:00:00Z')).json()).status,'sk
 assert.deepEqual(await(await call(req())).json(),{status:'ok',delivered:2,failed:0});
 assert.deepEqual(sent.map(x=>x.chat_id).sort(),['-1000','123']);
 for(const p of sent){assert.match(p.text,/28\/12\/2026 \| 06:10/);assert.match(p.text,/ĐẦU NGÀY/);assert.equal(p.parse_mode,undefined);assert.equal(p.reply_markup.inline_keyboard[0][0].callback_data,'nk:menu');}
+for(const p of sent){
+ assert.match(p.text,/PHIẾU ĐANG TREO/);assert.match(p.text,/PT-TEST/);
+ assert.equal(p.reply_markup.inline_keyboard.flat().some(b=>b.callback_data.startsWith('wf:inspect:')),p.chat_id==='123');
+}
 assert.equal(calls[0].slot,'20261228-06');assert.equal((await(await call(req())).json()).status,'duplicate');assert.equal(sent.length,2);
 fail='TELEGRAM_HTTP_429';
 const afternoon=req('qv-stock','2026-12-28T07:00:00Z');

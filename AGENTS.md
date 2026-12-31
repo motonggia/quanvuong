@@ -49,6 +49,9 @@
 | 26 | Bổ sung quỹ | Nhập lý do, đổi nội dung phiếu chờ, QR riêng theo quỹ qua QV_RECEIVING_QR | Kiểm thử cách ly | Xác minh hiển thị Telegram. Mốc khôi phục 5fa669f. |
 | 27 | Quỹ THU của Bếp | QR bán hàng và nguồn chuyển sang CHI, cấu hình theo commit, số dư đầu 0đ | Đạt kiểm thử tạo và chống trùng | Xác minh sổ và QR Production. Khôi phục mã 95024cd và cấu hình QR cũ, giữ lịch sử quỹ. |
 | 28 | Đặt trước | Chọn ngày giao nhận, tách ngày đặt trên hóa đơn và lịch sử. Giữ thời điểm trừ kho và tính doanh thu. | Đã thử giao diện 375px, PDF, PNG, cầu nối giả lập | Xác minh vận hành với đơn thật. Giữ bộ đọc UUIDv8 khi khôi phục giao diện. |
+| 29 | Gửi ảnh phiếu thu, chi, hóa đơn | Chủ quán và hai nhóm, thử lại riêng đích đã từ chối | Kiểm thử cách ly | Kiểm tra giao dịch thật, không phát lại phiếu cũ. |
+| 30 | BC01–03 | Phiếu trong ngày, chốt cũ, vốn, nội bộ và treo qua ngày | Kiểm thử lịch giả lập | Theo dõi 06h, 14h, 22h. |
+| 31 | Duyệt và hủy | Chỉ Telegram riêng chủ quán, xác nhận trước khi ghi sổ hoặc hủy | Kiểm thử cách ly | Nghiệm thu thao tác thật. Mốc khôi phục 29–31 là 151388f, giữ lịch sử. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 

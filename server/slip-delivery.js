@@ -1,13 +1,19 @@
 import {externalSlip} from './slip-summary.js';
 import {telegramCall} from './telegram.js';
 
-const changesFund=new Set(['fund','capital','income','expense','purchase','payment','remit','accept','transfer','adjust']);
+const changesFund=new Set(['fund','capital','income','expense','purchase','payment','remit','accept','transfer','adjust','orderEdit','orderCancel']);
 export function markSlip(event){
  return {...event,slipVersion:1,...(changesFund.has(event.type)?{dispatchVersion:18}:{})};
 }
 export function groupCopy(original,event){
  if(['PT','PC'].includes(original.kind))return externalSlip(original,event);
  const {code,kind,title,at,status}=original;
+ if(['DCT','HDH','DC'].includes(kind)){
+  const originalCode=event.originalCode||event.orderCode||event.wireCode;
+  const label=({cancel:'Đã hủy',reverse:'Đã hoàn',edit:'Đã sửa'})[event.operation]||status;
+  const entries=original.entries.filter(([k])=>k==='Cơ sở');
+  return {code,kind,title,at,status:label,entries,external:true,caption:[title,code,originalCode,label].filter(Boolean).join(' · ')};
+ }
  const branch=original.entries.find(([key])=>key==='Cơ sở')?.[1]||'Chưa xác định';
  return {code,kind,title,at,status,external:true,entries:[['Cơ sở',branch]],
   caption:['QUÁN VUÔNG','■ '+title.toUpperCase()+' ■','▪ '+code,'▪ '+branch,'▪ '+at,'🟢 '+status,'','QUANVUONG.ONLINE'].join('\n')};

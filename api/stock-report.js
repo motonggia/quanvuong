@@ -1,3 +1,4 @@
+import {receipts,receiptButtons} from '../server/reports/receipts.js';
 import {scheduleChat} from '../server/assistant-cache.js';
 import {advice} from '../server/reports/advice.js';
 import {configOf,daily} from '../server/reports/config.js';
@@ -68,7 +69,9 @@ export async function handleStockReportSchedule(request,{env=process.env,now=new
   if(!claim.targets.length)return json({status:'duplicate',delivered:0});
   const states={};
   await Promise.all(claim.targets.map(async target=>{
-   states[target]=await deliverReport(text,target,ids[target],env,send,sendZalo,stockReportMarkup());
+   const markup=stockReportMarkup();
+   if(target==='manager')markup.inline_keyboard.push(...receiptButtons(receipts(db,+now).pending,'tg:'+ids.manager));
+   states[target]=await deliverReport(text,target,ids[target],env,send,sendZalo,markup);
   }));
   await rpc({op:'stock_report_finish',slot:slot.id,states});
   if(states.zalo&&states.zalo!=='sent')await alert(code+' '+slot.label,states.zalo,{env,send});

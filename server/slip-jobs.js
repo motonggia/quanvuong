@@ -63,6 +63,14 @@ export async function processSlips(rpc,env,{only,read=download,render=renderSlip
   }
  }
  const claims=new Set(db.journal.filter(r=>r.type==='slipClaim').map(r=>r.slip));
+ if(!only){
+  const outstanding=db.journal.filter(r=>r.share29&&!claims.has(r.id)&&
+   (r.type==='wireVoid'||!db.journal.some(x=>
+    x.wireId===(r.ref||r.id)&&x.type!=='wireCheck'||x.type==='wirePurpose'&&x.ref===(r.ref||r.id)&&x.at>r.at)));
+  for(const r of outstanding.slice(0,4)){
+   try{await shareWire(rpc,env,r.id,{render,request,wait})}catch{console.warn('QV_WIRE_SHARE_PENDING')}
+  }
+ }
  for(const r of db.journal){
   if(r.slipVersion!==1)continue;
   const e=r.type==='slipSource'?r.item:r,kind=slipType(e);
@@ -94,7 +102,7 @@ export async function processSlips(rpc,env,{only,read=download,render=renderSlip
    const saved=await rpc({op:'voucher_save',actor:e.actor,kind:collection,ref:e.receipt||e.id,label:'QV · '+d.title+' · '+d.code,sourceHash:hash('slip-v1:'+e.id),format:'png',data:png.toString('base64')});
    if(!saved?.id)throw Error('ARCHIVE_FAILED');
    const base={branch:e.branch,source:'cron',actor:'system',slip:e.id,fileId:saved.id,caption:d.caption};
-   const expanded=e.dispatchVersion===18&&['PT','PC','DK','NB','DCT'].includes(kind);
+   const expanded=e.dispatchVersion===18&&['PT','PC','DK','NB','DCT','DC','HDH'].includes(kind);
    const targets=['owner'];
    if(expanded){
     targets.push('group','zalo');
@@ -104,7 +112,9 @@ export async function processSlips(rpc,env,{only,read=download,render=renderSlip
     if(!['NB','DS','DK','QT','CN','DCT'].includes(kind)&&(env.QV_SLIP_ZALO_TYPES||'').split(',').includes(kind)&&env.QV_FINANCE11_ZALO==='true')targets.push('zalo');
    }
    const restricted=targets.length>1&&['PT','PC'].includes(kind);
-   const outward=expanded?groupCopy(original,e):restricted?externalSlip(original,e):original;
+   const ref=e.adjustRef||e.ref;
+   const originalCode=ref&&db.journal.find(x=>x.id===ref)?.wireCode;
+   const outward=expanded?groupCopy(original,{...e,originalCode}):restricted?externalSlip(original,e):original;
    const publicPng=expanded||restricted?await render(outward):png;
    if(!await record(rpc,{...base,id:hash('slip-claim:'+e.id).slice(0,32),type:'slipClaim',at:Date.now(),targets}))continue;
    const states={},attempts={};
@@ -132,4 +142,44 @@ export async function resendSlip(rpc,id,env,request=fetch){
  const [,title,code]=doc.label.split(' · ');
  if(!/^[A-Z]+-\d{6}-\d{3,}$/.test(code))return 'failed';
  return notify('owner',Buffer.from(data,'base64'),{title,code,caption:claim.caption},env,request);
+}
+
+// Only newly issued events opt in. Reopening a receipt never publishes it.
+export async function shareWire(rpc,env,id,{request=fetch,render=renderSlip,wait,now=Date.now()}={}){
+ const db=await rpc({op:'f11_read'});
+ const event=db.journal.find(x=>x.id===id&&x.share29);
+ if(!event||db.journal.some(x=>x.type==='slipClaim'&&x.slip===id))return;
+ const p=db.journal.find(x=>x.type==='wireRequest'&&x.id===(event.wireId||event.ref||id));
+ if(!p||!['PT','PC'].includes(p.kind)||p.actor!=='tg:'+env.TELEGRAM_MANAGER_CHAT_ID||event.actor!==p.actor)return;
+ const cancelled=event.type==='wireVoid',edited=event.type==='wirePurpose';
+ if(!cancelled){
+  if(db.journal.some(x=>x.wireId===p.id&&x.type!=='wireCheck'))return;
+  if((db.journal.findLast(x=>x.type==='wirePurpose'&&x.ref===p.id)||p).id!==id)return;
+ }
+ const targets=cancelled?['owner','group','zalo']:['group','zalo'];
+ const base={branch:p.branch,source:'cron',actor:'system',slip:id,code:p.code,dispatchVersion:18};
+ const {wireImage}=await import('./f11/transfer-first.js');
+ const proved=db.journal.some(x=>x.type==='wireCheck'&&x.wireId===p.id);
+ const plan={...p.plan,note:edited?event.note:p.plan.note};
+ const d=cancelled?{title:'Hủy phiếu chờ',code:p.code,at:new Date(event.at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),entries:[['Cơ sở',p.unit]],status:'Đã hủy · Không chuyển tiền',external:true,total:plan.amount}:
+  await wireImage({env,rpc},{...p,plan:{...plan,photo20:plan.photo20||proved}});
+ if(proved&&!cancelled)d.status='Chờ đối chiếu · Không chuyển lại';
+ d.entries=d.entries.filter(([k])=>!['Chủ tài khoản','Người nhận'].includes(k));
+ d.caption=[edited?'Cập nhật phiếu':d.title,p.code,d.status].join(' · ');
+ const png=await render(d);
+ // Recheck after rendering, before acquiring the single dispatch claim.
+ const current=await rpc({op:'f11_read'});
+ if(!cancelled&&current.journal.slice(db.journal.length).some(x=>x.wireId===p.id||x.ref===p.id))return;
+ const claim={...base,id:hash('slip-claim:'+id).slice(0,32),type:'slipClaim',at:now,targets};
+ if(current.journal.some(x=>x.id===claim.id))return;
+ try{await rpc({op:'f11_append',event:claim,revision:current.revision})}
+ catch(e){if(e.message==='VERSION_CONFLICT')return;throw e}
+ const states={},attempts={};
+ await Promise.all(targets.map(async t=>{
+  attempts[t]=await attempt(()=>notify(t,png,d,env,request),wait);
+  states[t]=attempts[t].at(-1);
+ }));
+ const alert=await warnOwner(p.code,states,env,request);
+ await record(rpc,{...base,id:randomUUID(),type:'slipResult',at:Date.now(),states,attempts,alert});
+ return states;
 }

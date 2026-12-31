@@ -44,6 +44,16 @@ async function verify(){
   console.log('QV_WISHES_VERIFIED',wishes.length,wishes.some(r=>r[0]==='Âm lịch'),wishes.some(r=>r[0]==='Dương lịch'));
   assert.equal(await googleRpc({op:'tg_book_version'}),1);
   const db=await googleRpc({op:'f11_read'});
+  {
+   const {receipts,receiptButtons}=await import('../server/reports/receipts.js');
+   const {pending,text}=receipts(db,Date.now());
+   const actor='tg:'+process.env.TELEGRAM_MANAGER_CHAT_ID;
+   const buttons=receiptButtons(pending,actor);
+   assert(buttons.flat().every(b=>Buffer.byteLength(b.callback_data)<=64));
+   assert(pending.every(p=>text.includes(p.code)));
+   assert(pending.filter(p=>p.actor===actor).slice(0,12).every(p=>buttons.some(row=>row[0].callback_data==='wf:inspect:'+p.id)));
+   console.log('QV_RECEIPTS_READ_ONLY pending='+pending.length+' owner='+pending.filter(p=>p.actor===actor).length);
+  }
   if(process.env.VERCEL_ENV==='production'){
    verifyDirectory(db,process.env);
    console.log('QV_DIRECTORY_KEY_VERIFIED');
