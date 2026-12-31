@@ -7,6 +7,17 @@
 
 - Không tự ý sửa, bỏ, đổi tên hoặc sắp xếp lại nội dung và nghiệp vụ đã chốt. Giữ nguyên menu, thứ tự và chức năng cũ. Chỉ bổ sung theo phần đã duyệt. Mọi thay đổi nội dung cũ cần chủ quán duyệt trước.
 
+## QUAN TRỌNG — Kiểm tra toàn bộ thao tác người dùng trong mọi lần sửa code
+
+Áp dụng cho mọi thay đổi của QUÁN VUÔNG, kể cả sửa lỗi nhỏ và cập nhật cấu hình. Kiểm tra từng bước liên quan trước khi chuyển bước. Ghi rõ phần chưa có bằng chứng.
+
+01. Trước khi sửa, đối chiếu yêu cầu đã duyệt với mã hiện có. Xác định ai dùng, trên kênh nào, tìm tính năng ở đâu, thao tác thế nào và kết quả nào chứng minh thành công.
+02. Kiểm tra từ điểm người dùng bắt đầu. Đối chiếu menu, nút, lệnh, hướng dẫn và phân quyền với phần xử lý, API, dữ liệu và phản hồi. Kiểm thử cả người được phép và người không có quyền. Giữ nguyên các mục cũ đã duyệt.
+03. Với lệnh Telegram dành cho menu, bổ sung xử lý và đăng ký lệnh trong cùng thay đổi. Kiểm tra đúng phạm vi chat riêng hoặc nhóm, cấu hình bật/tắt và ngôn ngữ nếu có. Kiểm thử lệnh xuất hiện đúng một lần, bấm được, xử lý đúng khi có hoặc thiếu dữ liệu. Sau triển khai, đọc lại getMyCommands đúng phạm vi và đối chiếu danh sách. Ghi riêng trạng thái hiển thị trên thiết bị.
+04. Khi sửa lỗi, tái hiện tình huống người dùng gặp và thêm kiểm thử tự động có thể phát hiện lỗi cũ. Nếu chỉ có mẫu mô phỏng, ghi rõ giới hạn. Kiểm tra các cách nhập liên quan như văn bản, ảnh đơn, album, trả lời ảnh cũ, thao tác lặp, hủy và hết hạn. Kiểm tra chống ghi trùng và các bước xác nhận tài chính.
+05. Trước khi triển khai, chạy kiểm thử chức năng mới và hồi quy phần liên quan. Nếu thất bại, sửa và chạy lại. Sau triển khai, xác minh đúng phiên bản, môi trường, cấu hình và kết quả qua kênh thực tế trong phạm vi được phép. Không dùng giao dịch thật để thử.
+06. Chỉ báo hoàn thành khi có bằng chứng cho toàn bộ luồng đã yêu cầu. Phân biệt build thành công, API xác nhận, người dùng thấy tính năng và nghiệp vụ hoàn tất. Lưu kết quả, cách khôi phục và đầu việc chưa xác minh vào checklist có số thứ tự. Nếu phát hiện thiếu sót, rà các tính năng cùng loại trong phạm vi thay đổi để phòng lỗi lặp lại.
+
 ## Không bỏ dở việc và danh sách đã chốt
 
 - Theo dõi từng việc đã chốt, kể cả các việc trong danh sách cũ. Giữ mã việc, danh sách gốc, trạng thái và bước tiếp theo trong checklist của dự án. Đầu mỗi phiên, rà lại các mục còn mở và cập nhật khi có tiến triển.
