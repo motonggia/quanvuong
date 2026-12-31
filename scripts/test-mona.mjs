@@ -73,3 +73,9 @@ const summary=await inspectMona('mock',async(url,o)=>{
 });
 assert.deepEqual(summary,{accounts:1,acbVA:1,activeFlag:1,hooks:1,enabled:1,global:1});
 assert.deepEqual(await inspectMona('mock',async()=>new Response(null,{status:403})),{acbError:'HTTP_403',hookError:'HTTP_403'});
+const account={account:'12345678',name:'TEST',holder:'TEST ACCOUNT',bin:'970416'};
+const scan=await inspectMona('mock',async url=>Response.json({data:url.includes('client/bank-accounts')?[{account_number:Number(account.account),account_name:account.holder,id:'12345678-1234-1234-1234-123456789abc'}]:[]}),account);
+assert.equal(scan.matches,1);
+assert.equal(scan.holder,true);
+assert.equal(scan.qr,true);
+assert.equal(scan.linkedVA,0);

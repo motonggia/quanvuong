@@ -80,12 +80,12 @@ export async function verifyPreviewClient(env,request=fetch){
   headers:{Authorization:'Bearer '+token}});
  const payload=res.ok&&await res.json();
  if(payload?.success===false||!payload?.data?.id)throw Error('CLIENT_CHECK_FAILED');
- if(request===fetch)console.log('QV_MONA_READ',JSON.stringify(await inspectMona(token,request)));
+ if(request===fetch)console.log('QV_MONA_READ',JSON.stringify(await inspectMona(token,request,env.QV_INCOME_CANDIDATE&&JSON.parse(env.QV_INCOME_CANDIDATE))));
  return 'VERIFIED';
 }
 
 // Preview diagnostics expose only aggregate counts, never account identifiers or URLs.
-export async function inspectMona(token,request=fetch){
+export async function inspectMona(token,request=fetch,candidate){
  async function list(path){
   const res=await request(api+path,{method:'GET',redirect:'error',signal:AbortSignal.timeout(8000),headers:{Authorization:'Bearer '+token}});
   if(!res.ok)throw Error('HTTP_'+res.status);
@@ -101,12 +101,22 @@ export async function inspectMona(token,request=fetch){
  try{
   const accounts=await list('client/bank-accounts?page=1&limit=10');
   result.accounts=accounts.length;
+  if(candidate){
+   const matched=accounts.filter(a=>String(a.account_number??a.bank_account_number)===candidate.account);
+   result.matches=matched.length;
+   const holder=matched[0]?.account_name??matched[0]?.account_holder;
+   result.holder=holder?String(holder).trim().toUpperCase()===candidate.holder:'unknown';
+   const {createInvoicePayment}=await import('./invoice-payment.js');
+   await createInvoicePayment('QV20260101-001',1,{QV_PAYMENT_ACCOUNT:candidate.account,QV_PAYMENT_BANK_BIN:candidate.bin,QV_PAYMENT_BANK_NAME:candidate.name,QV_PAYMENT_ACCOUNT_NAME:candidate.holder});
+   result.qr=true;
+  }
   let count=0,active=0;
   for(const a of accounts){
    const id=a.bank_account_id||a.id;
    if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))throw Error('FORMAT');
    const rows=await list('acb/'+id+'/virtual-account/retrieve?virtual_account_number=&page=1&limit=100');
    const real=rows.filter(v=>typeof v.virtual_account_number==='string'&&v.virtual_account_number&&!v.virtual_account_number.startsWith('SBX')&&v.is_sandbox!==true);
+   if(candidate&&String(a.account_number??a.bank_account_number)===candidate.account)result.linkedVA=real.length;
    count+=real.length;
    active+=real.filter(v=>v.is_active===true||v.status==='ACTIVE').length;
   }
