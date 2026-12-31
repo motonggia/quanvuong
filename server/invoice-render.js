@@ -1,3 +1,4 @@
+import {invoiceEnv} from './invoice-routing.js';
 import chromium from '@sparticuz/chromium';
 import puppeteer from 'puppeteer-core';
 import { renderInvoiceV116 } from './invoice-v1_16.js';
@@ -5,7 +6,7 @@ import { createInvoicePayment } from './invoice-payment.js';
 
 // No external URLs, script, or live customer data are sent to the browser. All assets are embedded.
 export async function buildInvoiceArtifacts(invoice,{env=process.env,formats=['pdf','png'],verifyLayout=true}={}){
- const bank=await createInvoicePayment(invoice.code,invoice.total,env);
+ const bank=await createInvoicePayment(invoice.code,invoice.total,invoiceEnv(invoice.id,env));
  const html=renderInvoiceV116({...invoice,bank});
  let browser;
  try{

@@ -18,3 +18,14 @@ assert.ok(!JSON.stringify(db).includes(env.QV_PAYMENT_ACCOUNT));
 db.journal[1].id='existing';
 await assert.rejects(setupIncome(rpc,env));assert.equal(db.journal.length,2);
 console.log('PASS THU setup, QR, conflict and repeat');
+import {previousOrders,invoiceEnv} from '../server/invoice-routing.js';
+import {createInvoicePayment} from '../server/invoice-payment.js';
+const orders=[{id:'old',date:'2025-01-01T12:00:00+07:00'},{id:'new',date:'2025-01-01T12:01:00+07:00'}];
+const ids=previousOrders(orders,Date.parse(orders[1].date));
+env.QV_PREVIOUS_PAYMENT_ACCOUNT='99990000';
+for(const o of orders){
+ const selected=invoiceEnv(o.id,env,ids);
+ assert.equal(selected.QV_PAYMENT_ACCOUNT,o.id==='old'?'99990000':'11000111');
+ await createInvoicePayment('QV20250101-001',12345,selected);
+}
+console.log('PASS invoice QR before and after fund activation');

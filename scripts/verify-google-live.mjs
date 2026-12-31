@@ -1,3 +1,6 @@
+import {writeFile} from 'node:fs/promises';
+import {previousOrders} from '../server/invoice-routing.js';
+import {dataView} from '../server/google-data.js';
 import {setupIncome} from './setup-income.mjs';
 import {verifyDirectory} from '../server/f11/directory.js';
 import {role} from '../server/f11/topup-core.js';
@@ -72,6 +75,14 @@ async function verify(){
   console.log('QV_VOUCHER_PRIVATE_INDEX_OK');
   const result=await setupIncome(googleRpc,process.env);
   if(result)console.log(result);
+  if(process.env.QV_PREVIOUS_PAYMENT_ACCOUNT){
+   const cfg=JSON.parse(process.env.QV_INCOME_SETUP);
+   const state=result?await googleRpc({op:"f11_read"}):db;
+   const fund=state.journal.find(x=>x.id===cfg.id&&x.type==="fund");
+   const ids=previousOrders(dataView(raw),fund?.at);
+   await writeFile(new URL("../server/previous-orders.js",import.meta.url),"export default "+JSON.stringify(ids)+";\n");
+   console.log("QV_PREVIOUS_ORDERS",ids.length);
+  }
  }
 }
 try{await verify()}catch(e){console.error('FAIL Google live verification: '+(/^[A-Z_]{3,40}$/.test(e.message||'')?e.message:e.code==='ERR_ASSERTION'?'DATA_MISMATCH':'CONNECTION_ERROR'));process.exitCode=1}
