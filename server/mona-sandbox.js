@@ -80,5 +80,43 @@ export async function verifyPreviewClient(env,request=fetch){
   headers:{Authorization:'Bearer '+token}});
  const payload=res.ok&&await res.json();
  if(payload?.success===false||!payload?.data?.id)throw Error('CLIENT_CHECK_FAILED');
+ if(request===fetch)console.log('QV_MONA_READ',JSON.stringify(await inspectMona(token,request)));
  return 'VERIFIED';
+}
+
+// Preview diagnostics expose only aggregate counts, never account identifiers or URLs.
+export async function inspectMona(token,request=fetch){
+ async function list(path){
+  const res=await request(api+path,{method:'GET',redirect:'error',signal:AbortSignal.timeout(8000),headers:{Authorization:'Bearer '+token}});
+  if(!res.ok)throw Error('HTTP_'+res.status);
+  const body=await res.json();
+  if(body.success===false)throw Error('API');
+  const d=body.data;
+  const rows=[d,d?.items,d?.data,d?.results,d?.records,d?.bank_accounts,d?.virtual_accounts,d?.accounts,d?.list,d?.rows,d?.content].find(Array.isArray);
+  if(!rows)throw Error('FORMAT');
+  return rows;
+ }
+ const result={};
+ const fail=e=>/^HTTP_\d{3}$|^FORMAT$|^API$/.test(e.message)?e.message:'UNKNOWN';
+ try{
+  const accounts=await list('client/bank-accounts?page=1&limit=10');
+  result.accounts=accounts.length;
+  let count=0,active=0;
+  for(const a of accounts){
+   const id=a.bank_account_id||a.id;
+   if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))throw Error('FORMAT');
+   const rows=await list('acb/'+id+'/virtual-account/retrieve?virtual_account_number=&page=1&limit=100');
+   const real=rows.filter(v=>typeof v.virtual_account_number==='string'&&v.virtual_account_number&&!v.virtual_account_number.startsWith('SBX')&&v.is_sandbox!==true);
+   count+=real.length;
+   active+=real.filter(v=>v.is_active===true||v.status==='ACTIVE').length;
+  }
+  result.acbVA=count;result.activeFlag=active;
+ }catch(e){result.acbError=fail(e)}
+ try{
+  const hooks=await list('client-webhooks');
+  result.hooks=hooks.length;
+  result.enabled=hooks.filter(h=>h.is_active===true).length;
+  result.global=hooks.filter(h=>h.is_active!==false&&!h.virtual_account_id).length;
+ }catch(e){result.hookError=fail(e)}
+ return result;
 }

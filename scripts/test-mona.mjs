@@ -64,3 +64,12 @@ assert.equal(await verifyPreviewClient({...preview,VERCEL_GIT_COMMIT_REF:'other'
 await assert.rejects(verifyPreviewClient(preview,async()=>new Response(null,{status:401})));
 await assert.rejects(verifyPreviewClient(preview,async()=>Response.json({access_token:'mock'})));
 console.log('PASS MONA read-only profile mock');
+import {inspectMona} from '../server/mona-sandbox.js';
+const summary=await inspectMona('mock',async(url,o)=>{
+ assert.equal(o.method,'GET');
+ return Response.json({data:url.endsWith('client-webhooks')?[{is_active:true,webhook_url:'private'}]:
+ url.includes('client/bank-accounts')?{items:[{id:'12345678-1234-1234-1234-123456789abc'}]}:
+ [{virtual_account_number:'private',is_active:true},{virtual_account_number:'SBX123'}]});
+});
+assert.deepEqual(summary,{accounts:1,acbVA:1,activeFlag:1,hooks:1,enabled:1,global:1});
+assert.deepEqual(await inspectMona('mock',async()=>new Response(null,{status:403})),{acbError:'HTTP_403',hookError:'HTTP_403'});
