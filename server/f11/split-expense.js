@@ -13,19 +13,22 @@ const norm=s=>s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replaceAll(
 export function splitIntent(text){
  const raw=text.trim().replace(/^\/ai\s+/i,'').replace(/\s+/g,' ');
  const q=norm(raw);
- if(!/^(?:(?:xuat|tao|lap)(?: cho (?:toi|minh))? )?(?:2|hai) phieu chi\b/.test(q))return;
+ if(!/^(?:(?:xuat|tao|lap)(?: cho (?:toi|minh))? )?(?:2|hai) (?:phieu|chu) chi\b/.test(q))return;
  const error={error:'Chưa lập phiếu. Ghi rõ số tiền mỗi phiếu và lý do, ví dụ “Xuất 2 phiếu chi không tài khoản, mỗi phiếu 200k, nội dung thưởng Tết”.'};
  if(/[?<>@]|https?:|\b(?:otp|pin|mat khau|huy|dung lai|vi du)\b/.test(q)||q.length>400)return error;
  const parts=raw.split(/\b(?:nội dung|noi dung|lý do|ly do)\s*[:：]?\s*/iu);
  if(parts.length!==2)return error;
- const note=parts[1].trim().replace(/[.]$/,'');
- const head=norm(parts[0]).replace(/^(?:(?:xuat|tao|lap)(?: cho (?:toi|minh))? )?(?:2|hai) phieu chi[ ,.]* /,'').trim();
+ const note=parts[1].trim().replace(/^(?:là|la)\s+/iu,'').replace(/[.]$/,'');
+ const head=norm(parts[0]).replace(/^(?:(?:xuat|tao|lap)(?: cho (?:toi|minh))? )?(?:2|hai) (?:phieu|chu) chi[ ,.]* /,'').trim();
  const m=head.match(/^(?:ko|khong|k)(?: co)? (?:so )?(?:tai khoan|stk)[ ,.]+(.+?)\s*[,.]*$/);
- if(!m||!note||note.length>90||/\d{8}/.test(note))return error;
- const unit=m[1].trim().match(/^(?:moi phieu (.+)|(.+?)\s*(?:\/\s*phieu| (?:mot|1|moi) phieu))$/);
- const amount=unit&&readAmount(unit[1]||unit[2]);
+ if(!note||note.length>90||/\d{8}/.test(note))return error;
+ const value=m?.[1]??head.replace(/^bo so chi\s+/,'');
+ const unit=value.trim().match(/^(?:moi phieu (.+)|(.+?)\s*(?:\/\s*phieu| (?:mot|1|moi) phieu))$/);
+ const token=(unit?.[1]||unit?.[2]||value).replace(/[,.]+$/,'').trim();
+ if(!unit&&!/^\d+([.,]\d+)*(?:\s*(?:dong|vnd|d|trieu|tr|nghin|ngan|k))?$/.test(token))return error;
+ const amount=readAmount(token);
  if(!amount||!Number.isSafeInteger(amount*2))return error;
- return {note,amount};
+ return {note,amount,clarify:!unit,propose:!m||/\bchu chi\b/.test(q)};
 }
 
 // Only a private owner message can create a draft. The callback carries no amounts.
@@ -53,14 +56,25 @@ export async function splitExpense(ctx){
   const save=stage=>cache({expected:step,next:{...s,step:step+1,stage}});
   const button=(text,cmd)=>({text,callback_data:'sp:'+key+':'+(step+1)+':'+cmd});
   const stop=[button('Hủy nháp','stop')];
-  const total=s.amount*2;
+  let total=s.amount*2;
   if(op==='stop'||op==='rewrite'){
    s.done=true;await save('done');
    return say(op==='stop'?'Đã hủy nháp. Chưa ghi sổ.':'Đã bỏ nháp. Gửi lại câu đã sửa số tiền hoặc nội dung.');
   }
+  if(s.clarify){
+   if(op==='start'){
+    await save('amount');
+    const v=money(s.amount);
+    return say(['Bạn muốn lập 2 phiếu chi không có số tài khoản?',s.note,v+' là số tiền mỗi phiếu hay tổng cả hai?','Chưa lập phiếu.'].join('\\n'),
+     [[button(v+'/phiếu · Tổng '+money(total),'each')],...(s.amount%2===0?[[button('Tổng '+v+' · '+money(s.amount/2)+'/phiếu','sum')]]:[]),[button('Sửa câu lệnh','rewrite'),...stop]]);
+   }
+   if(s.stage!=='amount'||!['each','sum'].includes(op)||op==='sum'&&s.amount%2)return stale();
+   if(op==='sum')s.amount/=2;
+   total=s.amount*2;s.clarify=false;s.count=2;
+  }
   if(op==='start'||op==='back'){
    await save('choose');
-   return say(['■ PHIẾU CHI ■',s.note,'Tổng '+money(total)+' · Không có số tài khoản','Bạn muốn gộp hay tách phiếu?'].join('\n'),
+   return say(['■ PHIẾU CHI ■',s.note,'Tổng '+money(total)+' · Không có số tài khoản',s.propose?'Bạn muốn lập phiếu chi không có số tài khoản theo cách nào?':'Bạn muốn gộp hay tách phiếu?'].join('\n'),
     [[button('1 phiếu · '+money(total),'one')],[button('2 phiếu · '+money(s.amount)+'/phiếu','two')],[button('Sửa câu lệnh','rewrite'),...stop]]);
   }
   if(s.stage==='choose'&&['one','two'].includes(op))s.count=op==='one'?1:2;
