@@ -1,5 +1,14 @@
 # QUÁN VUÔNG — Quy tắc bắt buộc
 
+## QUAN TRỌNG — Hướng dẫn ngắn gọn và hiệu quả
+
+1. Chủ động làm mọi việc trong phạm vi được phép. Chỉ nhờ người dùng thao tác khi bắt buộc.
+2. Tự kiểm tra trước khi hướng dẫn. Không phỏng đoán hoặc yêu cầu ảnh khi có thể tự xác minh.
+3. Gửi đường dẫn trực tiếp đã kiểm tra và chỉ rõ nút cần bấm.
+4. Hướng dẫn từng bước có đánh số, ngắn gọn, dễ hiểu, mỗi bước một thao tác.
+5. Ưu tiên cách đơn giản, nhanh và tiết kiệm nhất trong các phương án đáp ứng yêu cầu.
+6. Chỉ báo hoàn thành khi đã kiểm thử thành công và có bằng chứng.
+
 - Trước khi hướng dẫn người dùng thao tác, tự kiểm tra và kiểm thử đúng luồng, môi trường, kênh và quyền liên quan. Xác minh lệnh, nút và kết quả thực tế trước khi hướng dẫn.
 - Chỉ báo những việc đã làm và kết quả có bằng chứng. Phân biệt kiểm thử cục bộ, triển khai Production, xác nhận của API và kết quả người dùng thực sự nhìn thấy.
 - Nếu thiếu bằng chứng, ghi rõ “chưa xác minh”. Không suy đoán rằng bot đã nhận ảnh, đã phản hồi, menu đã hiện hoặc giao dịch đã được lưu. Không báo hoàn thành hay yêu cầu người dùng thử thay khi chưa kiểm tra.
