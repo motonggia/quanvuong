@@ -74,6 +74,7 @@
 | 41 | Đọc lại vùng nội dung CK khi mã không khớp, hỗ trợ /khopphieu | Đã thử OCR ảnh mẫu và hai phiếu cùng tiền | Đạt cách ly | Xác minh ảnh gốc Telegram. Mốc trước ffd999d. |
 | 42 | Menu riêng chủ quán /khopphieu | Bổ sung cuối menu, giữ lệnh cũ | Kiểm tra getMyCommands khi triển khai | Xác minh hiển thị trên thiết bị. |
 | 43 | Nhận diện ý định trong chat riêng | Hỏi lại khi thiếu dữ liệu, đọc số dư và công nợ, nhập nhiều món, sửa tiền nháp | Đạt cách ly | Xác minh Telegram. Mốc trước 86ca1ae. |
+| 44 | MONA Pay ACB | Chỉ sandbox, giữ nguyên QR và quỹ thật | Đạt cách ly | Kiểm tra OAuth và webhook thử trước khi xin duyệt bật thật. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 
