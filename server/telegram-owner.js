@@ -101,7 +101,9 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
   if(event==='q:capbu'||['cbpage','cbfind','cbsearch','cbuser','cbcart','cbqty','xuatbu','cbpick','cbdraft','cbok'].includes(action)){
    const compSay=(text,rows=[],extra={})=>session.deliver('sendMessage',{chat_id:chatId,text,reply_markup:{inline_keyboard:[...rows,home]},...extra});
    const compAsk=(op,k,body)=>compSay('QV · '+op+' · '+k+'\n'+body,[],{reply_markup:{force_reply:true,input_field_placeholder:'Trả lời tin nhắn này'}});
-   return await compensate({action:event==='q:capbu'?'xuatbu':action,arg,part,prompt,m,callback,chatId,env,rpc,say:compSay,ask:compAsk,btn,clear});
+   const sent=await compensate({action:event==='q:capbu'?'xuatbu':action,arg,part,prompt,m,callback,chatId,env,rpc,say:compSay,ask:compAsk,btn,clear});
+   if(action==='cbcart'&&sent?.message_id)await clear().catch(()=>{});
+   return sent;
   }
   if(['start','menu','help'].includes(action))return await say('🟩 QUÁN VUÔNG · Chủ quán\n'+(action==='help'?'Chọn tác vụ, trả lời trực tiếp câu hỏi của bot rồi kiểm tra trước khi xác nhận.\nNhập kho cộng thêm hàng. Kiểm kê đặt lại số tồn thực tế.\n/menu mở lại các nút.':'Chọn việc cần làm.'),[],{reply_markup:{inline_keyboard:env.QV_FINANCE11==='true'?[...main,...financeRows,...bookRows,[{text:'🏦 Danh bạ tài khoản',callback_data:'dir:page:'},{text:'➕ Thêm tài khoản',callback_data:'dir:add:'}]]:main}});
   const legacy=env.QV_FINANCE11==='true'&&!arg&&['congno','taichinh'].includes(action)&&
