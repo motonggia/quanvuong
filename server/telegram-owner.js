@@ -1,3 +1,4 @@
+import {compMessages} from './comp-messages.js';
 import {compensate} from './compensation.js';
 import {actions as financeActions,panel as financePanel} from './f11/telegram.js';
 import {batch,statusText} from './business.js';
@@ -82,6 +83,9 @@ function dish(data,action,sku,input){
 // Only called after the webhook has verified the sender and private chat.
 export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googleRpc}){
  const command=m?.text?.match(/^\/(\w+)(?:@\w+)?\s*$/)?.[1]?.toLowerCase();
+ const session=await compMessages({env,chatId,send,m,callback});
+ if(!session)return true;
+ ({m,callback}=session);
  const reply=m?.reply_to_message;
  const prompt=reply?.from?.is_bot&&String(reply.from.id)===env.TELEGRAM_BOT_TOKEN?.split(':')[0]&&reply.text?.match(/^QV · (\w+) · ([\w-]+)\n/);
  const event=callback?.data||'';
@@ -94,8 +98,11 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
  if(callback)await send('answerCallbackQuery',{callback_query_id:callback.id}).catch(()=>{});
  const clear=()=>send('editMessageReplyMarkup',{chat_id:chatId,message_id:callback.message.message_id,reply_markup:{inline_keyboard:[]}});
  try{
-  if(event==='q:capbu')return await compensate({action:'xuatbu',callback,chatId,env,rpc,say,ask,btn,clear});
-  if(['cbpage','cbfind','cbsearch','cbuser','cbcart','cbqty','xuatbu','cbpick','cbdraft','cbok'].includes(action))return await compensate({action,arg,part,prompt,m,callback,chatId,env,rpc,say,ask,btn,clear});
+  if(event==='q:capbu'||['cbpage','cbfind','cbsearch','cbuser','cbcart','cbqty','xuatbu','cbpick','cbdraft','cbok'].includes(action)){
+   const compSay=(text,rows=[],extra={})=>session.deliver('sendMessage',{chat_id:chatId,text,reply_markup:{inline_keyboard:[...rows,home]},...extra});
+   const compAsk=(op,k,body)=>compSay('QV · '+op+' · '+k+'\n'+body,[],{reply_markup:{force_reply:true,input_field_placeholder:'Trả lời tin nhắn này'}});
+   return await compensate({action:event==='q:capbu'?'xuatbu':action,arg,part,prompt,m,callback,chatId,env,rpc,say:compSay,ask:compAsk,btn,clear});
+  }
   if(['start','menu','help'].includes(action))return await say('🟩 QUÁN VUÔNG · Chủ quán\n'+(action==='help'?'Chọn tác vụ, trả lời trực tiếp câu hỏi của bot rồi kiểm tra trước khi xác nhận.\nNhập kho cộng thêm hàng. Kiểm kê đặt lại số tồn thực tế.\n/menu mở lại các nút.':'Chọn việc cần làm.'),[],{reply_markup:{inline_keyboard:env.QV_FINANCE11==='true'?[...main,...financeRows,...bookRows,[{text:'🏦 Danh bạ tài khoản',callback_data:'dir:page:'},{text:'➕ Thêm tài khoản',callback_data:'dir:add:'}]]:main}});
   const legacy=env.QV_FINANCE11==='true'&&!arg&&['congno','taichinh'].includes(action)&&
    !(await rpc({op:'f11_read'})).journal.some(x=>x.type==='policy');

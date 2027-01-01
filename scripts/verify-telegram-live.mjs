@@ -146,3 +146,15 @@ if(process.env.VERCEL_ENV==='production'&&!process.exitCode){
   console.log('QV_51_ACTIVE_CUSTOMERS_OK',customers.length);
  }catch{console.error('QV_51_DIRECTORY_UNAVAILABLE');process.exitCode=1}
 }
+if(process.env.VERCEL_ENV==='production'&&!process.exitCode){
+ const {compMessages}=await import('../server/comp-messages.js');
+ const {randomUUID}=await import('node:crypto');
+ const chatId='check-'+randomUUID();
+ const send=async(method,p)=>({message_id:1,text:p.text,from:{id:process.env.TELEGRAM_BOT_TOKEN.split(':')[0],is_bot:true}});
+ const ctx={env:process.env,send,chatId};
+ const original='QV · cbqty · check\nNhập số lượng\n{"test":true}';
+ const reply=await (await compMessages(ctx)).deliver('sendMessage',{text:original});
+ const restored=await compMessages({...ctx,m:{reply_to_message:reply}});
+ if(reply.text!=='🎁 Cấp bù hàng lỗi\nNhập số lượng'||restored?.m.reply_to_message.text!==original)throw Error('COMP_CACHE_FAILED');
+ console.log('QV_51_CLEAN_REPLY_OK');
+}
