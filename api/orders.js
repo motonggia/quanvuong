@@ -82,7 +82,8 @@ export async function handleOrders(request,loadEnv=getEnvironment){
      return fail(code,code==='FORBIDDEN'?403:409);
     }
    }
-   if(action==='operations'||action==='batch'){
+   if(action==='operations'||action==='batch'||action==='lots'){
+    if(action==='lots'&&user.role==='admin'&&request.method==='POST')return json(await rpc({op:'batch_lots',sku:(await request.json()).sku}));
     if(user.role!=='admin')return fail('Không có quyền truy cập.',403);
     if(action==='operations'&&request.method==='GET')return json({text:statusText(await rpc({op:'ops_status'}))});
     if(action!=='batch'||request.method!=='POST')return fail('Phương thức không hợp lệ.',405);

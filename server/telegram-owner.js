@@ -106,6 +106,11 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
    if(!products.length)return await say('Chưa có món trừ nguyên liệu khi sản xuất. Khai báo tại Bảng giá trên website.');
    if(!arg)return await say('Chọn thành phẩm',products.map(i=>[btn('sanxuat:'+i.sku,i.name)]));
    const i=products.find(v=>v.sku===arg);
+   if(i?.lotSource){
+    const lots=await rpc({op:'batch_lots',sku:i.sku});
+    if(!lots.length)return await say('Chưa có lô nguyên liệu còn hàng.');
+    return await ask('make',arg,[i.name+' · Nhập '+i.unit+' thành phẩm | mã lô kg thực dùng. Ngăn các lô bằng dấu ;',...lots.map(l=>l.id+' · '+l.party+' · còn '+l.left+' kg')].join('\n'));
+   }
    if(i)return await ask('make',arg,i.name+' · Nhập số lượng ('+i.unit+')');
    return await say('Món đã thay đổi.');
   }
@@ -113,12 +118,19 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
    const commit=action==='produce',stamp=commit?arg:String(Date.now()),text=callback?.message?.text;
    const sign=t=>createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(JSON.stringify([chatId,stamp,t])).digest('base64url').slice(0,24);
    if(commit&&(!text||!/^\d{13}$/.test(stamp)||Math.abs(Date.now()-Number(stamp))>600000||sign(text)!==part))return await say('Phiếu đã thay đổi hoặc hết hạn.');
-   const input=commit?JSON.parse(text.split('\n').at(-1)):{sku:prompt[2],qty:Number(m.text.trim().replace(',','.')),id:messageId(chatId,m)};
+   const input=commit?JSON.parse(text.split('\n').at(-1)):{sku:prompt[2],qty:Number(m.text.split('|')[0].trim().replace(',','.')),id:messageId(chatId,m)};
+   if(!commit&&m.text.includes('|')){
+    input.lots=m.text.slice(m.text.indexOf('|')+1).split(';').map(s=>{
+     const v=s.trim().match(/^(NK-\d{8}-\d+)\s+(\d+(?:[.,]\d+)?)\s*(?:kg)?$/i);
+     return v?{id:v[1].toUpperCase(),used:Number(v[2].replace(',','.'))}:null;
+    });
+    if(input.lots.some(l=>!l))return await say('Kiểm tra mã lô và kg thực dùng.');
+   }
    if(commit)await clear();
    try{
     const r=await batch(rpc,chatId,'telegram',{...input,confirmed:commit},{env});
     if(commit)return await say(r.duplicate?'Phiếu đã ghi.':'✅ Đã ghi '+r.id);
-    const preview=['Sản xuất · Xác nhận trong 10 phút',...r.changes.map(o=>o.name+' '+o.before+' → '+o.after+' '+o.unit),'Vốn mẻ '+(r.cost==null?'chưa đủ dữ liệu':money(r.cost)),JSON.stringify({...input,revision:r.revision})].join('\n');
+    const preview=['Sản xuất · Xác nhận trong 10 phút',...r.changes.map(o=>o.name+' '+o.before+' → '+o.after+' '+o.unit),...(r.lots?[...r.lots.map(l=>l.id+' · '+l.used+' kg · '+money(l.cost)),'Tỷ lệ '+r.yieldRatio.toFixed(3)]:[]),'Vốn mẻ '+(r.cost==null?'chưa đủ dữ liệu':money(r.cost)),JSON.stringify({...input,revision:r.revision})].join('\n');
     return await say(preview,[[btn('produce:'+stamp+':'+sign(preview),'Xác nhận'),btn('cancel','Hủy')]],foldPayload(preview));
    }catch(e){return await say(e.message==='BATCH_STOCK'?'Chưa chốt hoặc thiếu tồn.':'Kiểm tra số lượng, định lượng và nhật ký trước khi thử lại.')}
   }
@@ -127,7 +139,9 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
    const {sales,bills,totals}=financeView(await rpc({op:'finance'})),t=totals[0];
    const lines=action==='taichinh'?['Hôm nay','Doanh thu '+money(t.revenue),'Dòng tiền mặt '+money(t.cash),'Dòng chuyển khoản '+money(t.bank),'Lãi/lỗ '+(t.profit===null?'Thiếu giá vốn':money(t.profit))]:
     ['Cần thu '+money(t.due),'Cần trả '+money(t.payable),...bills.filter(b=>b.amount>b.paid).map(b=>b.vendor+' · '+money(b.amount-b.paid)),...sales.filter(o=>o.amount>o.paid).map(o=>o.customer+' · '+o.label+' · '+money(o.amount-o.paid))];
-   return await say(lines.join('\n').slice(0,3700),financeKeys(btn));
+   const keys=financeKeys(btn);
+   if(legacy&&action==='congno')keys.push([btn('ncc','Công nợ NCC')]);
+   return await say(lines.join('\n').slice(0,3700),keys);
   }
   if(action==='cancel'){await clear();return await say('Đã hủy phiếu.')}
   if(['zreview','zsend'].includes(action)&&/^[a-f0-9-]{36}$/i.test(arg)){

@@ -1,3 +1,4 @@
+import {pricingReply,pricingPrompt,pricedCommit} from './inbound-pricing.js';
 import {createHash} from 'node:crypto';
 import {googleRpc} from './google-data.js';
 import {notifyZaloInbound} from './zalo.js';
@@ -51,6 +52,9 @@ export function parseInbound(text,stock){
  return results;
 }
 const errors={
+ PRICING_UNAVAILABLE:'Chưa kết nối được giá nhập và công nợ. Chưa ghi kho.',
+ INVALID_PRICE:'Trả lời lại tin GIÁ NHẬP. Ghi tên NCC | đơn giá từng món cách nhau bằng ; | nợ, không nợ hoặc số tiền trả.',
+ FUND_REQUIRED:'Cần một quỹ CHI ngân hàng duy nhất cùng cơ sở.',
  INVALID_INBOUND:'Nội dung chưa đúng.',
  PRODUCT_NOT_UNIQUE:'Không xác định đúng mặt hàng. Anh dùng mã trên /tonkho hoặc chọn /nhapkho.',
  DUPLICATE_PRODUCT:'Một mặt hàng xuất hiện nhiều lần. Anh gộp số lượng thành một dòng.',
@@ -67,11 +71,13 @@ const errors={
 export async function processInbound({message,callback,chatId,manager,loadStock,send,rpc=googleRpc,mirror=notifyZaloInbound,env=process.env}){
  const data=callback?.data||'',text=String(message?.text||'').trim(),isImport=/^\/nhapkho(?:@[a-z0-9_]+)?(?:\s|$)/i.test(text)||normalize(text.split(/\r?\n/)[0])==='nhap kho';
  const prompt=message?.reply_to_message,matchPrompt=prompt?.from?.is_bot===true&&String(prompt.from.id||'')===env.TELEGRAM_BOT_TOKEN?.split(':')[0]&&String(prompt.text||'').match(/^NHẬP KHO \[([A-Za-z0-9_-]{1,40})\]/);
- if(!isImport&&!matchPrompt&&!data.startsWith('nk:'))return null;
+ const price=prompt?.from?.is_bot&&String(prompt.from.id)===env.TELEGRAM_BOT_TOKEN?.split(':')[0]&&prompt.text?.match(/^GIÁ NHẬP #([a-f0-9]{32})/);
+ if(!price&&!isImport&&!matchPrompt&&!data.startsWith('nk:'))return null;
  const sendText=async(message,reply_markup)=>{const r=await send('sendMessage',{chat_id:chatId,text:message,...(reply_markup?{reply_markup}:{})});if(!r?.message_id)throw Error('TELEGRAM_NO_MESSAGE_ID')};
  const base={actor:manager,chat:chatId};
  const showMenu=async stock=>!stock.length?sendText('Hãy thêm mặt hàng trong Bảng giá trước khi nhập kho.'):sendText('📦 NHẬP KHO — Chọn mặt hàng\nHoặc gửi “Nhập kho” rồi mỗi dòng ghi tên mặt hàng và số lượng.',{inline_keyboard:stock.map(s=>[{text:s.name+' ('+s.unit+')',callback_data:'nk:p:'+s.sku}])});
  try{
+  if(price){await pricingReply(price[1],text,base,rpc,sendText);return 'sent'}
   if(callback){
    await send('answerCallbackQuery',{callback_query_id:callback.id});
    if(data==='nk:menu'){await showMenu(await loadStock());return 'sent';}
@@ -82,10 +88,14 @@ export async function processInbound({message,callback,chatId,manager,loadStock,
     await sendText('NHẬP KHO ['+sku+'] '+item.name+'\nĐơn vị: '+item.unit+'\nTồn hiện tại: '+(missing?'Chưa xác định':n(item.current)+' '+item.unit)+'\n'+(missing?'Kiểm kê trước khi nhập, trả lời ví dụ: 2 | tồn trước 5':'Trả lời số lượng nhập, ví dụ: 2'),{force_reply:true,selective:true});
     return 'sent';
    }
-   if(/^nk:(ok|no):[a-f0-9]{32}$/.test(data)){
-    const [,action,id]=data.split(':');
+   if(/^nk:edit:[a-f0-9]{32}$/.test(data)){
+    const id=data.split(':')[2];await pricingPrompt(id,await rpc({op:'inbound_quote',id,...base}),sendText);return 'sent';
+   }
+   if(/^nk:(ok|no):[a-f0-9]{32}(?::[a-f0-9]{16})?$/.test(data)){
+    const [,action,id,token]=data.split(':');
     if(action==='no'){const cancelled=await rpc({op:'inbound_cancel',id,...base});await sendText(cancelled.committed?'Phiếu đã được ghi nhập kho, không thể hủy bằng nút này.':'Đã hủy phiếu nhập. Không thay đổi tồn kho.');return 'sent';}
-    const r=await rpc({op:'inbound_commit',id,...base});
+    const req={op:'inbound_commit',id,...base};
+    const r=token?await pricedCommit({rpc,env,chatId:manager,send},{...req,token}):await rpc(req);
     const state=await mirror(id,{rpc,env});
     const note=state==='sent'?'\nZalo: Đã gửi.':state==='not_configured'?'':state==='retry'?'\nZalo: Chờ gửi lại; bấm xác nhận đúng phiếu để thử lại, không nhập trùng.':state==='unknown'||state==='failed'?'\nZalo: Chưa xác nhận gửi.': '';
     if(r.duplicate){await sendText('Phiếu '+r.id+' đã được ghi trước đó. Không nhập trùng.'+note);return 'sent';}
@@ -102,7 +112,9 @@ export async function processInbound({message,callback,chatId,manager,loadStock,
   const lines=matchPrompt?[parseAmount(text,find(stock,matchPrompt[1]))]:parseInbound(text,stock);
   const id=createHash('sha256').update('inbound:'+manager+':'+chatId+':'+String(message.message_id)).digest('hex').slice(0,32);
   if(!Number.isSafeInteger(message.message_id))throw Error('INVALID_INBOUND');
-  const d=await rpc({op:'inbound_prepare',...base,id,lines});
+  const d=await rpc({op:'inbound_prepare',...base,id,lines,priced:env.QV_FINANCE11==='true'});
+  if(env.QV_FINANCE11==='true'&&!d.parties)throw Error('PRICING_UNAVAILABLE');
+  if(d.parties){await pricingPrompt(id,d,sendText);return 'sent'}
   await sendText('📋 XÁC NHẬN PHIẾU NHẬP KHO\n'+d.lines.map(l=>'• '+l.name+': '+n(l.before)+' + '+n(l.quantity)+' = '+n(l.after)+' '+l.unit+(l.counted!==null?' (đã nhập số kiểm kê)':'')).join('\n')+'\nChưa thay đổi kho. Phiếu hết hạn lúc '+new Date(d.expires).toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})+'.',{inline_keyboard:[[{text:'✅ Xác nhận nhập kho',callback_data:'nk:ok:'+id},{text:'Hủy',callback_data:'nk:no:'+id}]]});
   return 'sent';
  }catch(e){

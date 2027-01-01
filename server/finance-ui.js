@@ -120,19 +120,38 @@ function productionForm(x,items){
  if(!products.length)return;
  const pick=selection(products.map(i=>[i.sku,i.name])),qty=e('input'),msg=e('p');
  qty.placeholder='Số lượng sản xuất';
+ const lotBox=e('div');
+ const refreshLots=async()=>{
+  const sku=pick.value;
+  lotBox.replaceChildren();
+  if(!products.find(i=>i.sku===sku)?.lotSource)return;
+  try{
+   const lots=await orderApi('lots',{sku});
+   if(sku!==pick.value)return;
+   lotBox.replaceChildren();
+   if(!lots.length)lotBox.append(e('p','Chưa có lô nhập còn gạo.'));
+   for(const l of lots){
+    const input=e('input');input.dataset.lot=l.id;input.placeholder='kg thực dùng';
+    lotBox.append(e('p',l.id+' · '+l.party+' · còn '+l.left+' kg'),input);
+   }
+  }catch{if(sku===pick.value)lotBox.textContent='Không đọc được danh sách lô.'}
+ };
+ pick.onchange=refreshLots;refreshLots();
  const preview=button('Xem trước sản xuất',async()=>{
   const draft={id:crypto.randomUUID(),sku:pick.value,qty:Number(qty.value.replace(',','.'))};
+  if(products.find(i=>i.sku===pick.value)?.lotSource)draft.lots=Array.from(lotBox.querySelectorAll('input')).filter(i=>i.value.trim()).map(i=>({id:i.dataset.lot,used:Number(i.value.replace(',','.'))}));
   preview.disabled=true;
   try{
    const r=await orderApi('batch',draft);
    const lines=r.changes.map(o=>o.name+' '+o.before+' → '+o.after+' '+o.unit);
+   if(r.lots)lines.push(...r.lots.map(l=>l.id+' · '+l.used+' kg · '+fmt(l.cost)),'Tỷ lệ đầu ra '+r.yieldRatio.toFixed(3));
    if(!confirm([...lines,'Giá vốn mẻ '+(r.cost==null?'chưa đủ dữ liệu':fmt(r.cost)),'Xác nhận sản xuất?'].join('\n')))return;
    const res=await fetch('/api/orders?action=batch',{method:'POST',headers:{'content-type':'application/json','x-qv-confirm':'1'},body:JSON.stringify({...draft,confirmed:true,revision:r.revision})});
    const v=await res.json();if(!res.ok)throw Error(v.error);
-   msg.textContent=v.duplicate?'Phiếu đã ghi':'Đã ghi '+v.id;qty.value='';
+   msg.textContent=v.duplicate?'Phiếu đã ghi':'Đã ghi '+v.id;qty.value='';refreshLots();
   }catch(err){msg.textContent=err.message}finally{preview.disabled=false}
  });
- x.append(e('h2','Sản xuất theo định lượng'),pick,qty,preview,msg)
+ x.append(e('h2','Sản xuất theo định lượng'),pick,qty,lotBox,preview,msg)
 }
 async function auditPage(){
  const x=card();x.append(title('NHẬT KÝ','Lịch sử thao tác và trạng thái hệ thống'));mount(x);

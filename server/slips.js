@@ -76,6 +76,10 @@ export function describeSlip(db,e,index,proofs=[]){
   add('Phiếu gốc',e.adjustRef||e.ref);add('Trước điều chỉnh',vnd(e.oldAmount??source?.amount));add('Sau điều chỉnh',vnd(e.newAmount??(kind==='DC'?null:0)));add('Lý do',e.note);
  }else{
   if(e.receipt&&kind==='NK')add('Phiếu nhập gốc',e.receipt);
+  if(kind==='NK'&&e.purchase){
+   const q=e.purchase;total=q.amount;
+   add('Nhà cung cấp',q.party);add('Chi chờ',vnd(q.paid));add('Nợ cũ',vnd(q.old));add('Nợ sau nhập',vnd(q.old+(q.mode==='none'?0:q.amount)));
+  }
   if(e.sku)add('Mã hàng',e.sku);
   if(e.itemName)add('Tên hàng',e.itemName);
   if(kind==='CB'||kind==='KK'){
@@ -84,7 +88,7 @@ export function describeSlip(db,e,index,proofs=[]){
   }
   if(kind==='CK'){add('Kho xuất',e.origin);add('Kho nhận',e.destination)}
   if(kind==='SX'){add('Thành phẩm',e.qty);add('Giá vốn',vnd(e.cost))}
-  for(const l of e.lines||e.changes||[])add(l.name||l.sku,(l.quantity??(l.after-l.before))+' '+(l.unit||'')+(l.price!=null?' · '+vnd(l.price):''));
+  for(const l of e.lines||e.changes||[])add(l.name||l.sku,(l.quantity??(l.after-l.before))+' '+(l.unit||'')+(Number.isSafeInteger(l.price)?' · '+vnd(l.price):'')+(l.subtotal?' = '+vnd(l.subtotal):''));
   if(e.reason)add('Lý do',e.reason);
  }
  const actor=id=>String(id??missing).replace(/^tg:\d+$/,'Người dùng Telegram').replace(/^\d{6,}$/,'Người dùng Telegram');
