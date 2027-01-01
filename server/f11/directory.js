@@ -54,14 +54,36 @@ function extract(text){
  const banks=BANKS.filter(b=>lines.some(l=>l.split(/[^A-Z0-9]+/).includes(norm(b.shortName))));
  const nums=[...new Set(lines.flatMap(l=>l.match(/\b\d{6,19}\b/g)||[]))];
  if(nums.length!==1||banks.length!==1)throw Error('INVALID');
- const holder=lines.find(l=>/^(CHU TAI KHOAN|TEN TAI KHOAN)\s*[:]/.test(l))?.split(':')[1];
+ const index=lines.indexOf(nums[0]);
+ const above=lines[index-1]||'';
+ const plain=index>0&&/^[A-Z]{2,}( [A-Z]{2,}){1,5}$/.test(above)&&
+  !/NGAN HANG|TAI KHOAN|VIET QR|VIETQR|CHUYEN TIEN/.test(above)&&
+  lines[index+1]?.startsWith(norm(banks[0].shortName)+' ')?above:'';
+ const holder=lines.find(l=>/^(CHU TAI KHOAN|TEN TAI KHOAN)\s*[:]/.test(l))?.split(':')[1]||plain;
  return parse({account:nums[0],bank:banks[0].bin,holder});
 }
-async function picture(bytes,ocr){
+export async function picture(bytes,ocr){
  const sharp=(await import('sharp')).default;
- const {data,info}=await sharp(bytes,{limitInputPixels:24000000}).rotate().resize({width:1800,height:1800,fit:'inside',withoutEnlargement:true}).ensureAlpha().toColourspace('srgb').raw().toBuffer({resolveWithObject:true});
- const qr=(await import('jsqr')).default(new Uint8ClampedArray(data),info.width,info.height);
- if(!qr)return (await ocr([bytes],extract))[0];
+ const scan=(await import('jsqr')).default;
+ const image=sharp(bytes,{limitInputPixels:24000000}).rotate().flatten({background:'white'}).resize({width:1800,height:1800,fit:'inside',withoutEnlargement:true});
+ const {data,info}=await image.toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true});
+ const {width,height}=info;
+ let qr=scan(new Uint8ClampedArray(data),width,height);
+ // Portrait bank cards often contain a small code surrounded by logos and text.
+ if(!qr&&height>width){
+  const side=Math.min(width,height);
+  for(const top of new Set([Math.floor((height-side)*0.25),Math.floor((height-side)/2)])){
+   const crop=await sharp(data,{raw:{width,height,channels:4}}).extract({left:0,top,width:side,height:side})
+    .resize(840,840).threshold(148,{greyscale:false}).toColourspace('srgb').ensureAlpha().raw().toBuffer();
+   qr=scan(new Uint8ClampedArray(crop),840,840);
+   if(qr)break;
+  }
+ }
+ if(!qr){
+  const [v]=await ocr([bytes],extract);
+  if(!v?.account)throw Error('INVALID');
+  return {...v,ocrOnly:true};
+ }
  const result=readRecipientQR(qr.data);
  return parse({...result,bank:result.bin});
 }
@@ -121,7 +143,10 @@ export async function directory({m,callback,chatId,env,send,rpc=googleRpc,read=d
   let v;
   if(s.stage==='add'){
    const file=m.photo?.at(-1)||m.document;
-   if(file)v=await picture(await read(file,send,env),ocr);
+   if(file){
+    try{v=await picture(await read(file,send,env),ocr)}
+    catch{return say('Chưa xác minh được QR. Trả lời bằng ảnh rõ hơn hoặc nhập một dòng\nTên gợi nhớ | Ngân hàng | Số tài khoản | Tên chủ tài khoản\n#DB '+k,[],true)}
+   }
    else{
     const [name,bank,account,holder,...rest]=text.split('|').map(x=>x.trim());
     if(rest.length)throw Error('INVALID');
@@ -129,18 +154,18 @@ export async function directory({m,callback,chatId,env,send,rpc=googleRpc,read=d
    }
   }else if(s.stage==='holder'){
    const [name,holder]=text.split('|').map(x=>x.trim());
-   v=parse({...unseal(s.blob,k,env),name,holder:holder||name});
+   const original=unseal(s.blob,k,env);v={...parse({...original,name,holder:holder||name}),ocrOnly:original.ocrOnly};
   }else return say('Mở /danhba để thêm lại.');
   if(!v.holder){
    await consume();
    const code=randomBytes(11).toString('base64url').slice(0,14);
    await cache(code,{expected:0,next:{step:1,stage:'holder',previous:s.previous,resume:s.resume,blob:seal(v,code,env)}});
-   return say(v.bank+' • '+v.account.slice(-4)+'\nTrả lời tên gợi nhớ | Tên chủ tài khoản\n#DB '+code,[],true);
+   return say((v.ocrOnly?'🟡 Chỉ đọc được chữ trên ảnh. Kiểm tra số tài khoản.\n':'')+v.bank+' • '+v.account.slice(-4)+'\nTrả lời tên chủ tài khoản hoặc Tên gợi nhớ | Tên chủ tài khoản\n#DB '+code,[],true);
   }
   await consume();
   const code=randomBytes(11).toString('base64url').slice(0,14);
   await cache(code,{expected:0,next:{step:1,stage:'verify',previous:s.previous,resume:s.resume,blob:seal(v,code,env)}});
-  return say(['Kiểm tra trước khi lưu',v.name,v.bank,v.account,v.holder,'Đối chiếu tên trong ứng dụng ngân hàng.'].join('\n'),[[btn('Lưu tài khoản','save',code),btn('Hủy','cancel',code)]]);
+  return say([v.ocrOnly?'🟡 Chỉ đọc được chữ trên ảnh. Kiểm tra trước khi lưu':'Kiểm tra trước khi lưu',v.name,v.bank,v.account,v.holder,'Đối chiếu tên trong ứng dụng ngân hàng.'].join('\n'),[[btn('Lưu tài khoản','save',code),btn('Hủy','cancel',code)]]);
  }catch{return say('Chưa xác minh được dữ liệu. Kiểm tra /danhba trước khi lưu lại.')}
 }
 

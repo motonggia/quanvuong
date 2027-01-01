@@ -111,3 +111,4 @@
 
 - Quản trị viên và khách hàng thấy lời chào theo tên hiển thị, thiếu tên dùng “Xin chào bạn!”. Dòng tiếp theo là câu chúc ngắn theo ngày Việt Nam. Không gọi AI.
 - Nguồn là tab LOI_CHUC. Cột A là loại ngày, B là ngày dạng văn bản, C là lời chúc. Ưu tiên Ngày cụ thể (DD/MM/YYYY), Âm lịch (DD/MM, bỏ tháng nhuận), Dương lịch (DD/MM), Ngày thường (để trống B). Có lời chúc dự phòng khi không đọc được bảng. Không ghi đè bảng có sẵn.
+| 46 | QR nhà cung cấp | Thử lại ảnh dọc, cảnh báo khi chỉ đọc được chữ, giữ xác nhận | Đạt mô phỏng BIDV | Chờ xác minh ảnh gốc trên Telegram. |
