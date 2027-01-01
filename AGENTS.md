@@ -86,11 +86,11 @@
 | 44 | MONA Pay ACB | API chỉ đọc trên Preview | Xác thực và khớp ACB | Chưa bật webhook hoặc ghi sổ tự động. |
 | 45 | Đổi quỹ THU | QR ACB trực tiếp, mở quỹ 0đ, bảo toàn quỹ cũ và CHI | Production addf467, kiểm tra QR PNG và 8 hóa đơn lịch sử | Giữ duyệt thủ công. |
 | 46 | QR nhà cung cấp | Ảnh dọc, cảnh báo đọc chữ, giữ xác nhận | Production addf467, đạt kiểm thử BIDV giả lập | Chờ xác minh ảnh gốc trên Telegram. |
-| 47 | Nhập kho và nợ NCC | Bắt buộc giá từng món cho đơn nhiều món. Phiếu chi chờ chưa giảm nợ. | Preview 2d91102 đạt. Sổ cô lập đạt. | Chờ cập nhật Apps Script, xác minh cơ sở, ảnh phiếu và ba báo cáo thực tế. |
-| 48 | Giá vốn theo lô gạo | Nếp → xôi chín, tẻ → cháo (kg). Ghi lượng thực dùng và sản lượng. | Preview 2d91102 đạt. Đã kiểm thử chặn dùng sai lô và vượt tồn. | Đối chiếu mã kho, cấu hình lotSource và nghiệm thu. Khôi phục 47–48 bằng Vercel addf467 và bản Apps Script trước thay đổi, giữ dữ liệu và nhật ký. |
-| 49 | Thêm và bớt sản phẩm trong Nhập kho riêng | Nguyên liệu hoặc thành phẩm, ẩn và hiện lại. Giữ menu nhóm. | Đạt kiểm thử webhook mô phỏng | Phát hành riêng. Mốc khôi phục addf467. |
+| 47 | Nhập kho và nợ NCC | Bắt buộc giá từng món cho đơn nhiều món. Phiếu chi chờ chưa giảm nợ. | Đạt kiểm thử cô lập và kết nối Production | Chờ đối chiếu phiếu thật và báo cáo 3 khung giờ. |
+| 48 | Giá vốn theo lô gạo | Nếp → xôi chín, tẻ → cháo (kg). Ghi lượng thực dùng và sản lượng. | Production đã ghi và đọc lại cả hai liên kết. Giữ tồn cũ, thiếu lô thì giá vốn chưa xác định. | Chờ mẻ thật đầu tiên. |
+| 49 | Thêm và bớt sản phẩm trong Nhập kho riêng | Nguyên liệu hoặc thành phẩm, ẩn và hiện lại. Giữ menu nhóm. | Đạt kiểm tra menu riêng Production | Giữ menu nhóm. |
 | 50 | MONA thu đơn | Đầu nhận đã triển khai. Quỹ và đơn khác cơ sở | Chưa tự ghi thu | Chờ quyết định thu hộ và kết nối webhook. |
-| 51 | Xuất bù cho khách | Chọn khách, đơn gốc tùy chọn, số lượng từ 1, lỗi hỏng, phiếu 0đ | Đạt kiểm thử cô lập và PNG | Chờ Apps Script và Production. Khôi phục mã 7f80a18, giữ nhật ký. |
+| 51 | Xuất bù cho khách | Chọn khách, đơn gốc tùy chọn, số lượng từ 1, lỗi hỏng, phiếu 0đ | Đạt kiểm thử cô lập và PNG. Đã phát hành. | Chờ xác minh giao nhận phiếu thật trên Telegram và Zalo. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 
@@ -117,3 +117,7 @@
 
 - Quản trị viên và khách hàng thấy lời chào theo tên hiển thị, thiếu tên dùng “Xin chào bạn!”. Dòng tiếp theo là câu chúc ngắn theo ngày Việt Nam. Không gọi AI.
 - Nguồn là tab LOI_CHUC. Cột A là loại ngày, B là ngày dạng văn bản, C là lời chúc. Ưu tiên Ngày cụ thể (DD/MM/YYYY), Âm lịch (DD/MM, bỏ tháng nhuận), Dương lịch (DD/MM), Ngày thường (để trống B). Có lời chúc dự phòng khi không đọc được bảng. Không ghi đè bảng có sẵn.
+
+## Phát hành 47, 48, 51
+
+Apps Script 17 và Vercel 9acab4d READY. QV_BRIDGE_47_48_51_OK, QV_LOT_SETUP_OK, QV_STOCK49_PRIVATE_MENU_OK. Không tạo giao dịch nghiệm thu trên sổ thật. Khi cần khôi phục mã, dùng 09f550d với bản 17 hoặc 7f80a18 với bản 16 sau khi kiểm tra tương thích dữ liệu. Giữ lịch sử, tồn và nhật ký. Hoàn nguyên cấu hình bằng phiên bản danh mục mới theo nhật ký mục 48 sau khi kiểm tra các lô phát sinh.
