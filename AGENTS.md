@@ -128,3 +128,41 @@ Nút 🎁 Cấp bù mở danh sách khách đang hoạt động kể cả chưa 
 51. Xác nhận xuất bù ngay khi chỉnh số lượng, giữ Xem lại tùy chọn. Kiểm thử cô lập đạt nhập số, thiếu tồn, thay đổi tồn, bấm lặp và xác nhận trực tiếp. Khôi phục mã c00e956 nếu cần, giữ sổ kho.
 
 52. Cho phép xuất âm khi bếp chưa kịp cập nhật. Áp dụng đơn bán, cấp bù và xuất theo định lượng. Giữ tồn chưa biết riêng, kiểm kê thực tế không âm và không dùng vượt lô đã chọn. Đã thử 0 → −2 → −7 → 3 kg, xác nhận lặp, cấp bù nhanh và nhập sản lượng khi âm. Khôi phục mã 719e6bf và Apps Script 17 khi cần, giữ sổ và kiểm tra tồn âm trước khi khôi phục.
+
+### 53. Mẫu báo cáo kho sau khi trừ đơn
+
+Dùng ngày giao nhận của đơn theo giờ Việt Nam, danh mục, đơn vị và số liệu thực tế. Mẫu 31/12 dưới đây chỉ minh họa bố cục. Không ghi các số này vào sổ.
+
+- “Có” là tồn trước khi trừ các đơn trong báo cáo. “Xuất” là lượng xuất của các đơn đó. Mỗi lượt xuất chỉ tính một lần.
+- Giữ tồn âm trong sổ theo mục 52. Riêng trên mẫu này, khi tồn sau xuất âm, hiển thị còn 0 và thêm cảnh báo đỏ ❗ THIẾU [số lượng thiếu] ❗ bằng trị tuyệt đối của tồn âm. Khi vừa đủ hoặc dư, bỏ cảnh báo. Thiếu dữ liệu thì ghi ⚪ Chưa xác định.
+- Tách thành phẩm và nguyên liệu, giữ thứ tự dòng và ký hiệu như mẫu.
+
+```text
+KHO SAU KHI TRỪ ĐƠN 31/12
+
+📦📦📦 KHO THÀNH PHẨM 📦📦📦
+
+🔵 XÔI: còn 0 kg
+Có 0 | Xuất 25 | ❗ THIẾU 25 ❗
+
+🔵 THỊT KHO: còn 65 miếng
+Có 105 | Xuất 40
+
+🔵 TRỨNG ỐP: còn 0 quả
+Có 30 | Xuất 35 | ❗ THIẾU 5 ❗
+
+🔵 TRỨNG KHO: còn 6 quả
+Có 26 | Xuất 20
+
+🔵 NƯỚC THỊT: còn 22 kg
+Có 28 | Xuất 6
+
+🔵 CHẢ: còn 0 kg
+Có 1 | Xuất 1
+
+📦📦📦 KHO NGUYÊN LIỆU 📦📦📦
+
+🔵 Trứng sống: 421 quả
+🔵 Hành khô: 8 kg
+🔵 Ruốc: 3 kg
+```
