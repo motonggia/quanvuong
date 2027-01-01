@@ -83,8 +83,9 @@
 | 41 | Đọc lại vùng nội dung CK khi mã không khớp, hỗ trợ /khopphieu | Đã thử OCR ảnh mẫu và hai phiếu cùng tiền | Đạt cách ly | Xác minh ảnh gốc Telegram. Mốc trước ffd999d. |
 | 42 | Menu riêng chủ quán /khopphieu | Bổ sung cuối menu, giữ lệnh cũ | Kiểm tra getMyCommands khi triển khai | Xác minh hiển thị trên thiết bị. |
 | 43 | Nhận diện ý định trong chat riêng | Hỏi lại khi thiếu dữ liệu, đọc số dư và công nợ, nhập nhiều món, sửa tiền nháp | Đạt cách ly | Xác minh Telegram. Mốc trước 86ca1ae. |
-| 44 | MONA Pay ACB | Chỉ sandbox, giữ nguyên QR và quỹ thật | Đạt cách ly | Kiểm tra OAuth và webhook thử trước khi xin duyệt bật thật. |
-| 45 | Đổi quỹ THU | ACB trực tiếp, số dư đầu 0đ, giữ quỹ cũ đối soát và QR lịch sử | Kiểm thử cách ly | Kiểm tra bản triển khai, không tự động ghi sổ. |
+| 44 | MONA Pay ACB | API chỉ đọc trên Preview | Xác thực và khớp ACB | Chưa bật webhook hoặc ghi sổ tự động. |
+| 45 | Đổi quỹ THU | QR ACB trực tiếp, mở quỹ 0đ, bảo toàn quỹ cũ và CHI | Production addf467, kiểm tra QR PNG và 8 hóa đơn lịch sử | Giữ duyệt thủ công. |
+| 46 | QR nhà cung cấp | Ảnh dọc, cảnh báo đọc chữ, giữ xác nhận | Production addf467, đạt kiểm thử BIDV giả lập | Chờ xác minh ảnh gốc trên Telegram. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 
@@ -111,4 +112,3 @@
 
 - Quản trị viên và khách hàng thấy lời chào theo tên hiển thị, thiếu tên dùng “Xin chào bạn!”. Dòng tiếp theo là câu chúc ngắn theo ngày Việt Nam. Không gọi AI.
 - Nguồn là tab LOI_CHUC. Cột A là loại ngày, B là ngày dạng văn bản, C là lời chúc. Ưu tiên Ngày cụ thể (DD/MM/YYYY), Âm lịch (DD/MM, bỏ tháng nhuận), Dương lịch (DD/MM), Ngày thường (để trống B). Có lời chúc dự phòng khi không đọc được bảng. Không ghi đè bảng có sẵn.
-| 46 | QR nhà cung cấp | Thử lại ảnh dọc, cảnh báo khi chỉ đọc được chữ, giữ xác nhận | Đạt mô phỏng BIDV | Chờ xác minh ảnh gốc trên Telegram. |
