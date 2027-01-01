@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
-import {describeSlip,renderSlip} from '../server/slips.js';
+import {describeSlip,renderSlip,slipHTML} from '../server/slips.js';
 import {groupCopy} from '../server/slip-delivery.js';
 import {writeFileSync} from 'node:fs';
-const item={id:'sample',type:'free',customer:'Khách mẫu',branch:'A',at:Date.now(),compensation:true,reason:'Lỗi hỏng',amount:0,actor:'test',lines:[{name:'Xôi chín',quantity:1,unit:'kg'},{name:'Thịt kho',quantity:2,unit:'miếng'}]};
+const item={id:'sample',type:'free',customer:'Khách mẫu',branch:'A',at:Date.now(),compensation:true,reason:'Cấp bù hàng lỗi',amount:0,actor:'test',lines:[{name:'Xôi chín',quantity:1,unit:'kg'},{name:'Thịt kho',quantity:2,unit:'miếng'}]};
 const d=groupCopy(describeSlip({branches:[{id:'A',name:'Bếp mẫu'}],ledger:{sales:[]},journal:[]},item,1),item);
 assert.equal(d.total,0);
 assert.equal(d.qr,undefined);
 assert.equal(d.title,'Phiếu xuất bù');
 assert.ok(d.entries.some(([k,v])=>k==='Thịt kho'&&v==='2 miếng · 0đ'));
+const html=slipHTML(d);assert.match(html,/Cấp bù hàng lỗi/);assert.doesNotMatch(html,/class="pay"|Nguyễn Văn A|Ngân hàng:/);assert.equal(html.match(/0đ/g).length,5);
 const png=await renderSlip(d,true);
 assert.ok(png.length>10000);
 writeFileSync('/tmp/qv51-sample.png',png);

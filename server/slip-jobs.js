@@ -1,3 +1,4 @@
+import {directory} from './comp-picker.js';
 import {manageRows} from './f11/manage20.js';
 import {download,optimize} from './vouchers.js';
 import {telegramCall} from './telegram.js';
@@ -92,6 +93,7 @@ export async function processSlips(rpc,env,{only,read=download,render=renderSlip
     if(!doc?.id)throw Error('ARCHIVE_FAILED');
     if(!docs.some(x=>x.id===doc.id))docs.push({id:doc.id,label:proof===e.invoice24?'Hóa đơn chi':'Ảnh chuyển khoản',ref:e.id});
    }
+   if(e.compensation&&(env.POSTGRES_URL||env.DB))e.customerName=(await directory(env)).find(c=>c.id===e.customer)?.name;
    const original=describeSlip(db,e,index,docs.filter(v=>v.ref===e.id&&!v.label.startsWith('QV · ')));
    const d=managerialSlip(original,e);
    if(['income','expense','purchase','capital','transfer'].includes(e.type)||e.intake20){d.manageId=e.id;d.hasProof=!!e.photo20}

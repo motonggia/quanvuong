@@ -1,3 +1,4 @@
+import {compensationInvoice} from './invoice-v1_16.js';
 import {fundName} from './f11/fund-labels.js';
 import {readFileSync} from 'node:fs';
 import {stamp} from './reports/format.js';
@@ -96,9 +97,10 @@ export function describeSlip(db,e,index,proofs=[]){
   if(e.reason)add('Lý do',e.reason);
  }
  const actor=id=>String(id??missing).replace(/^tg:\d+$/,'Người dùng Telegram').replace(/^\d{6,}$/,'Người dùng Telegram');
- return {code,kind,title:e.compensation?'Phiếu xuất bù':e.type==='capital'?'Phiếu thu – Bổ sung quỹ':titles[kind],entries,total,at:stamp(e.at),creator:actor(e.createdBy??e.actor),approver:actor(e.approvedBy??e.actor),status:e.status==='cancelled'?'Đã hủy':({PT:'Đã thu',PC:'Đã chi',DCT:'Đã điều chỉnh',HDH:'Đã hủy'})[kind]||'Đã ghi nhận'};
+ return {...(e.compensation?{replacement:{customer:e.customerName||e.customer,reason:e.reason,code:e.code,lines:e.lines.map(({name,unit,quantity})=>({name,unit,quantity}))}}:{}),code,kind,title:e.compensation?'Phiếu xuất bù':e.type==='capital'?'Phiếu thu – Bổ sung quỹ':titles[kind],entries,total,at:stamp(e.at),creator:actor(e.createdBy??e.actor),approver:actor(e.approvedBy??e.actor),status:e.status==='cancelled'?'Đã hủy':({PT:'Đã thu',PC:'Đã chi',DCT:'Đã điều chỉnh',HDH:'Đã hủy'})[kind]||'Đã ghi nhận'};
 }
 export function slipHTML(d,sample=false){
+ if(d.replacement)return compensationInvoice(d,sample);
  const css=base.split('<style>')[1].split('.customer')[0];
  const header=base.match(/<header>.*?<\/header>/)[0].replace('</header>','<b>'+(sample?'MẪU DUYỆT':'CHỨNG TỪ')+'</b></header>');
  const row=([k,v])=>'<article><span>'+esc(k)+'</span><b>'+esc(v)+'</b></article>';
@@ -118,6 +120,7 @@ export async function renderSlip(d,sample=false){
   await page.setContent(slipHTML(d,sample));
   await page.evaluate(async()=>{
    await document.fonts.ready;
+   if(document.querySelector('table.items'))return;
    const sheet=document.querySelector('.sheet'),main=document.querySelector('main');
    if(main.offsetHeight>724)document.querySelectorAll('article').forEach(r=>r.style.padding='4px 0');
    sheet.style.height=Math.max(794,main.offsetHeight+80)+'px';

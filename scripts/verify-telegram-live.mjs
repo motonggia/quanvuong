@@ -138,3 +138,11 @@ else{
   // Existing website availability must not depend on Telegram.
  }
 }
+if(process.env.VERCEL_ENV==='production'&&!process.exitCode){
+ const {directory}=await import('../server/comp-picker.js');
+ try{
+  const customers=await directory(process.env);
+  if(customers.some(c=>!c.id))throw Error();
+  console.log('QV_51_ACTIVE_CUSTOMERS_OK',customers.length);
+ }catch{console.error('QV_51_DIRECTORY_UNAVAILABLE');process.exitCode=1}
+}

@@ -93,3 +93,17 @@ export function renderInvoiceV116({code,day,delivery,lines,total,bank=null,previ
  if(d.address.length>42)h=h.replace('<span class="value">'+esc(d.address)+'</span>','<span class="value qv-compact">'+esc(d.address)+'</span>');
  return h;
 }
+
+export function compensationInvoice(d,sample){
+ const e=d.replacement;
+ const tr=e.lines.map((l,i)=>'<tr><td class="num center">'+(i+1)+'</td><td class="qv-item">'+esc(l.name)+' · '+esc(l.unit)+'</td><td class="num center">'+qtyFormat(l.quantity)+'</td><td class="num money">0đ</td><td class="num money">0đ</td></tr>');
+ while(tr.length<18)tr.push('<tr><td></td><td></td><td></td><td></td><td></td></tr>');
+ const fields=[['Khách hàng',e.customer],['Nội dung',e.reason],['Đơn gốc',e.code||'—'],['Cơ sở',d.entries.find(x=>x[0]==='Cơ sở')?.[1]||'—']];
+ return TEMPLATE.replace('HÓA ĐƠN ĐẶT HÀNG','HÓA ĐƠN CẤP BÙ')
+ .replace(/<div class="pay">[\s\S]*?<footer>/,'<footer>')
+ .replace('XXX.XXXđ','0đ')
+ .replace('</style>','.qv-item{overflow-wrap:anywhere;line-height:2.6mm;font-size:9pt}.customer .value{overflow-wrap:anywhere}.customer>div{height:auto;min-height:5mm}.sheet{min-height:210mm;height:auto;padding-bottom:18mm}td{height:5mm}</style>')
+ .replace('QV2812001 — 28.12.2026',()=>esc((sample?'MẪU · ':'')+d.code+' · '+d.at))
+ .replace(/<div class="customer">[\s\S]*?<table class="items">/,()=>'<div class="customer">'+fields.map(([k,v])=>'<div><strong>'+k+'</strong><span class="value">'+esc(v)+'</span></div>').join('')+'</div><table class="items">')
+ .replace(/<tbody>[\s\S]*?<\/tbody>/,()=>'<tbody>'+tr.join('')+'</tbody>');
+}

@@ -121,3 +121,6 @@
 ## Phát hành 47, 48, 51
 
 Apps Script 17 và Vercel 9acab4d READY. QV_BRIDGE_47_48_51_OK, QV_LOT_SETUP_OK, QV_STOCK49_PRIVATE_MENU_OK. Không tạo giao dịch nghiệm thu trên sổ thật. Khi cần khôi phục mã, dùng 09f550d với bản 17 hoặc 7f80a18 với bản 16 sau khi kiểm tra tương thích dữ liệu. Giữ lịch sử, tồn và nhật ký. Hoàn nguyên cấu hình bằng phiên bản danh mục mới theo nhật ký mục 48 sau khi kiểm tra các lô phát sinh.
+
+### 51. Cấp bù hàng lỗi
+Nút 🎁 Cấp bù mở danh sách khách đang hoạt động kể cả chưa mua, tìm theo tên hoặc điện thoại. Giữ Cấp bù nhanh cuối danh sách. Chọn nhiều món, −/+, nhập số nguyên từ 1, tùy chọn đơn gốc khi xem lại. Chỉ trừ kho sau xác nhận. Hóa đơn dùng mẫu bán hàng với đơn giá và thành tiền 0đ, không QR. Kiểm thử cô lập đã đạt chọn món, sửa, chống trùng, PNG và mô phỏng gửi ba đích. Chờ nghiệm thu giao nhận thật. Khôi phục mã 9acab4d nếu cần, không hoàn tác sổ.
