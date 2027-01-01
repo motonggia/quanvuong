@@ -49,6 +49,11 @@ if(p.op==='ops_status')return operationsStatus();
 if(p.op==='backup')return verifiedCopy();
 if(['batch_preview','batch_commit'].includes(p.op))return productionBatch(p);
 if(p.op==='master')return master();
+if(p.op==='batch_lots'){
+ const {data}=master(),i=data.items.find(v=>v.active&&v.sku===p.sku&&v.lotSource);
+ if(!i)throw Error('INVALID_BATCH');
+ return productionLots(data.branch,i.lotSource);
+}
 if(p.op==='save_master')return saveMaster(p);
 if(p.op==='catalog')return catalog(master().data);
 if(p.op==='stock'){
@@ -56,6 +61,7 @@ if(p.op==='stock'){
  return {rows:snapshot().rows,items:items.map(({sku,shortName,decimals,aliases})=>({sku,shortName,decimals,aliases}))};
 }
 if(p.op==='schedule'){const {slots,targets}=master().data;return {slots,targets}}
+if(p.op==='inbound_quote')return inboundQuote(p);
 if(p.op==='inbound_prepare')return inboundPrepare(p);
 if(p.op==='inbound_commit')return inboundCommit(p);
 if(p.op==='inbound_cancel')return inboundCancel(p);
@@ -65,7 +71,7 @@ if(p.op==='zalo_inbound_claim')return claimZaloInbound(p);
 if(p.op==='zalo_inbound_finish')return finishZaloInbound(p);
 if(p.op==='stock_report_claim')return claimStockReport(p);
 if(p.op==='stock_report_finish')return finishStockReport(p);
-if(p.op==='inbound_capabilities'){const s=snapshot();importTab(s);return {version:1}}
+if(p.op==='inbound_capabilities'){const s=snapshot();importTab(s);return {version:1,features:[47,48,51]}}
 if(p.op==='purge')return purge();
 if(p.op==='put'||p.op==='get'){const name=archiveName(p),now=Date.now();if(p.month!==previous(monthNow())||now>=expires(p.month))throw Error('MONTH_EXPIRED');const folder=archiveFolder(),iter=folder.getFilesByName(name),files=[];while(iter.hasNext())files.push(iter.next());if(p.op==='get'){const f=files[0];return f?{base64:Utilities.base64Encode(f.getBlob().getBytes()),hash:f.getDescription()}:null}if(!/^[a-f0-9]{64}$/.test(p.hash||'')||typeof p.base64!=='string'||p.base64.length>7000000)throw Error('INVALID_ARCHIVE');if(files.length===1&&files[0].getDescription()===p.hash)return {changed:false};const bytes=Utilities.base64Decode(p.base64);if(bytes[0]!==80||bytes[1]!==75)throw Error('INVALID_ARCHIVE');const f=folder.createFile(Utilities.newBlob(bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',name));f.setDescription(p.hash);files.forEach(removeFile);return {changed:true}}
 throw Error('UNKNOWN_OP')}
@@ -150,10 +156,10 @@ function inboundPrepare(p){
  }
  const signature=sha(JSON.stringify({actor:p.actor,chat:p.chat,lines:clean}));
  const prior=props().getProperty(key);
- if(prior){const d=JSON.parse(prior);if(d.signature!==signature||d.actor!==p.actor||d.chat!==p.chat)throw Error('REQUEST_CONFLICT');if(d.expires<Date.now())throw Error('DRAFT_EXPIRED');return {id:p.id,lines:d.lines,expires:d.expires};}
+ if(prior){const d=JSON.parse(prior);if(d.signature!==signature||d.actor!==p.actor||d.chat!==p.chat)throw Error('REQUEST_CONFLICT');if(d.expires<Date.now())throw Error('DRAFT_EXPIRED');return inboundResult(p,d,data);}
  pruneDrafts();
- const d={actor:p.actor,chat:p.chat,signature,lines,version,expires:Date.now()+data.minutes*60000};props().setProperty(key,JSON.stringify(d));
- return {id:p.id,lines,expires:d.expires};
+ const d={priced:p.priced===true,actor:p.actor,chat:p.chat,signature,lines,version,expires:Date.now()+data.minutes*60000};props().setProperty(key,JSON.stringify(d));
+ return inboundResult(p,d,data);
 }
 // The opaque request ID stays in ledger event IDs and the atomic named-range marker.
  // Only the human-readable receipt number changes, preserving retries of legacy receipts.
@@ -183,6 +189,55 @@ function inboundCancel(p){
  if(raw){const d=JSON.parse(raw);if(d.actor!==p.actor||d.chat!==p.chat)throw Error('REQUEST_CONFLICT');props().deleteProperty(key);}
  return {cancelled:true};
 }
+function inboundResult(p,d,data){
+ const result={id:p.id,lines:d.lines,expires:d.expires};
+ if(!d.priced)return result;
+ const parties=data.suppliers.filter(x=>x.active).map(x=>x.name);
+ for(const r of financeJournal({op:'f11_read'}).inbound)
+  if(r.branch===data.branch&&r.purchase)parties.push(r.purchase.party);
+ return {...result,parties:[...new Set(parties)]};
+}
+function inboundQuote(p){
+ const key=draftKey(p),d=JSON.parse(props().getProperty(key)||'null');
+ if(!d?.priced||d.actor!==p.actor||d.chat!==p.chat||d.expires<Date.now())throw Error('DRAFT_EXPIRED');
+ const {data,version}=master(),branch=data.branch;
+ if(version!==d.version||!data.branches.some(b=>b.active&&b.id===branch))throw Error('STOCK_CHANGED');
+ if(!p.input)return {...inboundResult(p,d,data),purchase:d.purchase,token:d.token};
+ const db=financeJournal({op:'f11_read'}),{party,prices,mode,paid,total}=p.input;
+ if(typeof party!=='string'||!party.trim()||party.length>80||/[\r\n|]/.test(party)||!['debt','none'].includes(mode)||!Number.isSafeInteger(paid)||paid<0||mode==='none'&&paid)throw Error('INVALID_PRICE');
+ const norm=x=>x.trim().replace(/\s+/g,' ').normalize('NFC').toLowerCase();
+ const matches=data.suppliers.filter(x=>norm(x.name)===norm(party));
+ if(matches.length>1||matches[0]?.active===false)throw Error('INVALID_PRICE');
+ const partyId=matches[0]?.id||'s'+sha(norm(party)).slice(0,24);
+ if(total!=null?(d.lines.length!==1||!Number.isSafeInteger(total)||total<=0):(!Array.isArray(prices)||prices.length!==d.lines.length))throw Error('INVALID_PRICE');
+ let amount=0;
+ const lines=d.lines.map((l,i)=>{
+  const price=total!=null?total/l.quantity:prices[i],subtotal=total??Math.round(price*l.quantity);
+  if(!(price>0)||total==null&&(!Number.isSafeInteger(price)||Math.abs(subtotal-price*l.quantity)>1e-6)||!Number.isSafeInteger(subtotal)||subtotal<=0)throw Error('INVALID_PRICE');
+  amount+=subtotal;return {...l,price,subtotal};
+ });
+ if(!Number.isSafeInteger(amount)||paid>amount)throw Error('INVALID_PRICE');
+ const rows=db.journal.filter(e=>e.branch===branch);
+ const old=rows.filter(e=>e.type==='bill'&&(e.partyId===partyId||!matches.length&&e.party&&norm(e.party)===norm(party))).reduce((s,b)=>s+Math.max(0,b.amount-(b.paid||0)-rows.filter(e=>e.type==='payment'&&e.ref===b.id).reduce((t,e)=>t+e.amount,0)),0);
+ const purchase={party:matches[0]?.name||party.trim(),partyId,amount,mode,paid,old,branch,revision:db.revision,billId:sha('bill:'+p.id).slice(0,32)};
+ const token=sha(JSON.stringify([purchase,lines])).slice(0,16);
+ if(p.verify&&p.verify!==token)throw Error('STOCK_CHANGED');
+ props().setProperty(key,JSON.stringify({...d,lines,purchase,token}));
+ return {purchase,token,lines};
+}
+function inboundFinance(p,d,receipt,at,s,requests){
+ const q=d.purchase;
+ if(!q||p.token!==d.token||dynamicTab('QV_AUDIT').getLastRow()!==q.revision)throw Error('STOCK_CHANGED');
+ if(q.mode==='none')return;
+ const bill={type:'bill',id:q.billId,branch:q.branch,source:'telegram',actor:'tg:'+p.actor,day:at.slice(0,10),at:Date.now(),amount:q.amount,partyId:q.partyId,party:q.party,document:receipt,inbound:receipt,note:q.party+' · '+receipt};
+ const events=[bill];
+ if(q.paid){
+  const w=p.wire;
+  if(w?.type!=='wireRequest'||w.branch!==q.branch||w.actor!==bill.actor||w.plan?.type!=='payment'||w.plan.ref!==bill.id||w.plan.amount!==q.paid||w.input?.revision!==q.revision||w.kind!=='PC')throw Error('INVALID_ENTRY');
+  events.push(w);
+ }
+ for(const v of events)requests.push(audit(v.actor,v.source,'finance11',v.branch,null,v,v.type,v.id),requestMarker(s,'QV_F11_'+sha(v.id)));
+}
 function inboundCommit(p){
  const key=draftKey(p),s=snapshot(),tab=importTab(s);
  const request='NK-'+p.id,raw=props().getProperty(key);
@@ -203,7 +258,8 @@ function inboundCommit(p){
   receipts.push([receipt,at,l.sku,l.quantity,l.unit,'Quản lý Telegram',l.counted===null?'':'Kiểm kê trước nhập: '+l.counted+' '+l.unit]);
   requests.push(updateBalance(s,a,l.after,at));
  }
- requests.push(audit(p.actor,"telegram","inbound",receipt,null,{version,branch:data.branch,lines:d.lines},"confirm",request),appendTo(tab,receipts),appendTo(s.ids[2],events),requestMarker(s,'QV_IN_'+p.id));
+ if(d.priced)inboundFinance(p,d,receipt,at,s,requests);
+ requests.push(audit(p.actor,"telegram","inbound",receipt,null,{version,branch:data.branch,lines:d.lines,purchase:d.purchase},"confirm",request),appendTo(tab,receipts),appendTo(s.ids[2],events),requestMarker(s,'QV_IN_'+p.id));
  Sheets.Spreadsheets.batchUpdate({requests},s.id);
  props().deleteProperty(key);
  return {id:receipt,duplicate:false,lines:d.lines.map(l=>({sku:l.sku,name:l.name,unit:l.unit,quantity:l.quantity,before:l.before,after:l.after}))};
@@ -381,7 +437,8 @@ function validMaster(d){
   check(code(i.sku)&&label(i.name)&&i.name.length<=64&&(!i.shortName||label(i.shortName))&&typeof i.active==='boolean'&&d.units.some(u=>u.name===i.unit));
   check(['product','material'].includes(i.kind)&&(!i.menu||['chao','xoi'].includes(i.menu)));
   if(i.kind==='product')check(Number.isSafeInteger(i.price)&&i.price>0&&i.price<=1e8&&[0.5,1,5,10].includes(i.step??1)&&Number.isSafeInteger(i.price*(i.step??1)));
-  if(i.batchMode!=null)check(typeof i.batchMode==='boolean'&&(!i.batchMode||i.kind==='product'&&i.recipe?.length>0));
+  if(i.batchMode!=null)check(typeof i.batchMode==='boolean'&&(!i.batchMode||i.kind==='product'&&(i.recipe?.length>0||!!i.lotSource)));
+  if(i.lotSource)check(i.kind==='product'&&i.batchMode&&d.items.some(m=>m.sku===i.lotSource&&m.active&&m.kind==='material'&&m.unit==='kg')&&!i.recipe?.some(l=>l.sku===i.lotSource));
   if(i.freeStep!=null)check(i.kind==='product'&&quantityOK(i.freeStep,d.units.find(u=>u.name===i.unit).decimals,false));
   if(i.cost!=null)check(Number.isFinite(i.cost)&&i.cost>=0);
   if(i.promotion)check(d.promotions.some(x=>x.id===i.promotion&&x.active));
@@ -611,10 +668,29 @@ function verifiedCopy(){
  ps.setProperty('QV_LAST_CHECKED_COPY',JSON.stringify(result));
  return result;
 }
+function productionLots(branch,sku){
+ const t=dynamicTab('QV_AUDIT'),lots=new Map();
+ for(const row of t.getRange(1,1,t.getLastRow(),9).getValues().slice(1)){
+  if(!['inbound','production'].includes(row[3]))continue;
+  const v=JSON.parse(row[6]);
+  if(v.branch!==branch)continue;
+  if(row[3]==='inbound'&&v.purchase){
+   const l=v.lines.find(x=>x.sku===sku);
+   if(l)lots.set(row[4],{id:row[4],sku,party:v.purchase.party,quantity:l.quantity,left:l.quantity,subtotal:l.subtotal});
+  }
+  if(row[3]==='production')for(const a of v.lots||[]){
+   if(a.sku!==sku)continue;
+   const l=lots.get(a.id);
+   if(!l||l.left<a.used)throw Error('BATCH_STOCK');
+   l.left=roundStock(l.left-a.used);
+  }
+ }
+ return [...lots.values()].filter(l=>l.left>0);
+}
 function productionBatch(p){
  const {version,data}=master(),items=activeItems(data),s=snapshot();
  const item=items.find(i=>i.sku===p.sku&&i.kind==='product'&&i.batchMode===true);
- if(!item||!item.recipe?.length||!quantityOK(p.qty,item.decimals,false)||p.qty>100000||!p.actor||!['portal','telegram'].includes(p.source))throw Error('INVALID_BATCH');
+ if(!item||(!item.lotSource&&!item.recipe?.length)||!quantityOK(p.qty,item.decimals,false)||p.qty>100000||!p.actor||!['portal','telegram'].includes(p.source))throw Error('INVALID_BATCH');
  const at=localString(new Date()),id='SX_'+p.id;
  if(!/^[a-f0-9-]{32,36}$/.test(p.id))throw Error('INVALID_BATCH');
  if(s.rows[2].some(r=>r[0]===id))return {duplicate:true};
@@ -627,7 +703,19 @@ function productionBatch(p){
   events.push([delta>0?id:id+'_'+i.sku,at,id,i.sku,delta>0?'NHẬP SẢN XUẤT':'XUẤT SẢN XUẤT',delta,after,'Định lượng phiên bản '+version]);
  }
  let cost=0;
- for(const part of item.recipe){
+ const lots=[];
+ if(item.lotSource){
+  const available=productionLots(data.branch,item.lotSource),m=items.find(i=>i.sku===item.lotSource&&i.kind==='material');
+  if(!m||!Array.isArray(p.lots)||!p.lots.length||p.lots.length>50)throw Error('INVALID_BATCH');
+  for(const a of p.lots){
+   const l=available.find(x=>x.id===a.id);
+   if(!l||lots.some(x=>x.id===a.id)||!quantityOK(a.used,m.decimals,false)||a.used>l.left)throw Error('BATCH_STOCK');
+   const value=Math.round(l.subtotal*l.left/l.quantity)-Math.round(l.subtotal*roundStock(l.left-a.used)/l.quantity);
+   lots.push({...l,used:a.used,cost:value});cost+=value;
+  }
+  change(m,-roundStock(lots.reduce((s,l)=>s+l.used,0)));
+ }else if(p.lots!=null)throw Error('INVALID_BATCH');
+ for(const part of item.recipe||[]){
   const m=items.find(i=>i.kind==='material'&&i.sku===part.sku);
   if(!m)throw Error('INVALID_BATCH');
   const used=part.quantity*p.qty;
@@ -636,7 +724,8 @@ function productionBatch(p){
  }
  change(item,p.qty);
  const preview={version,branch:data.branch,sku:item.sku,qty:p.qty,changes,
-  materials:item.recipe.map(part=>({sku:part.sku,qty:roundStock(part.quantity*p.qty),unit:items.find(m=>m.sku===part.sku).cost??null})),
+  ...(lots.length?{lots,yieldRatio:p.qty/roundStock(lots.reduce((s,l)=>s+l.used,0))}:{}),
+  materials:[...lots.map(l=>({sku:l.sku,qty:l.used,unit:l.subtotal/l.quantity,lot:l.id})),...(item.recipe||[]).map(part=>({sku:part.sku,qty:roundStock(part.quantity*p.qty),unit:items.find(m=>m.sku===part.sku).cost??null}))],
   cost:cost==null||!Number.isSafeInteger(Math.round(cost))?null:Math.round(cost)},revision=sha(JSON.stringify(preview));
  if(p.op==='batch_preview')return {...preview,revision};
  if(p.confirmed!==true||p.revision!==revision)throw Error('STOCK_CHANGED');
@@ -655,7 +744,7 @@ function financeJournal(p){
   for(const o of ledger.sales){
    const x=byOrder.get(o.id)||{};o.branch=x.branch||null;o.day=x.financeDay||o.day;o.singleSku=x.details?.length===1?x.details[0][1]:null;
   }
-  return {revision,inbound:rows.filter(r=>r[3]==='inbound').map(r=>{const x=JSON.parse(r[6]);return {id:r[4],branch:x.branch,lines:(x.lines||[]).map(({sku,name,quantity,unit})=>({sku,name,quantity,unit}))}}),branches:m.data.branches,categories:m.data.categories,ledger,
+  return {revision,inbound:rows.filter(r=>r[3]==='inbound').map(r=>{const x=JSON.parse(r[6]);return {id:r[4],branch:x.branch,purchase:x.purchase,lines:(x.lines||[]).map(({sku,name,quantity,unit})=>({sku,name,quantity,unit}))}}),branches:m.data.branches,categories:m.data.categories,ledger,
     journal:rows.filter(r=>r[3]==='finance11').map(r=>JSON.parse(r[6]))};
  }
  if(revision!==p.revision)throw Error('VERSION_CONFLICT');

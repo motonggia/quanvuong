@@ -46,6 +46,11 @@ export function receipts(db,now){
  blocks.push(['■ PHIẾU ĐANG TREO ■','▪ Tổng · '+group(pending),...pending.map(r=>
   (date(r.at)===today?'🟡 ':'🔴 ')+r.code+' · '+money(r.amount)+' · '+date(r.at)+' · '+clean(r.note)+' · '+
   (r.proof?.errors?.length?'Chờ đối chiếu':r.proof||r.plan.photo20?'Chờ xác nhận':'Chờ chuyển khoản'))].join('\n'));
+ const bills=db.journal.filter(b=>b.type==='bill'&&b.party&&b.at<=now);
+ if(bills.length){
+  const due=bills.map(b=>b.amount-(b.paid||0)-db.journal.filter(e=>e.type==='payment'&&e.branch===b.branch&&e.ref===b.id&&e.at<=now).reduce((s,e)=>s+e.amount,0)).filter(x=>x>0);
+  blocks.push('■ CÔNG NỢ NCC ■\n▪ Còn nợ · '+due.length+' phiếu · '+money(due.reduce((s,n)=>s+n,0)));
+ }
  return {pending,text:blocks.join('\n\n')};
 }
 export function receiptButtons(pending,actor,page=0){

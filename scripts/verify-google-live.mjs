@@ -19,6 +19,10 @@ async function verify(){
  const schedule=await googleRpc({op:'schedule'});console.log('QV_STOCK_SCHEDULE',schedule.slots.join(','),schedule.targets.join(','));
  if(process.env.VERCEL_ENV==='production'){const status=await googleRpc({op:'ops_status'});assert(Array.isArray(status.reports));console.log('QV_OPS_STATUS',status.backup?.verified===true,status.reports.slice(0,4).map(r=>r.slot+'='+Object.keys(r.states).filter(k=>r.states[k]==='sent').join(',')).join(' '))}
  const products=await googleRpc({op:'catalog'});
+ const {data:stockConfig}=await googleRpc({op:'master'});
+ const names=['gạo nếp','gạo tẻ','xôi chín','cháo'];
+ const rice=names.map(name=>stockConfig.items.filter(i=>i.active&&i.name.toLowerCase().startsWith(name)).map(i=>[i.kind,i.unit,!!i.lotSource,!!i.recipe?.length]));
+ console.log('QV_RICE_READY',JSON.stringify({branch:stockConfig.branches.some(b=>b.active&&b.id===stockConfig.branch),rice}));
  if(process.env.VERCEL_ENV==='production'){const ledger=await googleRpc({op:'finance'}),audit=await googleRpc({op:'audit_list'});assert(Array.isArray(ledger.sales)&&Array.isArray(audit));console.log('PASS Google finance and audit')}
  const probe=await googleRpc({op:'probe'}),raw=await googleRpc({op:'snapshot'});
  const stock=getStock(raw),history=getHistory(raw);
@@ -26,7 +30,7 @@ async function verify(){
  assert.equal(new Set(history.map(o=>o.orderCode)).size,history.length);
  console.log('PASS live order codes, unique and formatted',history.length);
  assert.equal(probe.driveReady,true);assert.equal(stock.length,new Set(stock.map(i=>i.sku)).size);
- {const capability=await googleRpc({op:'inbound_capabilities'});assert.equal(capability.version,1);console.log('PASS Live stock inbound capability');const report=await googleRpc({op:'stock_report_capabilities'});assert.equal(report.version,1);console.log('PASS Live stock report delivery ledger');}
+ {const capability=await googleRpc({op:'inbound_capabilities'});assert.equal(capability.version,1);if(process.env.VERCEL_ENV==='production'){assert.deepEqual(capability.features,[47,48,51]);console.log('QV_BRIDGE_47_48_51_OK')}console.log('PASS Live stock inbound capability');const report=await googleRpc({op:'stock_report_capabilities'});assert.equal(report.version,1);console.log('PASS Live stock report delivery ledger');}
  for(const p of products){const s=stock.find(x=>x.sku===p.sku);assert.ok(s&&s.name===p.name&&s.unit===p.unit)}
  console.log("PASS Google backend and private Drive",history.length,stock.length);
  if(process.env.VERCEL_ENV==='production'){

@@ -63,7 +63,7 @@ export async function wireImage(ctx,p){
  const status=p.plan.photo20?'Phiếu bổ sung · Không chuyển lại':'Chờ chuyển khoản · Chưa ghi sổ';
  return {code:p.code,title,at:stamp(p.at),entries,total:p.plan.amount,status,external:true,qr};
 }
-async function display(ctx,p){
+export async function display(ctx,p){
  const {renderSlip}=await import('../slips.js');
  const image=await wireImage(ctx,p);
  const {title,status,qr}=image,capital=p.plan.type==='capital',reason='Lý do nạp quỹ';
@@ -122,6 +122,7 @@ export async function issueWire(ctx,input,snapshot){
  p.code=p.kind+'-'+date+'-8'+String(db.revision).padStart(6,'0');
  p.memo='QV '+p.code.replaceAll('-','');
  check(!db.journal.some(e=>e.code===p.code),'CONFLICT');
+ if(ctx.prepareOnly)return p;
  await append(rpc,db,p);
  if(ctx.batch)ctx.batch.push(p.id);
  await display(ctx,p);

@@ -6,7 +6,7 @@ export async function batch(rpc,actor,source,input,{env=process.env,send=sendZal
  if(!actor||!['portal','telegram'].includes(source)||!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)||!Number.isFinite(qty)||qty<=0||!sku)throw Error('INVALID_BATCH');
  const commit=confirmed===true;
  if(commit&&!/^[a-f0-9]{64}$/.test(revision))throw Error('INVALID_BATCH');
- const r=await rpc({op:commit?'batch_commit':'batch_preview',actor,source,id,sku,qty,revision,confirmed:commit});
+ const r=await rpc({op:commit?'batch_commit':'batch_preview',actor,source,id,sku,qty,...(input.lots!==undefined?{lots:input.lots}:{}),revision,confirmed:commit});
  if(commit&&!r.duplicate&&zaloStockEnabled(env)){
   const text=['Đã sản xuất · '+r.id,...r.changes.map(v=>v.name+' '+v.before+' → '+v.after+' '+v.unit)].join('\n');
   try{r.zalo=await retryZalo(()=>send(text,{env}))}catch{r.zalo='unknown'}

@@ -268,7 +268,7 @@ export function command(db,user,input,source,now=Date.now(),expenseCalendar=null
    if(type==='expense'||type==='income')check(!rows.some(x=>x.type==='close'&&x.day===e.day),'DAY_CLOSED');
    if(type==='purchase'||input.inbound){
     check(['bill','purchase'].includes(type),'INBOUND_CONFLICT');
-    check(db.inbound?.some(r=>r.id===input.inbound&&r.branch===branch)&&!rows.some(r=>r.inbound===input.inbound),'INBOUND_CONFLICT');
+    check(db.inbound?.some(r=>r.id===input.inbound&&r.purchase?.mode!=='none'&&r.branch===branch)&&!rows.some(r=>r.inbound===input.inbound),'INBOUND_CONFLICT');
     check(!input.recurring,'INBOUND_CONFLICT');
     e.inbound=input.inbound;
    }

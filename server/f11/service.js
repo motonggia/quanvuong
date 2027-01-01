@@ -34,7 +34,7 @@ export function view(db,user,{branch,start,end},now){
  const reversible=rows.filter(x=>['income','expense','purchase','transfer','capital'].includes(x.type)&&!rows.some(y=>y.type==='adjust'&&y.ref===x.id)&&[x.from,x.to].every(id=>!id||displayFunds.some(f=>f.id===id))).map(({id,note,amount})=>({id,note,amount}));
  const audit=user.owner?rows.slice(-100).reverse().map(({id,type,actor,source,at,ref})=>({id,type,actor,source,at,ref})):undefined;
  return {reports:user.owner?{menu,config:configOf(db)}:undefined,audit,proposals,reversible,branches:allowed,branch,today,rules,alerts,pending,funds:displayFunds,obligations,revision:db.revision,
-  categories:last(rows,'categories')?.categories||db.categories,policy:last(rows,'policy'),policyDraft:user.owner?last(rows,'policyDraft'):undefined,inbound:(db.inbound||[]).filter(v=>v.branch===branch&&!rows.some(r=>r.inbound===v.id)),
+  categories:last(rows,'categories')?.categories||db.categories,policy:last(rows,'policy'),policyDraft:user.owner?last(rows,'policyDraft'):undefined,inbound:(db.inbound||[]).filter(v=>v.purchase?.mode!=='none'&&v.branch===branch&&!rows.some(r=>r.inbound===v.id)),
   report:a&&b?report(db,branch,a,b):null,system:user.owner&&a&&b?consolidated(db,user,a,b):null};
 }
 

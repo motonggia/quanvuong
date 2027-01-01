@@ -1,3 +1,4 @@
+import {supplierWire} from '../inbound-pricing.js';
 import {issueWire,bankEntry,wireEnabled} from './transfer-first.js';
 import {similar,warning} from './bank-review.js';
 import {topupButton} from './topup-bot.js';
@@ -12,7 +13,7 @@ import {messageId,foldPayload} from '../telegram-finance.js';
 import {finance11,view} from './service.js';
 import {card,buttons} from './worker.js';
 
-export const actions=['reports','aiusage','collect','payvia','paidin','taichinh','congno','canhbao','info','evidence','explain','requestExtension','resolve','payment','finput','fplain','fconfirm','quyettoan','quytien','caubinhtc','soquy'];
+export const actions=['ncc','nccpay','reports','aiusage','collect','payvia','paidin','taichinh','congno','canhbao','info','evidence','explain','requestExtension','resolve','payment','finput','fplain','fconfirm','quyettoan','quytien','caubinhtc','soquy'];
 const usage={
  settle:'Mã nghĩa vụ | số đồng | mã quỹ | nội dung | mã ngân hàng nếu có',
  accept:'Mã chuyển | mã quỹ nhận',
@@ -79,6 +80,21 @@ export async function panel({send,loadStock,action,arg,part,prompt,m,callback,ch
  }
  const token=(branch,o,f)=>sign('collect',[branch,o.id,o.due,f?.id]).slice(0,16);
  const unpaid=v=>v.obligations.filter(o=>o.type==='sale'&&o.due>0);
+ if(action==='ncc'||action==='nccpay'){
+  if(!arg)return say('Công nợ NCC · Chọn cơ sở',db.branches.filter(b=>b.active).map(b=>[btn('ncc:'+b.id,b.name)]));
+  const bills=view(db,user,{branch:arg},Date.now()).obligations.filter(o=>o.type==='bill'&&o.party&&o.due>0);
+  if(action==='nccpay'){
+   const b=bills.find(o=>token(arg,o)===part);
+   if(!b)return say('Nợ đã thay đổi. Mở lại Công nợ NCC.');
+   try{return await supplierWire({rpc,env,chatId,send},db,b,b.due)}
+   catch(e){return say(e.message==='WIRE_PENDING'?'Đã có phiếu chi chờ. Xem /phieucho.':'Chưa xác minh lập phiếu. Kiểm tra quỹ CHI và /phieucho.')}
+  }
+  const page=Number(part)||0;
+  const buttons=bills.slice(page*10,page*10+10).map(o=>[btn('nccpay:'+arg+':'+token(arg,o),'Lập PC · '+o.party+' · '+o.document+' · '+money(o.due))]);
+  if(page)buttons.push([btn('ncc:'+arg+':'+(page-1),'Trang trước')]);
+  if(bills.length>(page+1)*10)buttons.push([btn('ncc:'+arg+':'+(page+1),'Trang sau')]);
+  return say('Công nợ NCC · '+money(bills.reduce((s,b)=>s+b.due,0)),buttons);
+ }
  if(['collect','payvia','paidin'].includes(action)){
   const branch=prompt?.[2]||arg;
   const v=view(db,user,{branch},Date.now());
@@ -133,7 +149,7 @@ export async function panel({send,loadStock,action,arg,part,prompt,m,callback,ch
    const lines=pageRows.map(o=>[o.type==='close'?'Trả bếp':o.type==='bill'?'Phải trả':'Phải thu',o.customer||o.note||o.day,o.id,'Còn '+o.due+'đ · Thừa '+o.excess+'đ'].join(' · '));
    if(all.length>10)lines.unshift('Trang '+(page+1)+'/'+Math.ceil(all.length/10)+' · '+all.length+' khoản · Xem tiếp trong /congno');
    lines.push(...v.pending.map(t=>'Chờ bếp xác nhận · '+t.id+' · '+t.amount+'đ'));
-   return say(lines.join('\n').slice(0,3800)||'Không có nợ mở.',[...(nav.length?[nav]:[]),...pageRows.filter(o=>o.type==='sale'&&o.due>0).map(o=>[btn('collect:'+arg+':'+token(arg,o),'Thu '+o.id+' · '+money(o.due))]),[btn('finput:'+arg+':settle','Ghi thanh toán'),btn('finput:'+arg+':accept','Bếp nhận')],[btn('finput:'+arg+':bill','Thêm khoản phải trả')]]);
+   return say(lines.join('\n').slice(0,3800)||'Không có nợ mở.',[...(nav.length?[nav]:[]),...pageRows.filter(o=>o.type==='sale'&&o.due>0).map(o=>[btn('collect:'+arg+':'+token(arg,o),'Thu '+o.id+' · '+money(o.due))]),[btn('finput:'+arg+':settle','Ghi thanh toán'),btn('finput:'+arg+':accept','Bếp nhận')],[btn('finput:'+arg+':bill','Thêm khoản phải trả')],[btn('ncc:'+arg,'Công nợ NCC')]]);
   }
   if(action==='quytien')return say(v.funds.map(f=>fundLine(f,env)).join('\n')||'Cần cấu hình quỹ.',[[btn('finput:'+arg+':count','Đối soát'),btn('finput:'+arg+':transfer','Chuyển quỹ')],[topupButton(arg)]]);
   if(action==='soquy')return say('Ghi sổ '+arg,[[btn('finput:'+arg+':income','Thu khác'),btn('finput:'+arg+':expense','Chi phí')],[btn('finput:'+arg+':proposal','Nhập nhanh / Hỏi AI')],[btn('aiusage','Chi phí AI')],[btn('reports','Báo cáo V1.1')]]);
