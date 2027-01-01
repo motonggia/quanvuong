@@ -86,6 +86,8 @@
 | 44 | MONA Pay ACB | API chỉ đọc trên Preview | Xác thực và khớp ACB | Chưa bật webhook hoặc ghi sổ tự động. |
 | 45 | Đổi quỹ THU | QR ACB trực tiếp, mở quỹ 0đ, bảo toàn quỹ cũ và CHI | Production addf467, kiểm tra QR PNG và 8 hóa đơn lịch sử | Giữ duyệt thủ công. |
 | 46 | QR nhà cung cấp | Ảnh dọc, cảnh báo đọc chữ, giữ xác nhận | Production addf467, đạt kiểm thử BIDV giả lập | Chờ xác minh ảnh gốc trên Telegram. |
+| 47 | Nhập kho và nợ NCC | Bắt buộc giá từng món cho đơn nhiều món. Phiếu chi chờ chưa giảm nợ. | Preview 2d91102 đạt. Sổ cô lập đạt. | Chờ cập nhật Apps Script, xác minh cơ sở, ảnh phiếu và ba báo cáo thực tế. |
+| 48 | Giá vốn theo lô gạo | Nếp → xôi chín, tẻ → cháo (kg). Ghi lượng thực dùng và sản lượng. | Preview 2d91102 đạt. Đã kiểm thử chặn dùng sai lô và vượt tồn. | Đối chiếu mã kho, cấu hình lotSource và nghiệm thu. Khôi phục 47–48 bằng Vercel addf467 và bản Apps Script trước thay đổi, giữ dữ liệu và nhật ký. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 

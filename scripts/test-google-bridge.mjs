@@ -409,3 +409,26 @@ assert.match(messages47.at(-1).text,/ĐÃ NHẬP KHO/);
 await chat47({callback:{id:'t',data:yes47}});
 assert.match(messages47.at(-1).text,/Không nhập trùng/);
 console.log('PASS 47 Telegram through signed bridge, price edits, stale buttons, confirmed and duplicate');
+// A separate lot of plain rice must never be selected for sticky rice, even at the same price.
+const two48=structuredClone(config48);
+two48.items.find(i=>i.sku==='MAT-X').name='Gạo nếp';
+const sticky48=two48.items.find(i=>i.sku==='QV01');
+Object.assign(sticky48,{batchMode:true,lotSource:'MAT-X'});
+two48.items.push({sku:'PLAIN',name:'Gạo tẻ',unit:'kg',kind:'material',active:true},
+ {sku:'PORRIDGE',name:'Cháo',kind:'product',active:true,unit:'kg',price:10000,batchMode:true,lotSource:'PLAIN'});
+c.validMaster(two48);
+values[7].push([13,JSON.stringify(two48)]);
+values[4].push(['PLAIN','Gạo tẻ','kg',0,0,'']);
+values[3].push(['PORRIDGE','Cháo','kg',0,0,'']);
+const plain48=await new47([{sku:'PLAIN',quantity:3}]);
+const lotPlain48=await commit47(plain48,await quote47(plain48,'Gạo B | 20k | nợ'));
+const cook48={...batchReq,id:randomUUID(),sku:'PORRIDGE',qty:4,lots:[{id:lotPlain48.id,used:1.5}]};
+await assert.rejects(serverRpc({...cook48,sku:'QV01'}),/BATCH_STOCK/);
+await assert.rejects(serverRpc({...cook48,lots:[{id:lot47.id,used:1}]}),/BATCH_STOCK/);
+const porridge48=await serverRpc(cook48);
+assert.equal(porridge48.cost,30000);
+assert.equal(porridge48.changes[1].unit,'kg');
+const cooked48=await serverRpc({...cook48,revision:porridge48.revision,confirmed:true,op:'batch_commit'});
+assert.equal(cooked48.changes[0].after,1.5);
+assert.equal(cooked48.changes[1].after,4);
+console.log('PASS 48 plain rice to porridge kg, separate sticky rice lots, no cross-selection');

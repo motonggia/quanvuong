@@ -5,6 +5,7 @@ const chat={id:123,type:'private'},from={id:123,is_bot:false},bot={id:999,is_bot
 let master={version:1,data:{units:[{name:'Hộp',decimals:0}],items:[]}},writes=[],last;
 const stock=['QV20','Xôi gà','Hộp','',5,'time'];
 async function rpc(p){
+ if(p.op==='batch_lots')return [{id:'NK-20261231-001',party:'Gạo A',left:3}];
  if(p.op==='batch_preview')return {changes:[{name:'A',before:2,after:0,unit:'kg'}],revision:'a'.repeat(64)};
  if(p.op==='batch_commit'){writes.push(p);return {id:'SX'}}
  if(p.op==='ops_status')return {reports:[{slot:'20261229-06',states:{zalo:'sent'}}]};
@@ -95,3 +96,13 @@ assert.equal(writes.at(-1).op,'batch_commit');
 assert.equal(writes.at(-1).qty,2);
 assert.match((await msg('/hethong')).text,/Đã gửi/);
 console.log('PASS Telegram batch preview, confirmation and system health');
+env.QV_FINANCE11='true';
+master.data.items.at(-1).lotSource='GAO';
+const ricePrompt=await tap(await msg('/sanxuat'));
+assert.match(ricePrompt.text,/NK-20261231-001/);
+const ricePreview=await msg('3,5 | NK-20261231-001 2,5 kg',ricePrompt);
+assert.match(ricePreview.text,/Sản xuất/);
+await tap(ricePreview);
+assert.deepEqual(writes.at(-1).lots,[{id:'NK-20261231-001',used:2.5}]);
+assert.equal(writes.at(-1).qty,3.5);
+console.log('PASS 48 owner Telegram webhook, lot, decimal kg and signed approval');
