@@ -1,3 +1,4 @@
+import {getStock} from './google-data.js';
 import {getEnvironment} from './db.js';
 import {messageId,foldPayload} from './telegram-finance.js';
 import {invoiceNumber} from './invoice-number.js';
@@ -9,7 +10,7 @@ export async function directory(env){
  return rows.map(r=>({id:String(r.username),name:String(r.display_name||r.username).trim()}));
 }
 const norm=x=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\s.-]/g,'').replaceAll('đ','d');
-export async function picker({action,arg,part,callback,m,env,btn,say,ask,hash,chatId,data,sales,key,retry,preview}){
+export async function picker({action,arg,part,callback,m,env,btn,say,ask,hash,chatId,data,sales,key,retry,preview,rpc}){
  const list=await directory(env);
  const home=btn('xuatbu','Chọn lại khách');
  const menu=(page=0,query='')=>{
@@ -71,8 +72,8 @@ export async function picker({action,arg,part,callback,m,env,btn,say,ask,hash,ch
   return [...a.slice(p*8,p*8+8).map(i=>[make(i)]),...(nav.length?[nav]:[])];
  };
  if(cmd.startsWith('d'))return view('Chọn đơn gốc',[[button('skip','Bỏ qua')],...pages(orders,+cmd.slice(1),'d',o=>button('o'+key(o.id),invoiceNumber(o.code)))]);
- const editing=action==='cbqty'||cmd.startsWith('i')||cmd==='plus'||cmd==='minus';
- const choosing=action==='cbuser'||/^p[0-9]+$/.test(cmd)||cmd==='remove';
+ const editing=(cmd==='check'&&!!line())||action==='cbqty'||cmd.startsWith('i')||cmd==='plus'||cmd==='minus';
+ const choosing=(cmd==='check'&&!line())||action==='cbuser'||/^p[0-9]+$/.test(cmd)||cmd==='remove';
  const productRows=()=>[...pages(items,+cmd.slice(1)||0,'p',i=>button('i'+key(i.sku),i.name+' · '+i.unit)),...(cart?[[button('review','Xem lại')]]:[]),[btn('cbpick:'+key(c.id),'Nhập bằng chữ')]];
  if(choosing&&!cart)return view('Chọn món cấp bù',productRows());
  if(choosing||editing||cmd==='review'||cmd==='skip'||cmd.startsWith('o')){
@@ -91,7 +92,14 @@ export async function picker({action,arg,part,callback,m,env,btn,say,ask,hash,ch
    catch(e){
     if(e.message!=='COMP_STOCK')throw e;
     console.info('QV_CB_STOCK_BLOCKED');
-    return view(cart+'\n'+label+'\n🟡 Thiếu tồn hoặc chưa kiểm kê. Chưa trừ kho.',[...controls,[home,btn('cancel','Hủy')]]);
+    const stock=await rpc({op:'snapshot'}).then(getStock).catch(()=>[]);
+    const info=state.lines.map(l=>{
+     const i=item(l.sku),n=stock.find(r=>r.sku===l.sku)?.current;
+     if(!Number.isFinite(n))return i.name+' · Chưa xác định tồn';
+     const short=Math.round((l.quantity-n)*1000)/1000;
+     return i.name+' · Tồn '+n+' '+i.unit+(short>0?' · Thiếu '+short+' '+i.unit:'');
+    });
+    return view([cart,label,...info,'🟡 Thiếu tồn hoặc chưa kiểm kê. Chưa trừ kho.'].join('\n'),[[button('check','🔒 Chưa thể xác nhận · Kiểm tra lại kho')],...controls,[home,btn('cancel','Hủy')]]);
    }
   }
   return preview(input,title,[[button('p0','Sửa món'),...(orders.length?[button('d0','Chọn đơn gốc')]:[])]],state);

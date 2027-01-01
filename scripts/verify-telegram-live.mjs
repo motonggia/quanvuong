@@ -171,13 +171,13 @@ if(process.env.VERCEL_ENV==='production'&&!process.exitCode){
   return message;
  };
  const rpc=p=>{
-  if(!['master','f11_read','comp_preview'].includes(p.op))throw Error('UNEXPECTED_OP');
+  if(!['master','f11_read','comp_preview','snapshot'].includes(p.op))throw Error('UNEXPECTED_OP');
   return googleRpc(p);
  };
  const tap=async data=>{
   if(!data||data.startsWith('q:cbok:'))throw Error('NO_PICKER');
   await ownerPanel({env,chatId,send:sent,rpc,callback:{id:'probe',data,message}});
-  return message.reply_markup.inline_keyboard.flat();
+  return message.reply_markup.inline_keyboard?.flat()||[];
  };
  const users=await tap('q:capbu');
  const customer=users.find(b=>b.callback_data.startsWith('q:cbuser:'));
@@ -190,7 +190,7 @@ if(process.env.VERCEL_ENV==='production'&&!process.exitCode){
    await tap(qty?.callback_data);
    await ownerPanel({env,chatId,send:sent,rpc,m:{text:'2',reply_to_message:message}});
    if(message.reply_markup.inline_keyboard?.[0]?.[0]?.callback_data.startsWith('q:cbok:'))console.log('QV_CB_QUANTITY_CONFIRM_OK');
-   else if(message.text.includes('Thiếu tồn'))console.log('QV_CB_QUANTITY_STOCK_BLOCKED');
+   else if(message.text.includes('Thiếu tồn'))console.log('QV_CB_QUANTITY_STOCK_BLOCKED',message.text.match(/Tồn [0-9.,]+ kg|Chưa xác định tồn/g));
    else throw Error('CB_CONFIRM_MISSING');
   }
  }

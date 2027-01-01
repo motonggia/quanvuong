@@ -525,6 +525,8 @@ const plus51=await hit51(direct51,'+');
 assert.match(plus51.text,/Tồn 2 → 0 kg/);
 const over51=await hit51(plus51,'+');
 assert.match(over51.text,/Thiếu tồn/);
+assert.match(over51.text,/Tồn 2 kg · Thiếu 1 kg/);
+assert.match((await hit51(over51,'Kiểm tra lại kho')).text,/Thiếu tồn/);
 assert.ok(!over51.reply_markup.inline_keyboard.flat().some(b=>b.text.includes('Xác nhận')));
 const restored51=await hit51(over51,'−');
 assert.deepEqual(stocks51.map(r=>r[4]),[2,1]);

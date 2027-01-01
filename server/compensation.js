@@ -30,7 +30,7 @@ export async function compensate({action,arg,part,prompt,m,callback,chatId,env,r
   const rows=editing?[[confirm],...extra,[btn('xuatbu','Chọn lại khách'),btn('cancel','Hủy')]]:[[confirm,btn('cancel','Hủy')],...extra];
   return say(text,rows,foldPayload(text));
   }
-  if(!['cbpick','cbdraft'].includes(action))return await picker({action,arg:prompt?.[2]||arg,part,callback,m,env,btn,say,ask,hash,chatId,data,sales,key,retry,preview});
+  if(!['cbpick','cbdraft'].includes(action))return await picker({action,arg:prompt?.[2]||arg,part,callback,m,env,btn,say,ask,hash,chatId,data,sales,key,retry,preview,rpc});
   if(arg!=='new'&&prompt?.[2]!=='new'&&(env.DB||env.POSTGRES_URL))customers.push(...(await directory(env)).map(c=>c.id));
   const token=prompt?.[2]||arg;
   const selected=customers.find(name=>key(name)===token);
