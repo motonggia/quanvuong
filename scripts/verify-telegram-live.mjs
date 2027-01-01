@@ -158,3 +158,40 @@ if(process.env.VERCEL_ENV==='production'&&!process.exitCode){
  if(reply.text!=='🎁 Cấp bù hàng lỗi\nNhập số lượng'||restored?.m.reply_to_message.text!==original)throw Error('COMP_CACHE_FAILED');
  console.log('QV_51_CLEAN_REPLY_OK');
 }
+
+// Read-only quantity screen probe. Never send a message or submit the preview.
+if(process.env.VERCEL_ENV==='production'&&!process.exitCode){
+ const {ownerPanel}=await import('../server/telegram-owner.js');
+ const {googleRpc}=await import('../server/google-data.js');
+ const {randomInt}=await import('node:crypto');
+ const env=process.env,chatId=env.TELEGRAM_MANAGER_CHAT_ID;
+ let message,seq=randomInt(1000000000,2000000000);
+ const sent=async(method,p)=>{
+  if(method==='sendMessage')message={...p,message_id:++seq,from:{is_bot:true,id:env.TELEGRAM_BOT_TOKEN.split(':')[0]}};
+  return message;
+ };
+ const rpc=p=>{
+  if(!['master','f11_read','comp_preview'].includes(p.op))throw Error('UNEXPECTED_OP');
+  return googleRpc(p);
+ };
+ const tap=async data=>{
+  if(!data||data.startsWith('q:cbok:'))throw Error('NO_PICKER');
+  await ownerPanel({env,chatId,send:sent,rpc,callback:{id:'probe',data,message}});
+  return message.reply_markup.inline_keyboard.flat();
+ };
+ const users=await tap('q:capbu');
+ const customer=users.find(b=>b.callback_data.startsWith('q:cbuser:'));
+ if(customer){
+  const items=await tap(customer.callback_data);
+  const product=items.find(b=>b.callback_data.startsWith('q:cbcart:i')&&/^Xôi chín/i.test(b.text));
+  if(product){
+   const buttons=await tap(product.callback_data);
+   const qty=buttons.find(b=>b.callback_data.startsWith('q:cbcart:set:'));
+   await tap(qty?.callback_data);
+   await ownerPanel({env,chatId,send:sent,rpc,m:{text:'2',reply_to_message:message}});
+   if(message.reply_markup.inline_keyboard?.[0]?.[0]?.callback_data.startsWith('q:cbok:'))console.log('QV_CB_QUANTITY_CONFIRM_OK');
+   else if(message.text.includes('Thiếu tồn'))console.log('QV_CB_QUANTITY_STOCK_BLOCKED');
+   else throw Error('CB_CONFIRM_MISSING');
+  }
+ }
+}

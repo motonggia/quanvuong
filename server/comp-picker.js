@@ -72,28 +72,29 @@ export async function picker({action,arg,part,callback,m,env,btn,say,ask,hash,ch
  };
  if(cmd.startsWith('d'))return view('Chọn đơn gốc',[[button('skip','Bỏ qua')],...pages(orders,+cmd.slice(1),'d',o=>button('o'+key(o.id),invoiceNumber(o.code)))]);
  const editing=action==='cbqty'||cmd.startsWith('i')||cmd==='plus'||cmd==='minus';
- if(editing||cmd==='review'||cmd==='skip'||cmd.startsWith('o')){
+ const choosing=action==='cbuser'||/^p[0-9]+$/.test(cmd)||cmd==='remove';
+ const productRows=()=>[...pages(items,+cmd.slice(1)||0,'p',i=>button('i'+key(i.sku),i.name+' · '+i.unit)),...(cart?[[button('review','Xem lại')]]:[]),[btn('cbpick:'+key(c.id),'Nhập bằng chữ')]];
+ if(choosing&&!cart)return view('Chọn món cấp bù',productRows());
+ if(choosing||editing||cmd==='review'||cmd==='skip'||cmd.startsWith('o')){
   const o=orders.find(o=>o.id===state.original);
   if(state.original&&!o)return retry('Đơn gốc đã thay đổi.');
   const input={id:state.id,customer:c.id,lines:state.lines,reason:'Cấp bù hàng lỗi'};
   if(o)Object.assign(input,{original:o.id,code:o.code});
-  if(editing){
-   const controls=[
+  if(editing||choosing){
+   const controls=choosing?productRows():[
     [button('minus','−'),button('set',line().quantity+' '+item(state.sku).unit+' · Nhập số'),button('plus','+')],
     [button('remove','Bỏ món'),button('p0','Thêm món')],
     [button('review','Xem lại'),...(orders.length?[button('d0','Chọn đơn gốc')]:[])]
    ];
-   const label='Chỉnh số lượng · '+item(state.sku).name;
+   const label=choosing?'Chọn món cấp bù':'Chỉnh số lượng · '+item(state.sku).name;
    try{return await preview(input,title,controls,state,label)}
    catch(e){
     if(e.message!=='COMP_STOCK')throw e;
+    console.info('QV_CB_STOCK_BLOCKED');
     return view(cart+'\n'+label+'\n🟡 Thiếu tồn hoặc chưa kiểm kê. Chưa trừ kho.',[...controls,[home,btn('cancel','Hủy')]]);
    }
   }
   return preview(input,title,[[button('p0','Sửa món'),...(orders.length?[button('d0','Chọn đơn gốc')]:[])]],state);
- }
- if(action==='cbuser'||/^p[0-9]+$/.test(cmd)||cmd==='remove'){
-  return view('Chọn món cấp bù\n'+cart,[...pages(items,+cmd.slice(1)||0,'p',i=>button('i'+key(i.sku),i.name+' · '+i.unit)),...(cart?[[button('review','Xem lại')]]:[]),[btn('cbpick:'+key(c.id),'Nhập bằng chữ')]]);
  }
  return retry('Lựa chọn không còn hợp lệ.');
 }

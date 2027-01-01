@@ -27,7 +27,7 @@ export async function compensate({action,arg,part,prompt,m,callback,chatId,env,r
   const stamp=String(Date.now());
   const text=['PHIẾU XUẤT BÙ · 0đ',title,input.code,input.reason,editing,...plan.lines.map(l=>l.name+' × '+l.quantity+' '+l.unit+' · 0đ · Tồn '+l.before+' → '+l.after+' '+l.unit),'Tổng '+plan.lines.length+' món · Thanh toán 0đ','Giá vốn hàng bù · '+(plan.cost==null?'Chưa xác định':plan.cost.toLocaleString('vi-VN')+'đ'),'Chưa trừ kho. Xác nhận trong 10 phút.',JSON.stringify({...input,revision:plan.revision,cart})].filter(Boolean).join('\n');
   const confirm=btn('cbok:'+stamp+':'+hash([stamp,text]).slice(0,32),'✅ Xác nhận xuất bù');
-  const rows=editing?[...extra,[confirm],[btn('xuatbu','Chọn lại khách'),btn('cancel','Hủy')]]:[[confirm,btn('cancel','Hủy')],...extra];
+  const rows=editing?[[confirm],...extra,[btn('xuatbu','Chọn lại khách'),btn('cancel','Hủy')]]:[[confirm,btn('cancel','Hủy')],...extra];
   return say(text,rows,foldPayload(text));
   }
   if(!['cbpick','cbdraft'].includes(action))return await picker({action,arg:prompt?.[2]||arg,part,callback,m,env,btn,say,ask,hash,chatId,data,sales,key,retry,preview});

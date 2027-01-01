@@ -34,6 +34,15 @@ export async function compMessages({env,chatId,send,m,callback}){
   const store=cache();
   if(!store||!result?.message_id)throw Error('NO_CACHE');
   await store.set(key(result.message_id),{visible,original,until:Date.now()+600000},{ttl:600,name:'qv-comp'});
+  const confirm=clean.reply_markup?.inline_keyboard?.flat().find(b=>b.callback_data?.startsWith('q:cbok:'));
+  if(confirm){
+   const received=r=>r?.reply_markup?.inline_keyboard?.flat().some(b=>b.callback_data===confirm.callback_data);
+   if(received(result))console.info('QV_CB_CONFIRM_DELIVERED');
+   else{
+    const updated=await send('editMessageReplyMarkup',{chat_id:clean.chat_id,message_id:result.message_id,reply_markup:clean.reply_markup}).catch(()=>null);
+    console.info(received(updated)?'QV_CB_CONFIRM_RESTORED':'QV_CB_CONFIRM_UNVERIFIED');
+   }
+  }
   return result;
  }
  return {m,callback,deliver};
