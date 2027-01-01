@@ -33,6 +33,15 @@ else{
     if(String(c.id)!==String(chat_id)||(type==='group'?!['group','supergroup'].includes(c.type):c.type!=='private'))throw Error('TELEGRAM_RECIPIENT_MISMATCH');
    }
    console.log('QV_TELEGRAM_BOT_AND_RECIPIENTS_OK '+me.username);
+   if(process.env.VERCEL_ENV==='production'){
+    const {processInbound}=await import('../server/telegram-inbound.js');
+    const {loadCurrentStock}=await import('../server/telegram-stock.js');
+    let buttons;
+    await processInbound({manager,chatId:manager,message:{text:'/nhapkho'},loadStock:loadCurrentStock,
+     send:async(_,p)=>{buttons=p.reply_markup?.inline_keyboard;return {message_id:1}}});
+    if(buttons?.at(-1)?.map(b=>b.callback_data).join(',')!=='q:nkadd,q:nklist')throw Error('STOCK_MENU_INVALID');
+    console.log('QV_STOCK49_PRIVATE_MENU_OK');
+   }
    const webhookUrl='https://quanvuong.online/api/telegram';
    const webhookSecret=process.env.TELEGRAM_WEBHOOK_SECRET;
    const setupCommit=process.env.TELEGRAM_WEBHOOK_SETUP_COMMIT;
