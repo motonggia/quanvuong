@@ -27,7 +27,7 @@ const send=async(method,p)=>{
 };
 async function update(body){
  last=null;
- const r=await handleTelegram(new Request('https://example.org',{method:'POST',headers:{'x-telegram-bot-api-secret-token':env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify(body)}),{env,send,rpc});
+ const r=await handleTelegram(new Request('https://example.org',{method:'POST',headers:{'x-telegram-bot-api-secret-token':env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify(body)}),{env,send,rpc,loadStock:async()=>master.data.items.filter(i=>i.active)});
  assert.equal(r.status,200);
  return last;
 }
@@ -95,3 +95,34 @@ assert.equal(writes.at(-1).op,'batch_commit');
 assert.equal(writes.at(-1).qty,2);
 assert.match((await msg('/hethong')).text,/Đã gửi/);
 console.log('PASS Telegram batch preview, confirmation and system health');
+env.QV_FINANCE11='true';
+const menu49=()=>msg('/nhapkho');
+const choose49=async (message,label)=>{
+ const index=message.reply_markup.inline_keyboard.flat().findIndex(b=>b.text.includes(label));
+ assert.ok(index>=0,label);
+ return tap(message,index);
+};
+const first49=await menu49();
+assert.deepEqual(first49.reply_markup.inline_keyboard.at(-1).map(b=>b.text),['➕ Thêm sản phẩm','➖ Bớt sản phẩm']);
+const kinds49=await choose49(first49,'Thêm sản phẩm');
+assert.match((await choose49(kinds49,'Thành phẩm')).text,/THÊM MÓN/);
+const raw49=await choose49(kinds49,'Nguyên liệu');
+const before49=structuredClone(master);
+const preview49=await msg('Gạo nếp | kg',raw49);
+assert.deepEqual(master,before49);
+await tap(preview49);
+const added49=structuredClone(master.data.items.at(-1));
+assert.equal(added49.kind,'material');
+assert.equal(added49.name,'Gạo nếp');
+assert.ok(!('price' in added49));
+const hide49=await choose49(await choose49(await menu49(),'Bớt sản phẩm'),'Gạo nếp');
+assert.deepEqual(master.data.items.at(-1),added49);
+await tap(hide49);
+assert.deepEqual(master.data.items.at(-1),{...added49,inboundHidden:true});
+const hidden49=await menu49();
+assert.ok(!JSON.stringify(hidden49).includes('Gạo nếp'));
+const show49=await choose49(await choose49(hidden49,'Bớt sản phẩm'),'Hiện lại');
+await tap(await choose49(show49,'Gạo nếp'));
+assert.deepEqual(master.data.items.at(-1),added49);
+assert.match(JSON.stringify(await menu49()),/Gạo nếp/);
+console.log('PASS 49 private stock buttons, add material, product route, preview, hide, restore');

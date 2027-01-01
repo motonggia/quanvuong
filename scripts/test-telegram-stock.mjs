@@ -33,7 +33,7 @@ assert.equal((await call(m,undefined,{send:async()=>{throw Error('network')}})).
 console.log('PASS Telegram stock report: live-stock formatting, manager-only chat/sender authorization, webhook secret, commands, errors, no stock mutations.');
 
 const inboundCalls=[],inboundMessages=[];
-const opts={env,loadStock,send:async(method,p)=>{inboundMessages.push({method,...p});return {message_id:100}},rpc:async p=>{inboundCalls.push(p);return {lines:[]}}};
+const opts={env,loadStock,send:async(method,p)=>{inboundMessages.push({method,...p});return {message_id:100}},rpc:async p=>{if(p.op==='master')return {data:{items:stock}};inboundCalls.push(p);return {lines:[]}}};
 const update=(u)=>new Request('https://quanvuong.online/api/telegram',{method:'POST',headers:{'x-telegram-bot-api-secret-token':env.TELEGRAM_WEBHOOK_SECRET},body:JSON.stringify(u)});
 const callUpdate=async(u)=>(await(await handleTelegram(update(u),opts)).json()).status;
 const owner={id:123,is_bot:false},other={id:456,is_bot:false};

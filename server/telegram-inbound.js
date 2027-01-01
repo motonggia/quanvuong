@@ -70,7 +70,18 @@ export async function processInbound({message,callback,chatId,manager,loadStock,
  if(!isImport&&!matchPrompt&&!data.startsWith('nk:'))return null;
  const sendText=async(message,reply_markup)=>{const r=await send('sendMessage',{chat_id:chatId,text:message,...(reply_markup?{reply_markup}:{})});if(!r?.message_id)throw Error('TELEGRAM_NO_MESSAGE_ID')};
  const base={actor:manager,chat:chatId};
- const showMenu=async stock=>!stock.length?sendText('Hãy thêm mặt hàng trong Bảng giá trước khi nhập kho.'):sendText('📦 NHẬP KHO — Chọn mặt hàng\nHoặc gửi “Nhập kho” rồi mỗi dòng ghi tên mặt hàng và số lượng.',{inline_keyboard:stock.map(s=>[{text:s.name+' ('+s.unit+')',callback_data:'nk:p:'+s.sku}])});
+ const showMenu=async stock=>{
+  const owner=chatId===manager&&manager===env.TELEGRAM_MANAGER_CHAT_ID;
+  if(!owner&&!stock.length)return sendText('Hãy thêm mặt hàng trong Bảng giá trước khi nhập kho.');
+  if(owner){
+   const {data}=await rpc({op:'master'});
+   const hidden=new Set(data.items.filter(i=>i.inboundHidden).map(i=>i.sku));
+   stock=stock.filter(i=>!hidden.has(i.sku));
+  }
+  const rows=stock.map(s=>[{text:s.name+' ('+s.unit+')',callback_data:'nk:p:'+s.sku}]);
+  if(owner)rows.push([{text:'➕ Thêm sản phẩm',callback_data:'q:nkadd'},{text:'➖ Bớt sản phẩm',callback_data:'q:nklist'}]);
+  return sendText('📦 NHẬP KHO — Chọn mặt hàng\nHoặc gửi “Nhập kho” rồi mỗi dòng ghi tên mặt hàng và số lượng.',{inline_keyboard:rows});
+ };
  try{
   if(callback){
    await send('answerCallbackQuery',{callback_query_id:callback.id});
