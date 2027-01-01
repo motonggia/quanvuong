@@ -1,0 +1,15 @@
+import {configureLots} from './setup-lots.mjs';
+import assert from 'node:assert/strict';
+const config={pairs:[{material:'a',product:'b'},{material:'c',product:'d',create:true,price:12,menu:'chao'}]};
+const db={branch:'x',branches:[{id:'x',active:true}],items:['a','b'].map((name,n)=>({name,sku:name,unit:'kg',active:true,kind:n?'product':'material'}))};
+let writes=0;
+const rpc=async p=>{if(p.op==='master')return {version:writes,data:structuredClone(db)};assert.equal(p.version,writes++);db.items=p.data.items};
+await configureLots(rpc,config);
+await configureLots(rpc,config);
+assert.equal(writes,1);
+assert.equal(db.items[1].lotSource,'a');
+assert.equal(db.items[3].lotSource,db.items[2].sku);
+db.items[1].recipe=[{}];
+await assert.rejects(configureLots(rpc,config));
+assert.equal(writes,1);
+console.log('PASS lots setup');

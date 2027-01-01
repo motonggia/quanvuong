@@ -106,3 +106,11 @@ async function verify(){
  }
 }
 try{await verify()}catch(e){console.error('FAIL Google live verification: '+(/^[A-Z_]{3,40}$/.test(e.message||'')?e.message:e.code==='ERR_ASSERTION'?'DATA_MISMATCH':'CONNECTION_ERROR'));process.exitCode=1}
+if(!process.exitCode&&process.env.VERCEL_ENV==='production'&&process.env.QV_LOT_SETUP){
+ const config=JSON.parse(process.env.QV_LOT_SETUP);
+ if(config.commit&&config.commit===process.env.VERCEL_GIT_COMMIT_SHA){
+  const {configureLots}=await import('./setup-lots.mjs');
+  try{await configureLots(googleRpc,config);console.log('QV_LOT_SETUP_OK')}
+  catch(e){console.error('QV_LOT_SETUP_FAILED',e.code||'CONFIG');process.exitCode=1}
+ }
+}
