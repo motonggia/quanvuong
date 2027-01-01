@@ -25,7 +25,7 @@ export async function compensate({action,arg,part,prompt,m,callback,chatId,env,r
   const plan=await rpc({...input,actor:chatId,op:'comp_preview'});
   if(plan.duplicate)return say('Phiếu đã ghi trước đó.');
   const stamp=String(Date.now());
-  const text=['PHIẾU XUẤT BÙ · 0đ',title,input.code,input.reason,editing,...plan.lines.map(l=>l.name+' × '+l.quantity+' '+l.unit+' · 0đ · Tồn '+l.before+' → '+l.after+' '+l.unit),'Tổng '+plan.lines.length+' món · Thanh toán 0đ','Giá vốn hàng bù · '+(plan.cost==null?'Chưa xác định':plan.cost.toLocaleString('vi-VN')+'đ'),'Chưa trừ kho. Xác nhận trong 10 phút.',JSON.stringify({...input,revision:plan.revision,cart})].filter(Boolean).join('\n');
+  const text=['PHIẾU XUẤT BÙ · 0đ',title,input.code,input.reason,editing,...plan.lines.map(l=>l.name+' × '+l.quantity+' '+l.unit+' · 0đ · Tồn '+l.before+' → '+l.after+' '+l.unit),'Tổng '+plan.lines.length+' món · Thanh toán 0đ','Giá vốn hàng bù · '+(plan.cost==null?'Chưa xác định':plan.cost.toLocaleString('vi-VN')+'đ'),plan.lines.some(l=>l.after<0)?'🟡 Tồn âm · Nhớ cập nhật sản lượng.':'','Chưa trừ kho. Xác nhận trong 10 phút.',JSON.stringify({...input,revision:plan.revision,cart})].filter(Boolean).join('\n');
   const confirm=btn('cbok:'+stamp+':'+hash([stamp,text]).slice(0,32),'✅ Xác nhận xuất bù');
   const rows=editing?[[confirm],...extra,[btn('xuatbu','Chọn lại khách'),btn('cancel','Hủy')]]:[[confirm,btn('cancel','Hủy')],...extra];
   return say(text,rows,foldPayload(text));

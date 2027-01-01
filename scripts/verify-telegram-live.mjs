@@ -189,8 +189,8 @@ if(process.env.VERCEL_ENV==='production'&&!process.exitCode){
    const qty=buttons.find(b=>b.callback_data.startsWith('q:cbcart:set:'));
    await tap(qty?.callback_data);
    await ownerPanel({env,chatId,send:sent,rpc,m:{text:'2',reply_to_message:message}});
-   if(message.reply_markup.inline_keyboard?.[0]?.[0]?.callback_data.startsWith('q:cbok:'))console.log('QV_CB_QUANTITY_CONFIRM_OK');
-   else if(message.text.includes('Thiếu tồn'))console.log('QV_CB_QUANTITY_STOCK_BLOCKED',message.text.match(/Tồn [0-9.,]+ kg|Chưa xác định tồn/g));
+   if(message.reply_markup.inline_keyboard?.[0]?.[0]?.callback_data.startsWith('q:cbok:'))console.log('QV_CB_QUANTITY_CONFIRM_OK',message.text.includes('Tồn âm')?'NEGATIVE':'NORMAL');
+   else if(message.text.includes('Chưa xác định tồn'))console.log('QV_CB_STOCK_UNKNOWN');
    else throw Error('CB_CONFIRM_MISSING');
   }
  }

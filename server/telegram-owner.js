@@ -234,10 +234,10 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
   if(op==='kiemke'||op==='capbu'){
    const rows=await rpc({op:'snapshot'}),row=rows.slice(3).flatMap(t=>t.slice(1)).find(r=>r[0]===sku);
    const free=op==='capbu';
-   if(free&&(!i?.active||!(i.freeStep>0)||!Number.isFinite(row?.[4])||row[4]<i.freeStep))error('Cần chốt tồn và đủ hàng để cấp bù.');
+   if(free&&(!i?.active||!(i.freeStep>0)||!Number.isFinite(row?.[4])))error('Cần chốt tồn để cấp bù.');
    const after=free?Number((row[4]-i.freeStep).toFixed(6)):Number(input.replace(',','.')),decimals=data.units.find(u=>u.name===i?.unit)?.decimals;
    if(!row||!i?.active||!free&&!/^\d{1,7}([.,]\d{1,3})?$/.test(input)||after>1e6||+after.toFixed(decimals)!==after)error('Số tồn không hợp lệ. Kiểm tra đơn vị và số lẻ.');
-   summary=i.name+' · '+(row[4]===''?'Chưa chốt':row[4])+' → '+after+' '+i.unit;
+   summary=(after<0?'🟡 Tồn âm · ':'')+i.name+' · '+(row[4]===''?'Chưa chốt':row[4])+' → '+after+' '+i.unit;
    request={op:'stock_count',free,sku,after,before:row[4],updated:String(row[5]),version,actor:chatId,id:createHash('sha256').update([chatId,stamp,sku,input].join(':')).digest('hex').slice(0,32)};
   }else{
    if(op==='nkraw'){

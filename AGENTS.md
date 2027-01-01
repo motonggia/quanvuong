@@ -126,3 +126,5 @@ Apps Script 17 và Vercel 9acab4d READY. QV_BRIDGE_47_48_51_OK, QV_LOT_SETUP_OK,
 Nút 🎁 Cấp bù mở danh sách khách đang hoạt động kể cả chưa mua, tìm theo tên hoặc điện thoại. Giữ Cấp bù nhanh cuối danh sách. Chọn nhiều món, −/+, nhập số nguyên từ 1, tùy chọn đơn gốc khi xem lại. Chỉ trừ kho sau xác nhận. Hóa đơn dùng mẫu bán hàng với đơn giá và thành tiền 0đ, không QR. Kiểm thử cô lập đã đạt chọn món, sửa, chống trùng, PNG và mô phỏng gửi ba đích. Chờ nghiệm thu giao nhận thật. Khôi phục mã 9acab4d nếu cần, không hoàn tác sổ.
 
 51. Xác nhận xuất bù ngay khi chỉnh số lượng, giữ Xem lại tùy chọn. Kiểm thử cô lập đạt nhập số, thiếu tồn, thay đổi tồn, bấm lặp và xác nhận trực tiếp. Khôi phục mã c00e956 nếu cần, giữ sổ kho.
+
+52. Cho phép xuất âm khi bếp chưa kịp cập nhật. Áp dụng đơn bán, cấp bù và xuất theo định lượng. Giữ tồn chưa biết riêng, kiểm kê thực tế không âm và không dùng vượt lô đã chọn. Đã thử 0 → −2 → −7 → 3 kg, xác nhận lặp, cấp bù nhanh và nhập sản lượng khi âm. Khôi phục mã 719e6bf và Apps Script 17 khi cần, giữ sổ và kiểm tra tồn âm trước khi khôi phục.

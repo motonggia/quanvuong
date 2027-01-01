@@ -122,6 +122,7 @@ function updateBalance(s,a,balance,at){return {updateCells:{start:{sheetId:s.ids
 function appendTo(id,rows){return {appendCells:{sheetId:id,rows:rows.map(row),fields:'userEnteredValue'}}}
 function requestMarker(s,name){return {addNamedRange:{namedRange:{name,range:{sheetId:s.ids[2],startRowIndex:0,endRowIndex:1,startColumnIndex:0,endColumnIndex:1}}}}}
 function roundStock(n){return Math.round(n*1000)/1000}
+function balanceOK(v,unit){return typeof v==='number'&&quantityOK(Math.abs(v),unit,true)}
 function quantityOK(v,unit,zero){return typeof v==='number'&&Number.isFinite(v)&&v>=(zero?0:0.001)&&v<=1000000&&roundStock(v)===v&&(Number(v.toFixed(unit))===v)}
 function draftKey(p){
  if(!/^[a-f0-9]{32}$/.test(p.id||'')||!/^\d+$/.test(p.actor||'')||!(/^-?\d+$/.test(p.chat||'')))throw Error('INVALID_INBOUND');
@@ -479,7 +480,7 @@ function saveMaster(p){
 }
 function stockCount(p){
  const s=snapshot(),{version,data}=master(),item=activeItems(data).find(i=>i.sku===p.sku);
- if(!item||!quantityOK(p.after,item.decimals,true)||!p.actor||!/^[a-f0-9]{32}$/.test(p.id))throw Error('INVALID_COUNT');
+ if(!item||!(p.free===true?balanceOK(p.after,item.decimals):quantityOK(p.after,item.decimals,true))||!p.actor||!/^[a-f0-9]{32}$/.test(p.id))throw Error('INVALID_COUNT');
  const a=findStock(s,p.sku),before=a.v[4],at=localString(new Date()),id='KK_'+p.id;
  if(s.rows[2].some(r=>r[0]===id))return {duplicate:true};
  if(p.version!==version||before!==p.before||String(a.v[5])!==p.updated)throw Error('STOCK_CHANGED');
@@ -697,7 +698,7 @@ function productionBatch(p){
  const changes=[],requests=[],events=[];
  function change(i,delta){
   const a=findStock(s,i.sku),before=a.v[4],after=roundStock(before+delta);
-  if(before===''||before<0||after<0||!quantityOK(after,i.decimals,true)||Math.abs(after-before-delta)>1e-8)throw Error('BATCH_STOCK');
+  if(!balanceOK(before,i.decimals)||!balanceOK(after,i.decimals)||Math.abs(after-before-delta)>1e-8)throw Error('BATCH_STOCK');
   changes.push({sku:i.sku,name:i.name,unit:i.unit,before,after,updated:String(a.v[5])});
   requests.push(updateBalance(s,a,after,at));
   events.push([delta>0?id:id+'_'+i.sku,at,id,i.sku,delta>0?'NHẬP SẢN XUẤT':'XUẤT SẢN XUẤT',delta,after,'Định lượng phiên bản '+version]);
@@ -908,7 +909,7 @@ function compensation(p){
   const i=items.find(x=>x.kind==='product'&&x.sku===l.sku);
   if(!i||!Number.isSafeInteger(l.quantity)||l.quantity<1||l.quantity>1000000||lines.some(x=>x.sku===l.sku))throw Error('INVALID_COMP');
   const a=findStock(s,i.sku),before=a.v[4],after=roundStock(before-l.quantity);
-  if(!quantityOK(before,i.decimals,true)||after<0)throw Error('COMP_STOCK');
+  if(!balanceOK(before,i.decimals)||!balanceOK(after,i.decimals))throw Error('COMP_STOCK');
   let cost=i.recipe?.length?null:i.cost==null?null:i.cost*l.quantity;
   if(i.batchMode){
    if(!batches){
