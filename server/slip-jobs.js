@@ -102,7 +102,7 @@ export async function processSlips(rpc,env,{only,read=download,render=renderSlip
    const saved=await rpc({op:'voucher_save',actor:e.actor,kind:collection,ref:e.receipt||e.id,label:'QV · '+d.title+' · '+d.code,sourceHash:hash('slip-v1:'+e.id),format:'png',data:png.toString('base64')});
    if(!saved?.id)throw Error('ARCHIVE_FAILED');
    const base={branch:e.branch,source:'cron',actor:'system',slip:e.id,fileId:saved.id,caption:d.caption};
-   const expanded=e.dispatchVersion===18&&['PT','PC','DK','NB','DCT','DC','HDH'].includes(kind);
+   const expanded=e.dispatchVersion===18&&['PT','PC','DK','NB','DCT','DC','HDH','CB'].includes(kind);
    const targets=['owner'];
    if(expanded){
     targets.push('group','zalo');

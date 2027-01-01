@@ -1,3 +1,4 @@
+import {compensate} from './compensation.js';
 import {actions as financeActions,panel as financePanel} from './f11/telegram.js';
 import {batch,statusText} from './business.js';
 import {financeKeys,financeCommand,messageId,foldPayload} from './telegram-finance.js';
@@ -84,7 +85,7 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
  const reply=m?.reply_to_message;
  const prompt=reply?.from?.is_bot&&String(reply.from.id)===env.TELEGRAM_BOT_TOKEN?.split(':')[0]&&reply.text?.match(/^QV · (\w+) · ([\w-]+)\n/);
  const event=callback?.data||'';
- if(!event.startsWith('q:')&&!prompt&&command!=='start'&&!Object.hasOwn(labels,command)&&!Object.hasOwn(extended,command))return false;
+ if(command!=='xuatbu'&&!event.startsWith('q:')&&!prompt&&command!=='start'&&!Object.hasOwn(labels,command)&&!Object.hasOwn(extended,command))return false;
  if(env.QV_FINANCE11!=='true'&&Object.hasOwn(extended,command))return false;
  if(command==='tonkho'||command==='nhapkho')return false;
  const say=(text,rows=[],extra={})=>send('sendMessage',{chat_id:chatId,text,reply_markup:{inline_keyboard:[...rows,home]},...extra});
@@ -93,6 +94,7 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
  if(callback)await send('answerCallbackQuery',{callback_query_id:callback.id}).catch(()=>{});
  const clear=()=>send('editMessageReplyMarkup',{chat_id:chatId,message_id:callback.message.message_id,reply_markup:{inline_keyboard:[]}});
  try{
+  if(['xuatbu','cbpick','cbdraft','cbok'].includes(action))return await compensate({action,arg,part,prompt,m,callback,chatId,env,rpc,say,ask,btn,clear});
   if(['start','menu','help'].includes(action))return await say('🟩 QUÁN VUÔNG · Chủ quán\n'+(action==='help'?'Chọn tác vụ, trả lời trực tiếp câu hỏi của bot rồi kiểm tra trước khi xác nhận.\nNhập kho cộng thêm hàng. Kiểm kê đặt lại số tồn thực tế.\n/menu mở lại các nút.':'Chọn việc cần làm.'),[],{reply_markup:{inline_keyboard:env.QV_FINANCE11==='true'?[...main,...financeRows,...bookRows,[{text:'🏦 Danh bạ tài khoản',callback_data:'dir:page:'},{text:'➕ Thêm tài khoản',callback_data:'dir:add:'}]]:main}});
   const legacy=env.QV_FINANCE11==='true'&&!arg&&['congno','taichinh'].includes(action)&&
    !(await rpc({op:'f11_read'})).journal.some(x=>x.type==='policy');
@@ -192,8 +194,8 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
   }
   if(op==='capbu'&&!commit){
    const choices=data.items.filter(x=>x.active&&x.kind==='product'&&x.freeStep>0);
-   if(!choices.length)error('Chưa cấu hình quy cách cấp bù.');
-   if(arg!=='pick'&&choices.length>1)return await say('Chọn món cấp bù',choices.map(x=>[btn('capbu:pick:'+x.sku,x.name)]));
+   if(!choices.length)return say('Cấp bù 0đ',[[btn('xuatbu','Xuất bù cho khách')]]);
+   if(arg!=='pick'&&choices.length>1)return await say('Chọn món cấp bù',[...choices.map(x=>[btn('capbu:pick:'+x.sku,x.name)]),[btn('xuatbu','Xuất bù cho khách')]]);
    const item=arg==='pick'?choices.find(x=>x.sku===sku):choices[0];
    if(!item)error(stale);
    sku=item.sku;input=item.freeStep+' '+item.unit+' · 0đ';
@@ -236,7 +238,7 @@ export async function ownerPanel({m,callback,chatId,env,send,loadStock,rpc=googl
   // Rebuild the proposed change from fresh data. Bind the approval to the exact preview and revision.
   const preview=(stockLabels[op]||labels[op])+'\n'+summary+'\n\nXác nhận trong 10 phút\n'+op+' · '+sku+'\n'+input;
   const tag=createHmac('sha256',env.TELEGRAM_WEBHOOK_SECRET).update(JSON.stringify([chatId,stamp,version,preview,request.updated])).digest('base64url').slice(0,24);
-  if(!commit)return await say(preview,[[btn('ok:'+stamp+':'+tag,'✅ Xác nhận'),btn('cancel','Hủy')]]);
+  if(!commit)return await say(preview,[[btn('ok:'+stamp+':'+tag,'✅ Xác nhận'),btn('cancel','Hủy')],...(op==='capbu'?[[btn('xuatbu','Xuất bù cho khách')]]:[])]);
   if(part!==tag||callback.message.text!==preview)error(stale);
   await clear();
   const result=await rpc(request);

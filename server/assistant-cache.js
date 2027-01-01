@@ -3,7 +3,7 @@ import {createHmac,randomUUID} from 'node:crypto';
 import {dataView,getStock} from './google-data.js';
 
 export const businessDate=now=>new Date(now+25200000).toISOString().slice(0,10);
-export const changesAssistant=p=>['save_master','inbound_commit','batch_commit','stock_count'].includes(p.op)||(p.op==='place'&&!p.lookupOnly);
+export const changesAssistant=p=>['save_master','inbound_commit','batch_commit','stock_count','comp_commit'].includes(p.op)||(p.op==='place'&&!p.lookupOnly);
 export function snapshotForChat(master,rows,at){
  const day=businessDate(at);
  const products=master.data.items.filter(i=>i.kind==='product').map(({sku,name,shortName,price,unit,step=1,active})=>({sku,name,shortName,price,unit,step,active}));

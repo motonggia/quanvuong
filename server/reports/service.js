@@ -43,7 +43,7 @@ export function operations(rows,at,items){
    return x?'▪ '+x.name+': '+qty(n/1000,x.unit):'⚪ '+sku+': '+unknown;
   });
  }
- for(const [key,types] of [['in',['NHẬP KHO','NHẬP SẢN XUẤT']],['out',['XUẤT ĐƠN','XUẤT SẢN XUẤT','XUẤT NGUYÊN LIỆU']]]){
+ for(const [key,types] of [['in',['NHẬP KHO','NHẬP SẢN XUẤT']],['out',['XUẤT ĐƠN','XUẤT BÙ','XUẤT SẢN XUẤT','XUẤT NGUYÊN LIỆU']]]){
   const events=moves.filter(r=>types.includes(r[4]));
   m[key+'Count']=String(new Set(events.map(r=>r[2])).size);
   m[key+'puts']=group(events.map(r=>[r[3],Math.abs(r[5])]));

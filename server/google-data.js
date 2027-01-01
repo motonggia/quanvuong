@@ -23,10 +23,10 @@ export async function googleRpc(payload,{url=process.env.QV_BRIDGE_URL,key=proce
  if(!r.ok)throw Error('BRIDGE_HTTP');let data;try{data=await r.json()}catch{throw Error('BRIDGE_RESPONSE')}
  if(!data?.ok){const m=String(data?.error||'');throw Error(/^[A-Z_]{3,40}$/.test(m)?m:'BRIDGE_RESPONSE')}
  if(request===fetch&&url===process.env.QV_BRIDGE_URL&&changesAssistant(payload))scheduleChat(googleRpc,process.env);
- if(slips&&(issue||['stock_count','inbound_commit','batch_commit'].includes(payload.op)&&!data.result?.duplicate)){
+ if(slips&&(issue||payload.op==='comp_commit'||['stock_count','inbound_commit','batch_commit'].includes(payload.op)&&!data.result?.duplicate)){
   try{
    waitUntil(import('./slip-jobs.js').then(async jobs=>{
-    const only=issue?event.id:await jobs.enqueueStock(googleRpc,jobs.stockTx(payload));
+    const only=issue?event.id:payload.op==='comp_commit'?payload.id:await jobs.enqueueStock(googleRpc,jobs.stockTx(payload));
     await jobs.processSlips(googleRpc,process.env,{only});
    }).catch(()=>console.warn('QV_SLIP_BACKGROUND_FAILED')));
   }catch{console.warn('QV_SLIP_BACKGROUND_UNAVAILABLE')}

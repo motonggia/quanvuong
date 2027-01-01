@@ -89,6 +89,8 @@
 | 47 | Nhập kho và nợ NCC | Bắt buộc giá từng món cho đơn nhiều món. Phiếu chi chờ chưa giảm nợ. | Preview 2d91102 đạt. Sổ cô lập đạt. | Chờ cập nhật Apps Script, xác minh cơ sở, ảnh phiếu và ba báo cáo thực tế. |
 | 48 | Giá vốn theo lô gạo | Nếp → xôi chín, tẻ → cháo (kg). Ghi lượng thực dùng và sản lượng. | Preview 2d91102 đạt. Đã kiểm thử chặn dùng sai lô và vượt tồn. | Đối chiếu mã kho, cấu hình lotSource và nghiệm thu. Khôi phục 47–48 bằng Vercel addf467 và bản Apps Script trước thay đổi, giữ dữ liệu và nhật ký. |
 | 49 | Thêm và bớt sản phẩm trong Nhập kho riêng | Nguyên liệu hoặc thành phẩm, ẩn và hiện lại. Giữ menu nhóm. | Đạt kiểm thử webhook mô phỏng | Phát hành riêng. Mốc khôi phục addf467. |
+| 50 | MONA thu đơn | Đầu nhận đã triển khai. Quỹ và đơn khác cơ sở | Chưa tự ghi thu | Chờ quyết định thu hộ và kết nối webhook. |
+| 51 | Xuất bù cho khách | Chọn khách, đơn gốc tùy chọn, số lượng từ 1, lỗi hỏng, phiếu 0đ | Đạt kiểm thử cô lập và PNG | Chờ Apps Script và Production. Khôi phục mã 7f80a18, giữ nhật ký. |
 
 ## Bảo vệ quyết định đã duyệt và mã nguồn hiện có
 

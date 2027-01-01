@@ -43,7 +43,11 @@ export function describeSlip(db,e,index,proofs=[]){
  const source=db.ledger.sales.find(s=>s.id===e.ref&&s.branch===e.branch)||db.journal.find(s=>s.id===e.ref);
  add('Cơ sở',branch?.name??e.branch);
  let total=e.amount;
- if(kind==='PT'||kind==='PC'){
+ if(kind==='CB'&&e.compensation){
+  add('Khách hàng',e.customer);if(e.code)add('Đơn gốc',e.code);add('Lý do',e.reason);
+  for(const l of e.lines)add(l.name,l.quantity+' '+l.unit+' · 0đ');
+  total=0;
+ }else if(kind==='PT'||kind==='PC'){
   const f=fund(e.from||e.to);
   add(kind==='PT'?'Người nộp':'Người nhận',e.party||source?.customer||source?.party);
   add('Nội dung',e.note||source?.note||titles[kind]);
@@ -88,7 +92,7 @@ export function describeSlip(db,e,index,proofs=[]){
   if(e.reason)add('Lý do',e.reason);
  }
  const actor=id=>String(id??missing).replace(/^tg:\d+$/,'Người dùng Telegram').replace(/^\d{6,}$/,'Người dùng Telegram');
- return {code,kind,title:e.type==='capital'?'Phiếu thu – Bổ sung quỹ':titles[kind],entries,total,at:stamp(e.at),creator:actor(e.createdBy??e.actor),approver:actor(e.approvedBy??e.actor),status:e.status==='cancelled'?'Đã hủy':({PT:'Đã thu',PC:'Đã chi',DCT:'Đã điều chỉnh',HDH:'Đã hủy'})[kind]||'Đã ghi nhận'};
+ return {code,kind,title:e.compensation?'Phiếu xuất bù':e.type==='capital'?'Phiếu thu – Bổ sung quỹ':titles[kind],entries,total,at:stamp(e.at),creator:actor(e.createdBy??e.actor),approver:actor(e.approvedBy??e.actor),status:e.status==='cancelled'?'Đã hủy':({PT:'Đã thu',PC:'Đã chi',DCT:'Đã điều chỉnh',HDH:'Đã hủy'})[kind]||'Đã ghi nhận'};
 }
 export function slipHTML(d,sample=false){
  const css=base.split('<style>')[1].split('.customer')[0];

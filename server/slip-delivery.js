@@ -6,6 +6,7 @@ export function markSlip(event){
  return {...event,slipVersion:1,...(changesFund.has(event.type)?{dispatchVersion:18}:{})};
 }
 export function groupCopy(original,event){
+ if(original.kind==='CB'&&event.compensation)return {...original,external:true,caption:original.title+' · '+original.code+' · 0đ'};
  if(['PT','PC'].includes(original.kind))return externalSlip(original,event);
  const {code,kind,title,at,status}=original;
  if(['DCT','HDH','DC'].includes(kind)){
