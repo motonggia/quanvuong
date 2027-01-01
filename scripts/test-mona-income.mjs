@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {createHmac,randomBytes} from 'node:crypto';
+import {incomeHook} from '../server/mona-income.js';
+import {project} from '../server/f11/ledger.js';
+const now=Date.parse('2027-01-01T10:00:01+07:00'),secret=randomBytes(32).toString('hex');
+const env={VERCEL_ENV:'production',QV_FINANCE11:'true',QV_MONA_INCOME_KEY:secret,QV_INCOME_SWITCH:JSON.stringify({account:'12345678',id:'fund',oldTail:'9999',opening:0}),QV_INCOME_SETUP:JSON.stringify({id:'old',tail:'9999'})};
+const db={revision:1,branches:[{id:'a',active:true}],journal:[{type:'fund',kind:'bank',name:'ACB',opening:0,last4:'5678',branch:'a',id:'fund',at:now-100000}],ledger:{sales:[{branch:'a',amount:50000,day:'2027-01-01',id:'o1',code:'QV20270101-001'}],events:[]}};
+const rpc=async p=>{
+ if(p.op==='f11_read')return structuredClone(db);
+ assert.equal(p.op,'f11_append');assert.equal(p.revision,db.revision++);
+ db.journal.push(p.event);return {id:p.event.id};
+};
+const call=async(change={},key=secret,t=String(Math.floor(now/1000)),eligible=()=>true)=>{
+ const body=JSON.stringify({account_number:'12345678',amount:50000,bank_name:'ACB',transaction_code:'FT7890',description:'QV 010127 001',transfer_date:'10:00:00 01/01/2027',type:'income',...change});
+ const headers={'content-type':'application/json','x-mona-timestamp':t,'x-mona-signature':'sha256='+createHmac('sha256',key).update(t+'.'+body).digest('hex')};
+ const r=await incomeHook(new Request('https://example.org',{method:'POST',headers,body}),{env,rpc,now,eligible});
+ return r.ok?(await r.json()).status:r.status;
+};
+assert.equal(await call({},'invalid'),401);
+assert.equal(await call({},secret,'1000000000'),401);
+for(const change of [{type:'expense'},{bank_name:'OTHER'},{account_number:'99995678'},{amount:0},{amount:49000},{amount:51000},{is_sandbox:true},{transfer_date:'bad'},{description:'QV 010127 002'},{description:'QV010127001 QV010127002'},{transaction_code:'TEST123'}])assert.ok(['ignored','review'].includes(await call(change)));
+assert.equal(await call({},secret,undefined,()=>false),'review');
+assert.equal(db.journal.length,1);
+assert.equal(await call({description:'QV010127001'}),'posted');
+assert.equal(await call(),'duplicate');
+assert.equal(await call({transaction_code:'FT7891'}),'review');
+assert.equal(db.journal.length,2);
+const v=project(db,'a');
+assert.equal(v.obligations[0].due,0);assert.equal(v.funds[0].balance,50000);
+assert.equal(db.journal[1].source,'bank');
+console.log('PASS 50 MONA signature, account, invoice, due, historical exclusion, payment and replay');

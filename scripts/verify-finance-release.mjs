@@ -36,6 +36,12 @@ export async function verifyFinance(rpc=googleRpc){
  }
  assert.ok(['manager','group','zalo'].every(t=>schedule.targets.includes(t)));
  console.log('QV_V11_RENDER_OK 15 reports, 3 daily slots, 3 destinations, no test sends');
+ if(process.env.QV_MONA_INCOME_KEY){
+  const {route}=await import('../server/income-switch.js');
+  const c=route(),fund=db.journal.find(e=>e.id===c.id&&e.type==='fund'&&e.kind==='bank');
+  assert.ok(fund&&fund.last4===c.account.slice(-4)&&process.env.QV_MONA_INCOME_KEY.length>=32);
+  console.log('QV_MONA_FUND_READY',fund.branch===data.branch?'SAME_BRANCH':'OTHER_BRANCH');
+ }
  const missing=db.ledger.sales.filter(o=>!active.some(b=>b.id===o.branch));
  console.log('F11 bridge verified',JSON.stringify({active:active.length,defaultBranch:active.some(b=>b.id===data.branch),unassigned:missing.length,unpaidUnassigned:missing.some(o=>o.amount>o.paid),policies:db.journal.filter(e=>e.type==='policy').length}));
  const copy=await rpc({op:'backup'});
