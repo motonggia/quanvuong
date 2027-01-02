@@ -35,6 +35,12 @@ export async function handleOrders(request,loadEnv=getEnvironment){
  const action=page?'pos':u.searchParams.get('action')||'catalog';
  async function unauthorized(){
   if(!page)return fail('Vui lòng đăng nhập.',401);
+  // Verify the same deployed asset before asking the owner to sign in.
+  try{await import('../server/pos/template.js')}
+  catch(error){
+   console.error('QV_POS_TEMPLATE_ERROR',error.code||error.name);
+   return new Response('Không tải được giao diện POS. Vui lòng thử lại sau.',{status:503,headers:{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'}});
+  }
   const {login}=await import('../server/portal.js');
   return login('',200,false,true);
  }

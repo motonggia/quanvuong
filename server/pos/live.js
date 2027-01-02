@@ -1,4 +1,3 @@
-import {readFileSync} from 'node:fs';
 import {route,incomePayment} from '../income-switch.js';
 import {createInvoicePayment} from '../invoice-payment.js';
 import {invoiceLabel} from '../invoice-number.js';
@@ -68,7 +67,8 @@ export async function pos(request,user,rpc,notify,env=process.env){
   return json(order);
  }
  const model={...menu,operator:user.username,branchId:branch,day,tables,labels:{},live:true,orders:sales.filter(o=>o.day===day).map(info).reverse()};
- const html=readFileSync('server/pos/preview.html','utf8').replace('Mẫu thử · Không ghi sổ','POS · ACB')
+ const {template}=await import('./template.js');
+ const html=template.replace('Mẫu thử · Không ghi sổ','POS · ACB')
   .replace('/*MODEL*/null',()=>JSON.stringify(model).replaceAll('<','\\u003c'));
  return new Response(html,{headers:{...headers,'content-type':'text/html; charset=utf-8'}});
 }

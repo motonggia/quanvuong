@@ -1,5 +1,5 @@
 {
-  "functions": {"api/telegram.js":{"includeFiles":"node_modules/{@tesseract.js-data/vie,tesseract.js,tesseract.js-core}/**/*","maxDuration":60}},
+  "functions": {"api/orders.js":{"includeFiles":"server/pos/preview.html"},"api/telegram.js":{"includeFiles":"node_modules/{@tesseract.js-data/vie,tesseract.js,tesseract.js-core}/**/*","maxDuration":60}},
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "outputDirectory": "public",

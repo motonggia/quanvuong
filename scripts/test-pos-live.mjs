@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import chromium from '@sparticuz/chromium';
 import puppeteer from 'puppeteer-core';
@@ -29,7 +30,15 @@ const productionConfig={...env,QV_FINANCE11_OWNER:owner.username,QV_POS_CONFIG:J
 })};
 for(const other of [user,{...owner,role:'customer'},{...owner,username:'other'}])
  assert.equal((await pos(new Request(url),other,rpc,null,productionConfig)).status,403);
-assert.equal((await pos(new Request(url),owner,rpc,null,productionConfig)).status,200);
+// Serverless functions do not guarantee the repository root as cwd.
+const cwd=process.cwd();
+try{
+ process.chdir(new URL('../server',import.meta.url).pathname);
+ const response=await pos(new Request(url),owner,rpc,null,productionConfig);
+ assert.equal(response.status,200);
+ assert.match(await response.text(),/TẠO ĐƠN BÁN HÀNG/);
+}finally{process.chdir(cwd)}
+assert.equal(JSON.parse(readFileSync('vercel.json','utf8')).functions['api/orders.js'].includeFiles,'server/pos/preview.html');
 assert.equal((await pos(new Request(url,{method:'POST',headers:{'x-qv-branch':'B'}}),owner,rpc,null,productionConfig)).status,409);
 const browser=await puppeteer.launch({args:chromium.args,executablePath:await chromium.executablePath(),headless:true});
 try{
