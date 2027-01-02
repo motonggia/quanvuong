@@ -21,3 +21,17 @@ const html=renderInvoiceV116(value);
 assert(html.includes('Ngày đặt hàng: 31/12/2026')&&html.includes('Ngày giao nhận:')&&html.includes('02/01/2027 · 10:00'));
 assert(renderInvoiceV116(invoice).includes('Chưa xác định · 10:00'));
 console.log('PASS delivery date year boundary, snapshot, invoice, legacy and invalid input');
+const renderStored=async stamp=>{
+ invoice.issuedAt=stamp;
+ return renderInvoiceV116(await googleRpc({op:'invoice_get',id:'a'},{url:'https://script.google.com/macros/s/mock/exec',key:'test',request}));
+};
+const timed=await renderStored('2026-12-31T16:59:05Z');
+assert.equal(timed,html.replace('Ngày đặt hàng: 31/12/2026','Ngày đặt hàng: 31/12/2026 23:59'));
+assert.equal(await renderStored('2026-12-31T23:59:05+07:00'),timed);
+for(const bad of ['','invalid','2026-12-31T17:00:00Z',day])assert.equal(await renderStored(bad),html);
+console.log('PASS invoice creation time in Vietnam, date mismatch and unchanged payment reference');
+invoice.invoicePrefix='DX';
+const branchHTML=await renderStored('2026-12-31T23:59:05+07:00');
+assert.equal(branchHTML,timed.replace('QV 311226 001 —','DX 311226 001 —'));
+assert.ok(branchHTML.includes('>QV 311226 001</span>'));
+console.log('PASS prefix only changes the invoice heading');

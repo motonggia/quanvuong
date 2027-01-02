@@ -9,3 +9,9 @@ export function invoiceNumber(code){
     !Number.isSafeInteger(+seq)||+seq<1||String(+seq).padStart(3,'0')!==seq)throw Error('INVOICE_CODE_INVALID');
  return 'QV '+dd+mm+yy+' '+seq;
 }
+
+// Display only. Keep invoiceNumber for bank references and reconciliation.
+export function invoiceLabel(code,prefix){
+ const label=invoiceNumber(code);
+ return typeof prefix==='string'&&/^[A-Z][A-Z0-9]{1,5}$/.test(prefix)?prefix+label.slice(2):label;
+}

@@ -75,7 +75,7 @@ if(p.op==='inbound_capabilities'){const s=snapshot();importTab(s);return {versio
 if(p.op==='purge')return purge();
 if(p.op==='put'||p.op==='get'){const name=archiveName(p),now=Date.now();if(p.month!==previous(monthNow())||now>=expires(p.month))throw Error('MONTH_EXPIRED');const folder=archiveFolder(),iter=folder.getFilesByName(name),files=[];while(iter.hasNext())files.push(iter.next());if(p.op==='get'){const f=files[0];return f?{base64:Utilities.base64Encode(f.getBlob().getBytes()),hash:f.getDescription()}:null}if(!/^[a-f0-9]{64}$/.test(p.hash||'')||typeof p.base64!=='string'||p.base64.length>7000000)throw Error('INVALID_ARCHIVE');if(files.length===1&&files[0].getDescription()===p.hash)return {changed:false};const bytes=Utilities.base64Decode(p.base64);if(bytes[0]!==80||bytes[1]!==75)throw Error('INVALID_ARCHIVE');const f=folder.createFile(Utilities.newBlob(bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',name));f.setDescription(p.hash);files.forEach(removeFile);return {changed:true}}
 throw Error('UNKNOWN_OP')}
-function place(p){if(typeof p.customer!=='string'||!p.customer||p.customer.length>100||!(/^[a-f0-9-]{36}$/i.test(p.requestId||''))||!['Tại cửa hàng','Giao tận nơi'].includes(p.receiving)||!Array.isArray(p.lines)||p.lines.length<1||p.lines.length>18)throw Error('INVALID_ORDER');const s=snapshot(),r=s.rows,customer='KH-'+p.customer,req=p.requestId.toLowerCase(),delivery=p.invoice===undefined?null:invoiceDelivery(p.invoice),inv=delivery?invoiceTab():null;const old=r[0].slice(1).filter(x=>x[3]===customer&&String(x[7]).toLowerCase()===req);const clean=p.lines.slice().sort((a,b)=>a.sku.localeCompare(b.sku));if(old.length>1)throw Error('DUPLICATE_ROW');if(old.length){const o=old[0],lines=r[1].slice(1).filter(x=>x[0]===o[0]).sort((a,b)=>String(a[1]).localeCompare(String(b[1])));if(o[6]!==p.receiving||JSON.stringify(lines.map(x=>[x[1],x[4]]))!==JSON.stringify(clean.map(x=>[x.sku,x.quantity])))throw Error('REQUEST_CONFLICT');const result={id:o[0],total:o[4],date:o[2],duplicate:true};if(delivery){const m=invoiceRow(inv,o[0]);if(!m||JSON.stringify(m.slice(4,8))!==JSON.stringify([delivery.name,delivery.phone,delivery.address,delivery.time]))throw Error('REQUEST_CONFLICT');result.invoiceCode=m[1]}return result}if(p.lookupOnly===true)return {missing:true};const ids=new Set(),d=new Date(),at=localString(d),day=at.slice(0,10),id=Utilities.getUuid(),details=[],events=[],requests=[];const {version,data}=master(),items=activeItems(data);
+function place(p){if(typeof p.customer!=='string'||!p.customer||p.customer.length>100||!(/^[a-f0-9-]{36}$/i.test(p.requestId||''))||!['Tại cửa hàng','Giao tận nơi'].includes(p.receiving)||!Array.isArray(p.lines)||p.lines.length<1||p.lines.length>18)throw Error('INVALID_ORDER');const s=snapshot(),r=s.rows,customer='KH-'+p.customer,req=p.requestId.toLowerCase(),delivery=p.invoice===undefined?null:invoiceDelivery(p.invoice),inv=delivery?invoiceTab():null;const old=r[0].slice(1).filter(x=>x[3]===customer&&String(x[7]).toLowerCase()===req);const clean=p.lines.slice().sort((a,b)=>a.sku.localeCompare(b.sku));if(old.length>1)throw Error('DUPLICATE_ROW');if(old.length){const o=old[0],lines=r[1].slice(1).filter(x=>x[0]===o[0]).sort((a,b)=>String(a[1]).localeCompare(String(b[1])));if(o[6]!==p.receiving||JSON.stringify(lines.map(x=>[x[1],x[4]]))!==JSON.stringify(clean.map(x=>[x.sku,x.quantity])))throw Error('REQUEST_CONFLICT');const result={id:o[0],total:o[4],date:o[2],duplicate:true};if(delivery){const m=invoiceRow(inv,o[0]);if(!m||JSON.stringify(m.slice(4,8))!==JSON.stringify([delivery.name,delivery.phone,delivery.address,delivery.time]))throw Error('REQUEST_CONFLICT');result.invoiceCode=m[1];Object.assign(result,invoiceMeta().get(o[0]))}return result}if(p.lookupOnly===true)return {missing:true};const ids=new Set(),d=new Date(),at=localString(d),day=at.slice(0,10),id=Utilities.getUuid(),details=[],events=[],requests=[];const {version,data}=master(),items=activeItems(data);
 let financeDay=day;
 if(data.branch){
  const log=dynamicTab('QV_AUDIT');
@@ -96,8 +96,9 @@ for(const l of clean){
  if(ids.has(l.sku)||typeof l.quantity!=='number'||!Number.isSafeInteger(l.quantity/(item.step??1))||l.quantity<=0||!Number.isSafeInteger(l.quantity*l.price)||l.quantity>999||!Number.isSafeInteger(l.price)||l.price<1||typeof l.name!=='string'||typeof l.unit!=='string')throw Error('INVALID_ORDER');ids.add(l.sku);const found=[];for(let t=3;t<=4;t++)for(let i=1;i<r[t].length;i++)if(r[t][i][0]===l.sku)found.push({t,i,v:r[t][i]});if(found.length!==1)throw Error('STOCK_UNAVAILABLE');const {t,i,v}=found[0];if(v[1]!==l.name||v[2]!==l.unit)throw Error('STOCK_CONFLICT');if(v[4]!==''&&typeof v[4]!=='number')throw Error('STOCK_CONFLICT');const balance=v[4]===''?'':Math.round((v[4]-l.quantity)*1000)/1000,amount=l.price*l.quantity;total+=amount;details.push([id,l.sku,l.name,l.unit,l.quantity,l.price,amount]);events.push([id+':'+l.sku,at,id,l.sku,'XUẤT ĐƠN',-l.quantity,balance,'']);requests.push({updateCells:{start:{sheetId:s.ids[t],rowIndex:i,columnIndex:4},rows:[row([balance,at])],fields:'userEnteredValue'}})}
 const costing=[],cost=consumeMaterials(s,items,details,events,requests,id,at,costing);
 const append=(t,rows)=>({appendCells:{sheetId:s.ids[t],rows:rows.map(row),fields:'userEnteredValue'}});requests.push(append(0,[[id,at,day,customer,total,'Đã xác nhận',p.receiving,req]]),append(1,details),append(2,events));let invoiceCode=null;if(delivery){invoiceCode=nextInvoiceCode(inv.rows,day);requests.push(appendTo(inv.id,[[id,invoiceCode,day,customer,delivery.name,delivery.phone,delivery.address,delivery.time,total,'pending','pending','pending']]))}if(!Number.isSafeInteger(total))throw Error('INVALID_ORDER');
-requests.push(audit(p.customer,'website','place',id,null,{version,branch:data.branch,financeDay,details,total,cost,costing},'order',req));
-const marker='QV_REQ_'+sha(p.customer+':'+req);requests.push({addNamedRange:{namedRange:{name:marker,range:{sheetId:s.ids[0],startRowIndex:0,endRowIndex:1,startColumnIndex:0,endColumnIndex:1}}}});Sheets.Spreadsheets.batchUpdate({requests},s.id);return {id,total,date:day,duplicate:false,...(invoiceCode?{invoiceCode}:{})}}
+const invoiceDisplay=delivery?{issuedAt:at,invoicePrefix:data.branches.find(b=>b.id===data.branch)?.invoicePrefix||'QV'}:null;
+requests.push(audit(p.customer,'website','place',id,null,{version,branch:data.branch,invoiceDisplay,financeDay,details,total,cost,costing},'order',req));
+const marker='QV_REQ_'+sha(p.customer+':'+req);requests.push({addNamedRange:{namedRange:{name:marker,range:{sheetId:s.ids[0],startRowIndex:0,endRowIndex:1,startColumnIndex:0,endColumnIndex:1}}}});Sheets.Spreadsheets.batchUpdate({requests},s.id);return {id,total,date:day,duplicate:false,...(invoiceCode?{invoiceCode,...invoiceDisplay}:{})}}
 
 function selfTest(){setup();const s=snapshot();const check=Sheets.Spreadsheets.get(s.id,{fields:"spreadsheetId"});if(check.spreadsheetId!==s.id)throw Error("SHEETS_API_FAILED");const f=archiveFolder().createFile("QV_BRIDGE_TEST_"+Utilities.getUuid(),"test",MimeType.PLAIN_TEXT);try{if(f.getBlob().getDataAsString()!=="test")throw Error("DRIVE_READ_FAILED")}finally{removeFile(f)}console.log("PASS Sheets and Drive create/read/delete; tab counts: "+JSON.stringify(s.rows.map(r=>r.slice(1).filter(x=>x[0]!=="").length)));}
 
@@ -364,14 +365,23 @@ function nextInvoiceCode(rows,day){
 }
 function invoiceRow(inv,id){const matches=inv.rows.slice(1).filter(r=>r[0]===id);if(matches.length>1)throw Error('INVOICE_CONFLICT');return matches[0]||null}
 function invoiceAuthorized(row,customer){return row&&(customer===null||row[3]==='KH-'+customer)}
-function invoiceList(p){if(p.customer!==null&&typeof p.customer!=='string')throw Error('INVALID_INVOICE');return invoiceTab().rows.slice(1).filter(r=>invoiceAuthorized(r,p.customer)).map(r=>({id:r[0],code:r[1],states:{manager:r[9],group:r[10],zalo:r[11]}}))}
+function invoiceMeta(){
+ const tab=dynamicTab('QV_AUDIT'),byId=new Map();
+ for(const r of tab.getRange(1,1,tab.getLastRow(),7).getValues()){
+  if(r[3]!=='place')continue;
+  const meta=JSON.parse(r[6]).invoiceDisplay;
+  if(meta)byId.set(r[4],{issuedAt:meta.issuedAt,invoicePrefix:meta.invoicePrefix});
+ }
+ return byId;
+}
+function invoiceList(p){const meta=invoiceMeta();if(p.customer!==null&&typeof p.customer!=='string')throw Error('INVALID_INVOICE');return invoiceTab().rows.slice(1).filter(r=>invoiceAuthorized(r,p.customer)).map(r=>({id:r[0],code:r[1],...meta.get(r[0]),states:{manager:r[9],group:r[10],zalo:r[11]}}))}
 function invoiceGet(p){
  if(typeof p.id!=='string'||(p.customer!==null&&typeof p.customer!=='string'))throw Error('INVALID_INVOICE');
  const row=invoiceRow(invoiceTab(),p.id);if(!invoiceAuthorized(row,p.customer))return null;
  const s=snapshot(),o=s.rows[0].slice(1).filter(r=>r[0]===p.id);
  if(o.length!==1||o[0][3]!==row[3]||o[0][4]!==row[8]||String(o[0][2]).slice(0,10)!==row[2])throw Error('INVOICE_CONFLICT');
  const lines=s.rows[1].slice(1).filter(r=>r[0]===p.id).map(r=>({sku:r[1],name:r[2],unit:r[3],qty:r[4],price:r[5],amount:r[6]}));
- return {id:p.id,code:row[1],day:row[2],customer:row[3].slice(3),delivery:{name:row[4],phone:row[5],address:row[6],time:row[7]},total:row[8],lines};
+ return {id:p.id,...invoiceMeta().get(p.id),code:row[1],day:row[2],customer:row[3].slice(3),delivery:{name:row[4],phone:row[5],address:row[6],time:row[7]},total:row[8],lines};
 }
 function invoiceClaim(p){
  if(!Array.isArray(p.targets)||p.targets.some(t=>!Object.prototype.hasOwnProperty.call(INVOICE_TARGETS,t)))throw Error('INVALID_INVOICE');
@@ -430,6 +440,8 @@ function validMaster(d){
   check(Array.isArray(d[k])&&unique(d[k].map(x=>x.id)));
   for(const x of d[k])check(code(x.id)&&label(x.name)&&typeof x.active==='boolean');
  }
+ const prefixes=d.branches.map(b=>b.invoicePrefix).filter(p=>p!=null&&p!=='');
+ check(unique(prefixes)&&prefixes.every(p=>typeof p==='string'&&/^[A-Z][A-Z0-9]{1,5}$/.test(p)));
  check(d.branch===null||d.branches.some(x=>x.id===d.branch&&x.active));
  check(Array.isArray(d.units)&&unique(d.units.map(u=>u.name)));
  for(const u of d.units)check(label(u.name)&&u.name.length<=12&&Number.isInteger(u.decimals)&&u.decimals>=0&&u.decimals<=3&&Array.isArray(u.aliases)&&u.aliases.every(label));

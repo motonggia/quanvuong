@@ -1,4 +1,4 @@
-import {deliveryDay} from './delivery-day.js';
+import {deliveryDay,invoiceClock} from './delivery-day.js';
 import {markSlip} from './slip-delivery.js';
 import {waitUntil} from '@vercel/functions';
 import {changesAssistant,scheduleChat} from './assistant-cache.js';
@@ -36,6 +36,8 @@ export async function googleRpc(payload,{url=process.env.QV_BRIDGE_URL,key=proce
   const order=assertRows(rows)[0].find(r=>r[0]===payload.id);
   if(!order)throw Error('INVOICE_CONFLICT');
   const day=deliveryDay(order[7]);
+  const clock=invoiceClock(data.result.issuedAt,data.result.day);
+  if(clock)data.result.invoiceTime=clock;
   if(day)data.result.delivery.day=day;
  }
  return data.result;

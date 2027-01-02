@@ -96,6 +96,7 @@ const b=invoke({...invoiceInput,requestId:randomUUID()});assert.equal(b.result.i
 assert.equal(c.nextInvoiceCode(values[6],'2026-12-29'),'QV20261229-001');
 assert.equal(invoke({op:'invoice_get',id:a.result.id,customer:'different'}).result,null);
 const stored=invoke({op:'invoice_get',id:a.result.id,customer:body.customer});assert.equal(stored.result.total,a.result.total);assert.equal(stored.result.delivery.time,'08:30');
+assert.equal(stored.result.invoicePrefix,'QV');assert.equal(stored.result.issuedAt,a.result.issuedAt);
 assert.equal(invoke({op:'invoice_list',customer:'different'}).result.length,0);
 assert.equal(invoke({op:'invoice_list',customer:body.customer}).result.length,2);
 assert.deepEqual(Array.from(invoke({op:'invoice_claim',id:a.result.id,targets:['group','manager']}).result.targets),['group','manager']);
@@ -589,4 +590,28 @@ try{
  await assert.rejects(serverRpc({...orderRetry,lines:[{sku:'QV01',quantity:10}]}),/REQUEST_CONFLICT/);
  assert.equal(JSON.stringify(values),afterOrder);
  console.log('PASS lost paid order response, repeated submissions and conflict preserve the ledger');
+}finally{c.Utilities.formatDate=previousDate}
+const masterPrefix=invoke({op:'master'}).result;
+const prefixData=masterPrefix.data;
+const branchPrefix=prefixData.branches.find(b=>b.id===prefixData.branch);
+branchPrefix.invoicePrefix='DX';
+assert.ok(save(masterPrefix.version,prefixData).ok);
+c.Utilities.formatDate=(...args)=>previousDate(...args).replace('2026-12-28','2026-12-29');
+try{
+ const req={...invoiceInput,requestId:randomUUID(),lines:[{sku:'QV01',quantity:5}]};
+ const issued=await serverRpc(req);
+ assert.equal(issued.invoicePrefix,'DX');
+ assert.match(issued.invoiceCode,/^QV/);
+ assert.ok(issued.issuedAt);
+ branchPrefix.invoicePrefix='XY';
+ assert.ok(save(masterPrefix.version+1,prefixData).ok);
+ const repeat=await serverRpc(req);
+ const history=await serverRpc({op:'invoice_list',customer:req.customer});
+ const stored=await serverRpc({op:'invoice_get',customer:req.customer,id:issued.id});
+ for(const item of [repeat,history.find(i=>i.id===issued.id),stored]){
+  assert.equal(item.invoicePrefix,'DX');
+  assert.equal(item.issuedAt,issued.issuedAt);
+ }
+ assert.equal(stored.code,issued.invoiceCode);
+ console.log('PASS branch prefix and invoice timestamp frozen across retries, history and reprint');
 }finally{c.Utilities.formatDate=previousDate}

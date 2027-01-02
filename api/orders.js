@@ -1,7 +1,7 @@
 import {finance11} from '../server/f11/service.js';
 import {batch,statusText} from '../server/business.js';
 import {financeView,postEntry} from '../server/finance.js';
-import {invoiceNumber} from '../server/invoice-number.js';
+import {invoiceLabel} from '../server/invoice-number.js';
 import { createHash } from 'node:crypto';
 import {invoiceEnabled,customerDeliveryProfile,notifyInvoiceSafely,assertInvoiceReady} from '../server/invoice-service.js';
 import {validateInvoiceDelivery} from '../server/invoice-v1_16.js';
@@ -125,7 +125,7 @@ export async function handleOrders(request,loadEnv=getEnvironment){
     }
    }
    if(request.method==='GET'&&action==='catalog'){const active=invoiceEnabled();return json({products:await rpc({op:"catalog"}),enabled:orderEnabled(),invoiceEnabled:active,...(active?{profile:await customerDeliveryProfile(DB,user)}:{})})}
-   if(request.method==='GET'&&action==='history'){const customer=user.role==='admin'?null:user.username,orders=getHistory(await rpc({op:'snapshot'}),customer??undefined);if(invoiceEnabled()){const list=await rpc({op:'invoice_list',customer}),by=new Map(list.map(v=>[v.id,v]));for(const o of orders){const v=by.get(o.id);if(v){o.orderCode=o.invoiceCode=invoiceNumber(v.code);if(user.role==='admin')o.invoiceDelivery=v.states}}}return json({orders,invoiceEnabled:invoiceEnabled()})}
+   if(request.method==='GET'&&action==='history'){const customer=user.role==='admin'?null:user.username,orders=getHistory(await rpc({op:'snapshot'}),customer??undefined);if(invoiceEnabled()){const list=await rpc({op:'invoice_list',customer}),by=new Map(list.map(v=>[v.id,v]));for(const o of orders){const v=by.get(o.id);if(v){o.orderCode=o.invoiceCode=invoiceLabel(v.code,v.invoicePrefix);if(user.role==='admin')o.invoiceDelivery=v.states}}}return json({orders,invoiceEnabled:invoiceEnabled()})}
    if(request.method==='GET'&&action==='stock'){
     if(user.role!=='admin')return fail('Không có quyền truy cập.',403);
     return json({stock:getStock(await rpc({op:'snapshot'}))});
@@ -149,7 +149,7 @@ export async function handleOrders(request,loadEnv=getEnvironment){
      if(order?.missing)return fail('Vui lòng điền thông tin nhận hàng và giờ giao trước khi đặt đơn mới.',400);
      if(!order?.id)throw Error('ORDER_RESULT');
      if(active&&body.delivery&&!order.invoiceCode)throw Error('INVOICE_BRIDGE_NOT_READY');
-     if(order.invoiceCode)order.orderCode=invoiceNumber(order.invoiceCode);
+     if(order.invoiceCode)order.orderCode=invoiceLabel(order.invoiceCode,order.invoicePrefix);
      else try{order.orderCode=getHistory(await rpc({op:'snapshot'})).find(o=>o.id===order.id)?.orderCode}catch{console.warn('QV_ORDER_CODE_UNAVAILABLE')}
      const [textDelivery,photoDelivery]=await Promise.all([notifyOrderSafely(order,async id=>fromGoogleSnapshot(await rpc({op:'snapshot'}),id)),order.invoiceCode?notifyInvoiceSafely(order.id,{rpc}):Promise.resolve(null)]);
      return json({success:true,order:order.invoiceCode?{...order,invoiceCode:order.orderCode}:order,sheetSync:'ok',...(photoDelivery?{invoiceDelivery:photoDelivery.status}:{})},order.duplicate?200:201)

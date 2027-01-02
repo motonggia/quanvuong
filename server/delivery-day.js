@@ -10,3 +10,11 @@ export function deliveryDay(key){
 export function vietnamDay(now=new Date()){
  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'}).format(now);
 }
+
+// Only trust the original timestamp with an explicit timezone.
+export function invoiceClock(stamp,day){
+ if(typeof stamp!=='string'||!/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(stamp))return '';
+ const date=new Date(stamp);
+ if(!Number.isFinite(+date)||vietnamDay(date)!==day)return '';
+ return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Ho_Chi_Minh',hourCycle:'h23',hour:'2-digit',minute:'2-digit'}).format(date);
+}

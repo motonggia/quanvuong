@@ -398,3 +398,5 @@ KIỂM CHỨNG TRƯỚC – LẬP TRÌNH SAU – KIỂM THỬ ĐẦY ĐỦ – N
 - 54.02 Mẫu điện thoại tách biệt server/pos/preview.html, tạo HTML mẫu bằng node scripts/test-pos-preview.mjs /tmp/pos.html. Chưa nối sổ. Dữ liệu thử chỉ dùng trong bài kiểm thử. Chưa duyệt bố cục cuối.
 - 54.03 Chờ phân quyền điểm bán, API đơn và thanh toán, đối chiếu ACB và MONA thực tế, kho và tài chính. Không dùng quyền admin thay cho nhân viên.
 - 54.04 Chờ thử thiết bị thật cho màn hình khách, loa và máy in, hồi quy, staging và nghiệm thu. Không phát hành Production trước nghiệm thu. Có thể bỏ bản mẫu bằng cách quay về 848fc6b, không có thay đổi dữ liệu.
+
+54.03 Giữ luồng đặt trước website. POS và QR tại bàn trừ kho khi chuyển chế biến. Giữ cách đánh số hóa đơn. Chỉ thay tiền tố hiển thị theo điểm bán trên hóa đơn và danh sách đơn mới. Cơ sở chưa cấu hình dùng QV. Lưu giờ tạo hóa đơn theo giờ Việt Nam cùng tiền tố lúc phát hành, hiển thị HH:mm sau ngày đặt. Giữ nguyên số tra cứu, nội dung chuyển khoản, QR, đối soát MONA và hóa đơn cũ. Chưa có ánh xạ tiền tố cụ thể. Đã thử mô phỏng Apps Script và A5. Chưa phát hành. Khôi phục mã mẫu 32339ef nếu cần.

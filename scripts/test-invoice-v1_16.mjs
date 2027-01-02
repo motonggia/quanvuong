@@ -33,3 +33,23 @@ if(process.argv.includes('--preview'))writeFileSync(new URL('../invoice-preview.
 console.log('PASS invoice V1.16 exact A5 geometry, 18 rows, validated totals, escaping, missing payment guard');
 
 assert(renderInvoiceV116({...input,legacy:true,delivery:{name:'—',phone:'—',address:'Nhận tại cửa hàng',time:'—'}}).includes('Nhận tại cửa hàng'));
+
+if(!process.argv.includes('--preview')||process.argv.includes('--check-time')){
+ const {default:chromium}=await import('@sparticuz/chromium');
+ const {default:puppeteer}=await import('puppeteer-core');
+ const browser=await puppeteer.launch({args:chromium.args,executablePath:await chromium.executablePath(),headless:true});
+ try{
+  const page=await browser.newPage();
+  await page.setOfflineMode(true);
+  await page.setViewport({width:560,height:794,deviceScaleFactor:2});
+  await page.setContent(renderInvoiceV116({...input,invoiceTime:'14:28',delivery:{...input.delivery,day:'2026-12-29'}}));
+  await page.evaluate(()=>document.fonts.ready);
+  const fits=await page.evaluate(()=>{
+   const meta=document.querySelector('.meta'),customer=document.querySelector('.customer');
+   return meta.innerText.includes('28/12/2026 14:28')&&meta.scrollWidth<=meta.clientWidth&&meta.getBoundingClientRect().bottom<=customer.getBoundingClientRect().top&&customer.innerText.includes('29/12/2026');
+  });
+  assert.ok(fits);
+  if(process.argv.includes('--sample'))await (await page.$('.sheet')).screenshot({path:'/workspace/QV-mau-gio-dat.png'});
+  console.log('PASS A5 invoice creation time and delivery separation');
+ }finally{await browser.close()}
+}
