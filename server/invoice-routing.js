@@ -22,3 +22,17 @@ export function previousOrders(orders,cutoff){
   return at<cutoff;
  }).map(o=>digest(o.id));
 }
+
+import collection from './mona-route.js';
+export function collectionBank(id,bank,config=collection){
+ if(!config||!id||bank.account!==config.primary||bank.bin!==config.bin||config.previous.includes(digest(id)))return bank;
+ return {...bank,account:config.va,virtual:true};
+}
+export function collectionEnv(id,env){
+ const payment=invoiceEnv(id,env);
+ const bank=collectionBank(id,{account:payment.QV_PAYMENT_ACCOUNT,bin:payment.QV_PAYMENT_BANK_BIN});
+ return bank.virtual?{...payment,QV_PAYMENT_ACCOUNT:bank.account,QV_VERIFIED_VA:bank.account}:payment;
+}
+export function matchesIncome(account,bank,config=collection){
+ return account===bank.account||!!(config&&config.primary===bank.account&&config.bin===bank.bin&&config.va===account);
+}

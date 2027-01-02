@@ -12,7 +12,7 @@ export function paymentConfig(env=process.env){
   holder:String(env.QV_PAYMENT_ACCOUNT_NAME??'').trim()
  };
  if(!config.name||!config.bin||!config.account||!config.holder)throw Error('INVOICE_PAYMENT_NOT_CONFIGURED');
- if(!/^\d{6}$/.test(config.bin)||!/^\d{6,19}$/.test(config.account)||!/^[A-Z0-9 ]{5,50}$/.test(config.holder)||config.name.length>48)fail();
+ if(!/^\d{6}$/.test(config.bin)||(!/^\d{6,19}$/.test(config.account)&&!(config.account===env.QV_VERIFIED_VA&&/^[A-Z0-9]{6,22}$/.test(config.account)))||!/^[A-Z0-9 ]{5,50}$/.test(config.holder)||config.name.length>48)fail();
  return config;
 }
 export function paymentMemo(code){
@@ -49,7 +49,7 @@ export function readPaymentQR(pngBytes){
  const x=tlv(raw),merchant=tlv(x.get('38')??''),account=tlv(merchant.get('01')??''),extra=tlv(x.get('62')??'');
  if(x.get('00')!=='01'||x.get('01')!=='12'||x.get('53')!=='704'||x.get('58')!=='VN'||merchant.get('00')!=='A000000727'||merchant.get('02')!=='QRIBFTTA'||x.get('63')!==raw.slice(-4))fail();
  const bin=account.get('00'),accountNo=account.get('01'),amount=Number(x.get('54')),memo=extra.get('08');
- if(!/^\d{6}$/.test(bin)||!/^\d{6,19}$/.test(accountNo)||!/^\d{1,13}$/.test(x.get('54')??'')||!Number.isSafeInteger(amount)||amount<=0||!memo)fail();
+ if(!/^\d{6}$/.test(bin)||!/^[A-Z0-9]{6,22}$/.test(accountNo??'')||!/^\d{1,13}$/.test(x.get('54')??'')||!Number.isSafeInteger(amount)||amount<=0||!memo)fail();
  return {bin,account:accountNo,amount,memo};
 }
 export async function createInvoicePayment(code,total,env=process.env){
@@ -64,7 +64,7 @@ export async function createWirePayment(memo,total,env){
  if(result?.code!=='00'||typeof uri!=='string'||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(uri)||uri.length>250000)fail();
  const decoded=readPaymentQR(Buffer.from(uri.split(',')[1],'base64'));
  if(decoded.bin!==c.bin||decoded.account!==c.account||decoded.amount!==total||decoded.memo!==memo)fail();
- return {...c,memo,qrDataUri:uri};
+ return {...c,...(c.account===env.QV_VERIFIED_VA?{virtual:true}:{}),memo,qrDataUri:uri};
 }
 
 export function readRecipientQR(raw){

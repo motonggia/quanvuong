@@ -59,7 +59,7 @@ function payment(bank,preview){
   return {name:'—',account:'—',holder:'—',memo:null,qr:'<b>QR</b><span>Chưa cấu hình</span>'};
  }
  const name=text(bank.name,48),account=text(bank.account,22),holder=text(bank.holder,60);
- if(!/^\d{4,22}$/.test(account))throw Error('INVOICE_PAYMENT_INVALID');
+ if(!/^\d{4,22}$/.test(account)&&!(bank.virtual===true&&/^[A-Z0-9]{6,22}$/.test(account)))throw Error('INVOICE_PAYMENT_INVALID');
  const uri=String(bank.qrDataUri??'');
  if(!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(uri)||uri.length>250000)throw Error('INVOICE_PAYMENT_INVALID');
  return {name,account,holder,memo:text(bank.memo,25),qr:'<img alt="QR thanh toán" src="'+esc(uri)+'">'};

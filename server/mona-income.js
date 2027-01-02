@@ -1,6 +1,6 @@
 import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
 import {invoiceNumber} from './invoice-number.js';
-import {invoiceEnv} from './invoice-routing.js';
+import {invoiceEnv,matchesIncome} from './invoice-routing.js';
 import {route} from './income-switch.js';
 import {project} from './f11/ledger.js';
 import {finance11} from './f11/service.js';
@@ -19,7 +19,7 @@ function transferTime(value){
 }
 export async function settle(p,{env,rpc,now,eligible}){
  const c=route(env);
- if(!c||p?.type!=='income'||p.bank_name!=='ACB'||p.account_number!==c.account)return 'ignored';
+ if(!c||p?.type!=='income'||p.bank_name!=='ACB'||!matchesIncome(p.account_number,c))return 'ignored';
  const at=transferTime(p.transfer_date);
  if(!Number.isFinite(at)||at>now+60000||now-at>86400000||!Number.isSafeInteger(p.amount)||p.amount<=0||
   p.is_sandbox||p.is_dummy||typeof p.transaction_code!=='string'||!/^[a-z0-9._/-]{2,80}$/i.test(p.transaction_code)||/^(test|dummy|sandbox|sbx)/i.test(p.transaction_code))return 'review';

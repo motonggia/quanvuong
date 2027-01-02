@@ -1,0 +1,80 @@
+import {spawnSync} from 'node:child_process';
+import {createHmac} from 'node:crypto';
+import {writeFile} from 'node:fs/promises';
+import {route,incomePayment} from '../server/income-switch.js';
+import {createInvoicePayment} from '../server/invoice-payment.js';
+import {previousOrders} from '../server/invoice-routing.js';
+import {googleRpc,dataView} from '../server/google-data.js';
+const endpoint='https://api.monapay.vn/api/v1/';
+const url='https://quanvuong.online/api/mona-income';
+function check(ok,reason){if(!ok)throw Error('MONA_'+reason)}
+export async function discover(bank,api){
+ const accounts=await api('client/bank-accounts?page=1&limit=10');
+ const rows=d=>[d,d?.data,d?.items,d?.bank_accounts,d?.virtual_accounts,d?.results,d?.records,d?.accounts,d?.list,d?.rows,d?.content].find(Array.isArray);
+ const a=rows(accounts);
+ check(a?.length===1&&String(a[0].account_number??a[0].bank_account_number)===bank.account,'ACCOUNT');
+ const id=a[0].bank_account_id||a[0].id;
+ check(/^[a-f0-9-]{36}$/i.test(id),'BANK_ID');
+ const list=rows(await api('acb/'+id+'/virtual-account/retrieve?virtual_account_number=&page=1&limit=100'));
+ check(list?.length>0&&list.length<100,'LIST');
+ const candidates=await Promise.all(list.filter(v=>!v.is_sandbox&&!/^SBX/.test(v.virtual_account_number)).map(async v=>{
+  const va=v.virtual_account_number,vid=v.virtual_account_id||v.id;
+  check(/^[a-f0-9-]{36}$/i.test(vid),'VA_FORMAT');
+  let n;
+  try{n=await api('acb/'+vid+'/notification/details')}catch(e){if(e.message==='MONA_NOTIFY_400')return;throw e}
+  check(n&&n.receive_noti_realtime!==false&&n.acb_notification?.receive_noti_realtime!==false,'NOT_REALTIME');
+  check(typeof va==='string'&&/^[A-Z0-9]{6,22}$/.test(va),'VA_NUMBER');
+  const data=rows(await api('acb/virtual-account/transactions?virtual_account_number='+va+'&page=1&limit=100'));
+  check(data,'TX_FORMAT');
+  const credits=data.filter(t=>t.debit_or_credit?.toLowerCase()==='credit'&&t.transaction_status==='SUCCESS'&&t.amount>0&&!t.is_sandbox&&!t.is_dummy);
+  const match=credits.some(t=>String(t.va_nbr??t.virtual_account_number??t.account_number)===va);
+  console.log('QV_MONA_CREDIT_CHECK',JSON.stringify({history:data.length>0,credit:!!credits.length,match}));
+  if(match)return va;
+ }));
+ const found=candidates.filter(Boolean);
+ check(found.length===1,'UNIQUE_CREDIT_'+found.length);
+ return found[0];
+}
+export async function subscribe(api,key,request=fetch){
+ const timestamp=String(Math.floor(Date.now()/1000)),body='{"type":"health"}';
+ const sig=createHmac('sha256',key).update(timestamp+'.'+body).digest('hex');
+ const r=await request(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),body,headers:{'Content-Type':'application/json','X-Mona-Timestamp':timestamp,'X-Mona-Signature':'sha256='+sig}});
+ check(r.ok&&(await r.json()).status==='ignored','HEALTH_'+r.status);
+ const read=async()=>{
+  const hooks=await api('client-webhooks');
+  check(Array.isArray(hooks),'HOOK_LIST');
+  return hooks.filter(h=>h.webhook_url===url);
+ };
+ let hooks=await read();
+ if(!hooks.length){
+  await api('client-webhooks',{name:'QUAN VUONG ACB income',webhook_url:url,auth_type:'HMAC_SHA256',secret_key:key,payload_format:'application/json'});
+  hooks=await read();
+ }
+ check(hooks.length===1&&hooks[0].auth_type==='HMAC_SHA256'&&hooks[0].is_active===true&&!hooks[0].virtual_account_id,'HOOK_VERIFY');
+ console.log('QV_MONA_SIGNED_ENDPOINT_READY');
+}
+export async function configure(env){
+ if(env.VERCEL_ENV!=='production'||!env.QV_MONA_START)return;
+ const bank=route(env),key=env.QV_MONA_INCOME_KEY;
+ check(bank&&key?.length>=32&&env.MONA_CLIENT_ID&&env.MONA_CLIENT_SECRET,'CONFIG');
+ const auth=await fetch(endpoint+'oauth/token',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),body:new URLSearchParams({grant_type:'client_credentials',client_id:env.MONA_CLIENT_ID,client_secret:env.MONA_CLIENT_SECRET})});
+ const j=auth.ok&&await auth.json(),token=j?.data?.access_token??j?.access_token;
+ check(token,'AUTH');
+ async function api(path,body){
+  const op=path.includes('notification/')?'NOTIFY':path.includes('transactions')?'HISTORY':body?'REGISTER':'READ';
+  const res=await fetch(endpoint+path,{method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+token,...(body?{'X-Client-Secret':env.MONA_CLIENT_SECRET,'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+  check(res.ok,op+'_'+res.status);
+  const result=await res.json();
+  check(result.success!==false,op+'_REJECTED');
+  return result.data;
+ }
+ const va=await discover(bank,api);
+ const previous=previousOrders(dataView(await googleRpc({op:'snapshot'})),Date.parse(env.QV_MONA_START));
+ const config={primary:bank.account,bin:bank.bin,va,previous};
+ await createInvoicePayment('QV20270101-001',1,incomePayment({...bank,account:va,virtual:true}));
+ await writeFile(new URL('../server/mona-route.js',import.meta.url),'export default '+JSON.stringify(config)+';\n');
+ const test=spawnSync(process.execPath,['scripts/test-invoice-payment.mjs','--collection'],{env:{...env,QV_EXPECT_VA:va},stdio:'ignore'});
+ check(test.status===0,'RENDER');
+ console.log('QV_MONA_VA_VERIFIED');
+ await subscribe(api,key);
+}

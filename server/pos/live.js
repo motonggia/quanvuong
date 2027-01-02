@@ -1,3 +1,4 @@
+import {collectionBank} from '../invoice-routing.js';
 import {route,incomePayment} from '../income-switch.js';
 import {createInvoicePayment} from '../invoice-payment.js';
 import {invoiceLabel} from '../invoice-number.js';
@@ -60,8 +61,9 @@ export async function pos(request,user,rpc,notify,env=process.env){
   const order=info(sale);
   if(sale.due===sale.amount&&sale.day===day&&url.searchParams.get('status')!=='1'){
    if(sale.pos.fundId!==fund.id)throw Error('POS_FUND_CHANGED');
-   const qr=await createInvoicePayment(sale.code,sale.amount,incomePayment(bank));
-   if(qr.account!==bank.account)throw Error('POS_ACCOUNT');
+   const dest=collectionBank(sale.id,bank);
+   const qr=await createInvoicePayment(sale.code,sale.amount,incomePayment(dest));
+   if(qr.account!==dest.account)throw Error('POS_ACCOUNT');
    Object.assign(order,{qr:qr.qrDataUri,memo:qr.memo});
   }
   return json(order);

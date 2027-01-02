@@ -6,5 +6,5 @@ export function route(env=process.env){
  return {...c,oldId:old.id};
 }
 export function incomePayment(c){
- return {QV_PAYMENT_BANK_NAME:c.name,QV_PAYMENT_BANK_BIN:c.bin,QV_PAYMENT_ACCOUNT:c.account,QV_PAYMENT_ACCOUNT_NAME:c.holder};
+ return {...(c.virtual?{QV_VERIFIED_VA:c.account}:{}),QV_PAYMENT_BANK_NAME:c.name,QV_PAYMENT_BANK_BIN:c.bin,QV_PAYMENT_ACCOUNT:c.account,QV_PAYMENT_ACCOUNT_NAME:c.holder};
 }

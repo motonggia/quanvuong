@@ -42,3 +42,30 @@ assert.equal(project(db,'b').obligations[0].due,0);
 assert.equal(project(db,'a').funds[0].balance,100000);
 assert.equal(project(db,'a').sales.length,1);
 console.log('PASS shared ACB, origin sale, replay');
+
+const {discover,subscribe}=await import('./mona-collection.mjs');
+const {collectionBank,matchesIncome,previousOrders}=await import('../server/invoice-routing.js');
+const bank={account:'12345678',bin:'970416',name:'ACB',holder:'TEST ACCOUNT'};
+const va='MONA0000010234',uuid='12345678-1234-1234-1234-123456789abc';
+const fake=async path=>path.startsWith('client/')?[{account_number:bank.account,id:uuid}]:
+ path.includes('retrieve')?[{id:uuid,virtual_account_number:va}]:path.includes('details')?{receive_noti_realtime:true}:
+ {data:[{va_nbr:va,transaction_status:'SUCCESS',amount:1,debit_or_credit:'credit'}]};
+assert.equal(await discover(bank,fake),va);
+await assert.rejects(discover({...bank,account:'00000000'},fake),/ACCOUNT/);
+await assert.rejects(discover(bank,p=>p.includes('transactions')?[]:fake(p)),/UNIQUE_CREDIT_0/);
+await assert.rejects(discover(bank,async p=>p.includes('retrieve')?[...await fake(p),...await fake(p)]:fake(p)),/UNIQUE_CREDIT_2/);
+const config={primary:bank.account,bin:bank.bin,va,previous:previousOrders([{id:'old',date:'2026-12-31'}],now)};
+assert.equal(collectionBank('old',bank,config).account,bank.account);
+const dest=collectionBank('new',bank,config);
+assert.equal(dest.account,va);
+assert.ok(matchesIncome(va,bank,config)&&!matchesIncome('OTHER',bank,config));
+const {createInvoicePayment}=await import('../server/invoice-payment.js');
+const {incomePayment}=await import('../server/income-switch.js');
+assert.equal((await createInvoicePayment('QV20270101-001',5000,incomePayment(dest))).account,va);
+const hooks=[];
+const api=async(p,b)=>b?hooks.push({...b,is_active:true}):hooks;
+const health=async()=>Response.json({status:'ignored'});
+await subscribe(api,secret,health);
+await subscribe(api,secret,health);
+assert.equal(hooks.length,1);
+await assert.rejects(subscribe(api,secret,async()=>new Response(null,{status:401})),/HEALTH/);
