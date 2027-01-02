@@ -7,7 +7,7 @@ if(process.env.VERCEL_ENV==='production'){
  if(missing.length){console.error('QV_REQUIRED_CONFIG',missing.join(','));process.exit(1)}
 }
 const mona=await import('./mona-collection.mjs');
-const prepared=mona.prepare(process.env).catch(e=>({error:e}));
+const prepared=await mona.prepare(process.env).catch(e=>({error:e}));
 await import('./isolated-tests.mjs');
 const settings=await prepared;
 if(settings?.error){const e=settings.error;console.error(/^MONA_[A-Z_0-9]+$/.test(e.message)?e.message:'MONA_DISCOVERY_FAILED');process.exit(1)}
