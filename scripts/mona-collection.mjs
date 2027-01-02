@@ -26,8 +26,18 @@ export async function discover(bank,api){
   check(typeof va==='string'&&/^[A-Z0-9]{6,22}$/.test(va),'VA_NUMBER');
   const data=rows(await api('acb/virtual-account/transactions?virtual_account_number='+va+'&page=1&limit=100'));
   check(data,'TX_FORMAT');
-  const credits=data.filter(t=>t.debit_or_credit?.toLowerCase()==='credit'&&t.transaction_status==='SUCCESS'&&t.amount>0&&!t.is_sandbox&&!t.is_dummy);
-  const match=credits.some(t=>String(t.va_nbr??t.virtual_account_number??t.account_number)===va);
+  const norm=x=>String(x??'').trim().toUpperCase();
+  const base=t=>String(t.account_number)===bank.account;
+  const linked=t=>[t.va_nbr,t.virtual_account_number,t.account_number].some(x=>String(x)===va)||
+   (!!t.va_prefix_cd&&!!t.va_nbr&&t.va_prefix_cd+t.va_nbr===va);
+  const success=t=>['SUCCESS','SUCCESSFUL','COMPLETED'].includes(norm(t.transaction_status));
+  const incoming=t=>['CREDIT','C','CR'].includes(norm(t.debit_or_credit));
+  const credits=data.filter(t=>incoming(t)&&success(t)&&Number(t.amount)>0&&!t.is_sandbox&&!t.is_dummy);
+  const match=credits.some(t=>linked(t)&&(!t.account_number||base(t)||String(t.account_number)===va));
+  if(!match&&data.length){
+   const types=k=>[...new Set(data.map(t=>norm(t[k])).map(x=>/^[A-Z_]{1,20}$|^[0-9]{1,3}$/.test(x)?x:'OTHER'))].slice(0,4);
+   console.log('QV_VA_SCHEMA',JSON.stringify({status:types('transaction_status'),direction:types('debit_or_credit'),base:data.some(base),linked:data.some(linked),amount:data.some(t=>t.amount>0),fields:Object.keys(data[0]).filter(x=>/^[a-z_]{1,35}$/.test(x)),notification:Object.keys(n).filter(x=>/^[a-z_]{1,35}$/.test(x))}));
+  }
   console.log('QV_MONA_CREDIT_CHECK',JSON.stringify({history:data.length>0,credit:!!credits.length,match}));
   if(match)return va;
  }));
@@ -53,7 +63,7 @@ export async function subscribe(api,key,request=fetch){
  check(hooks.length===1&&hooks[0].auth_type==='HMAC_SHA256'&&hooks[0].is_active===true&&!hooks[0].virtual_account_id,'HOOK_VERIFY');
  console.log('QV_MONA_SIGNED_ENDPOINT_READY');
 }
-export async function configure(env){
+export async function prepare(env){
  if(env.VERCEL_ENV!=='production'||!env.QV_MONA_START)return;
  const bank=route(env),key=env.QV_MONA_INCOME_KEY;
  check(bank&&key?.length>=32&&env.MONA_CLIENT_ID&&env.MONA_CLIENT_SECRET,'CONFIG');
@@ -69,6 +79,11 @@ export async function configure(env){
   return result.data;
  }
  const va=await discover(bank,api);
+ return {bank,key,va,api};
+}
+export async function configure(env,prepared){
+ if(!prepared)return;
+ const {bank,key,va,api}=prepared;
  const previous=previousOrders(dataView(await googleRpc({op:'snapshot'})),Date.parse(env.QV_MONA_START));
  const config={primary:bank.account,bin:bank.bin,va,previous};
  await createInvoicePayment('QV20270101-001',1,incomePayment({...bank,account:va,virtual:true}));

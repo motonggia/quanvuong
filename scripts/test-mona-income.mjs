@@ -69,3 +69,6 @@ await subscribe(api,secret,health);
 await subscribe(api,secret,health);
 assert.equal(hooks.length,1);
 await assert.rejects(subscribe(api,secret,async()=>new Response(null,{status:401})),/HEALTH/);
+const history=t=>p=>p.includes('transactions')?[{va_nbr:va,account_number:bank.account,transaction_status:'success',amount:100,debit_or_credit:'C',...t}]:fake(p);
+assert.equal(await discover(bank,history({})),va);
+for(const t of [{debit_or_credit:'D'},{transaction_status:'failed'},{account_number:'OTHER'},{va_nbr:'OTHER'},{amount:0}])await assert.rejects(discover(bank,history(t)),/UNIQUE_CREDIT_0/);
