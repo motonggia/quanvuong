@@ -86,12 +86,15 @@ export async function verifyPreviewClient(env,request=fetch){
 
 // Preview diagnostics expose only aggregate counts, never account identifiers or URLs.
 export async function inspectMona(token,request=fetch,candidate){
- async function list(path){
+ async function read(path){
   const res=await request(api+path,{method:'GET',redirect:'error',signal:AbortSignal.timeout(8000),headers:{Authorization:'Bearer '+token}});
   if(!res.ok)throw Error('HTTP_'+res.status);
   const body=await res.json();
   if(body.success===false)throw Error('API');
-  const d=body.data;
+  return body.data;
+ }
+ async function list(path){
+  const d=await read(path);
   const rows=[d,d?.items,d?.data,d?.results,d?.records,d?.bank_accounts,d?.virtual_accounts,d?.accounts,d?.list,d?.rows,d?.content].find(Array.isArray);
   if(!rows)throw Error('FORMAT');
   return rows;
@@ -116,7 +119,19 @@ export async function inspectMona(token,request=fetch,candidate){
    if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id))throw Error('FORMAT');
    const rows=await list('acb/'+id+'/virtual-account/retrieve?virtual_account_number=&page=1&limit=100');
    const real=rows.filter(v=>typeof v.virtual_account_number==='string'&&v.virtual_account_number&&!v.virtual_account_number.startsWith('SBX')&&v.is_sandbox!==true);
-   if(candidate&&String(a.account_number??a.bank_account_number)===candidate.account)result.linkedVA=real.length;
+   if(candidate&&String(a.account_number??a.bank_account_number)===candidate.account){
+    result.linkedVA=real.length;
+    result.notifications=await Promise.all(real.slice(0,6).map(async v=>{
+     const id=v.virtual_account_id||v.id;
+     if(!/^[a-f0-9-]{36}$/i.test(id))return 'NO_ID';
+     try{
+      const data=await read('acb/'+id+'/notification/details');
+      const n=data?.acb_notification??data?.notification??data;
+      const flag=n?.receive_noti_realtime;
+      return flag===true?'REALTIME':flag===false?'DAILY':n?'UNKNOWN':'NONE';
+     }catch(e){return fail(e)}
+    }));
+   }
    count+=real.length;
    active+=real.filter(v=>v.is_active===true||v.status==='ACTIVE').length;
   }
@@ -128,5 +143,13 @@ export async function inspectMona(token,request=fetch,candidate){
   result.enabled=hooks.filter(h=>h.is_active===true).length;
   result.global=hooks.filter(h=>h.is_active!==false&&!h.virtual_account_id).length;
  }catch(e){result.hookError=fail(e)}
+ if(candidate){
+  try{
+   const configs=await list('telegram-configs');
+   result.telegram={total:configs.length,active:configs.filter(c=>c.is_active===true).length,
+    scoped:configs.filter(c=>!!c.virtual_account_id).length,
+    allActive:configs.filter(c=>!c.virtual_account_id&&c.is_active===true).length};
+  }catch(e){result.telegramError=fail(e)}
+ }
  return result;
 }

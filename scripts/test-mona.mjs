@@ -79,3 +79,15 @@ assert.equal(scan.matches,1);
 assert.equal(scan.holder,true);
 assert.equal(scan.qr,true);
 assert.equal(scan.linkedVA,0);
+assert.deepEqual(scan.telegram,{total:0,active:0,scoped:0,allActive:0});
+const uuid='12345678-1234-1234-1234-123456789abc';
+const scoped=await inspectMona('mock',async (url,opts)=>{
+ assert.equal(opts.method,'GET');
+ return Response.json({data:url.includes('client/bank-accounts')?[{account_number:account.account,id:uuid}]:
+ url.includes('/retrieve')?[{virtual_account_number:'TEST123',id:uuid}]:
+ url.endsWith('/details')?{receive_noti_realtime:true}:
+ url.endsWith('telegram-configs')?[{virtual_account_id:uuid,is_active:true,group_id:'PRIVATE'}]:[]});
+},account);
+assert.deepEqual(scoped.telegram,{total:1,active:1,scoped:1,allActive:0});
+assert.deepEqual(scoped.notifications,['REALTIME']);
+assert.doesNotMatch(JSON.stringify(scoped),/PRIVATE|TEST123|12345678/);
