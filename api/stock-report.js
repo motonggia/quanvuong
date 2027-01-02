@@ -37,6 +37,7 @@ export async function handleStockReportSchedule(request,{env=process.env,now=new
   if(!Number.isFinite(at)||at>+now||+now-at>3600000)return json({status:'invalid'},400);
   try{await runFinanceJobs(rpc,env,at,+now,send,sendZalo);
    if(env.VERCEL_ENV==='production'&&rpc===googleRpc){
+    try{await (await import('../server/paid-kitchen.js')).dispatchKitchen(rpc,env)}catch{console.warn('QV_KITCHEN_RETRY')}
     const {processSlips}=await import('../server/slip-jobs.js');
     await processSlips(rpc,env);
    }

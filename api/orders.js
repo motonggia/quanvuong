@@ -62,7 +62,7 @@ export async function handleOrders(request,loadEnv=getEnvironment){
    if(action==='pos'){
     const {pos}=await import('../server/pos/live.js');
     return await pos(request,user,rpc,order=>Promise.all([
-     notifyOrderSafely({...order,orderCode:invoiceLabel(order.invoiceCode,order.invoicePrefix)},async id=>fromGoogleSnapshot(await rpc({op:'snapshot'}),id)),
+     order.waitQR?null:notifyOrderSafely({...order,orderCode:invoiceLabel(order.invoiceCode,order.invoicePrefix)},async id=>fromGoogleSnapshot(await rpc({op:'snapshot'}),id)),
      notifyInvoiceSafely(order.id,{rpc})
     ]));
    }
@@ -171,7 +171,7 @@ export async function handleOrders(request,loadEnv=getEnvironment){
      if(active&&body.delivery&&!order.invoiceCode)throw Error('INVOICE_BRIDGE_NOT_READY');
      if(order.invoiceCode)order.orderCode=invoiceLabel(order.invoiceCode,order.invoicePrefix);
      else try{order.orderCode=getHistory(await rpc({op:'snapshot'})).find(o=>o.id===order.id)?.orderCode}catch{console.warn('QV_ORDER_CODE_UNAVAILABLE')}
-     const [textDelivery,photoDelivery]=await Promise.all([notifyOrderSafely(order,async id=>fromGoogleSnapshot(await rpc({op:'snapshot'}),id)),order.invoiceCode?notifyInvoiceSafely(order.id,{rpc}):Promise.resolve(null)]);
+     const [textDelivery,photoDelivery]=await Promise.all([order.waitQR?null:notifyOrderSafely(order,async id=>fromGoogleSnapshot(await rpc({op:'snapshot'}),id)),order.invoiceCode?notifyInvoiceSafely(order.id,{rpc}):Promise.resolve(null)]);
      return json({success:true,order:order.invoiceCode?{...order,invoiceCode:order.orderCode}:order,sheetSync:'ok',...(photoDelivery?{invoiceDelivery:photoDelivery.status}:{})},order.duplicate?200:201)
     }
     catch(e){const errors={INVALID_INVOICE:['Thông tin nhận hàng không hợp lệ.',400],INVALID_ORDER:['Mặt hàng hoặc số lượng không hợp lệ.',400],REQUEST_CONFLICT:['Mã yêu cầu đã dùng cho đơn khác.',409],ORDERS_DISABLED:['Hệ thống chưa mở nhận đơn.',503],PRODUCT_UNAVAILABLE:['Mặt hàng hiện chưa mở bán.',409],STOCK_UNAVAILABLE:['Chưa cấu hình kho mặt hàng.',503],BUSY:['Hệ thống đang xử lý đơn khác. Vui lòng thử lại.',503]};

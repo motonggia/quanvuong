@@ -24,6 +24,7 @@ function archiveFolder(){const id=props().getProperty('QV_ARCHIVE_FOLDER');if(!i
 function removeFile(f){Drive.Files.remove(f.getId())}
 function purge(){const folder=archiveFolder(),all=folder.getFiles();let n=0;while(all.hasNext()){const f=all.next(),m=f.getName().match(/^QV_(20\d{2}-(?:0[1-9]|1[0-2]))_[a-f0-9]{64}\.xlsx$/);if(m&&Date.now()>=expires(m[1])){removeFile(f);n++}}return {purged:n}}
 function operate(p){if(p.op==='probe'){const s=snapshot();archiveFolder();return {tabs:TABS,counts:s.rows.map(r=>r.slice(1).filter(x=>x[0]!=='').length),driveReady:true}}if(p.op==='snapshot'){return snapshot().rows}
+if(p.op==='qr_capability')return {version:1};
 if(p.op==='pos_menu'||p.op==='pos_kitchen'){
  const {data,version}=master(),branch=data.branches.find(b=>b.id===p.branch&&b.active);
  if(!branch||data.branch!==p.branch)throw Error('POS_BRANCH');
@@ -106,9 +107,11 @@ for(const l of clean){
  Object.assign(l,{name:item.name,unit:item.unit,price:item.price});
  if(ids.has(l.sku)||typeof l.quantity!=='number'||!Number.isSafeInteger(l.quantity/(item.step??1))||l.quantity<=0||!Number.isSafeInteger(l.quantity*l.price)||l.quantity>999||!Number.isSafeInteger(l.price)||l.price<1||typeof l.name!=='string'||typeof l.unit!=='string')throw Error('INVALID_ORDER');ids.add(l.sku);const found=[];for(let t=3;t<=4;t++)for(let i=1;i<r[t].length;i++)if(r[t][i][0]===l.sku)found.push({t,i,v:r[t][i]});if(found.length!==1)throw Error('STOCK_UNAVAILABLE');const {t,i,v}=found[0];if(v[1]!==l.name||v[2]!==l.unit)throw Error('STOCK_CONFLICT');if(v[4]!==''&&typeof v[4]!=='number')throw Error('STOCK_CONFLICT');const balance=v[4]===''?'':Math.round((v[4]-l.quantity)*1000)/1000,amount=l.price*l.quantity;total+=amount;details.push([id,l.sku,l.name,l.unit,l.quantity,l.price,amount]);events.push([id+':'+l.sku,at,id,l.sku,'XUẤT ĐƠN',-l.quantity,balance,'']);requests.push({updateCells:{start:{sheetId:s.ids[t],rowIndex:i,columnIndex:4},rows:[row([balance,at])],fields:'userEnteredValue'}})}
 if(pos&&total!==pos.total)throw Error("POS_TOTAL");
-const costing=[],cost=consumeMaterials(s,items,details,events,requests,id,at,costing);
-const append=(t,rows)=>({appendCells:{sheetId:s.ids[t],rows:rows.map(row),fields:'userEnteredValue'}});requests.push(append(0,[[id,at,day,customer,total,'Đã xác nhận',p.receiving,req]]),append(1,details),append(2,events));let invoiceCode=null;if(delivery){invoiceCode=nextInvoiceCode(inv.rows,day);requests.push(appendTo(inv.id,[[id,invoiceCode,day,customer,delivery.name,delivery.phone,delivery.address,delivery.time,total,'pending','pending','pending']]))}if(!Number.isSafeInteger(total))throw Error('INVALID_ORDER');
-const invoiceDisplay=delivery?{issuedAt:at,invoicePrefix:data.branches.find(b=>b.id===data.branch)?.invoicePrefix||'QV'}:null;
+const waitQR=!!delivery&&(pos||p).waitQR===true;
+if(waitQR){events.length=0;requests.length=0}
+const costing=[],cost=waitQR?null:consumeMaterials(s,items,details,events,requests,id,at,costing);
+const append=(t,rows)=>({appendCells:{sheetId:s.ids[t],rows:rows.map(row),fields:'userEnteredValue'}});requests.push(append(0,[[id,at,day,customer,total,'Đã xác nhận',p.receiving,req]]),append(1,details),...(events.length?[append(2,events)]:[]));let invoiceCode=null;if(delivery){invoiceCode=nextInvoiceCode(inv.rows,day);requests.push(appendTo(inv.id,[[id,invoiceCode,day,customer,delivery.name,delivery.phone,delivery.address,delivery.time,total,'pending','pending','pending']]))}if(!Number.isSafeInteger(total))throw Error('INVALID_ORDER');
+const invoiceDisplay=delivery?{...(waitQR?{waitQR:true}:{}),issuedAt:at,invoicePrefix:data.branches.find(b=>b.id===data.branch)?.invoicePrefix||'QV'}:null;
 requests.push(audit(pos?pos.actor:p.customer,pos?'pos':'website','place',id,null,{...(pos?{posFund:pos.fundId,posService:pos.service}:{}),version,branch:data.branch,invoiceDisplay,financeDay,details,total,cost,costing},'order',req));
 const marker='QV_REQ_'+sha(p.customer+':'+req);requests.push({addNamedRange:{namedRange:{name:marker,range:{sheetId:s.ids[0],startRowIndex:0,endRowIndex:1,startColumnIndex:0,endColumnIndex:1}}}});Sheets.Spreadsheets.batchUpdate({requests},s.id);return {id,total,date:day,duplicate:false,...(invoiceCode?{invoiceCode,...invoiceDisplay}:{})}}
 
@@ -382,7 +385,7 @@ function invoiceMeta(){
  for(const r of tab.getRange(1,1,tab.getLastRow(),7).getValues()){
   if(r[3]!=='place')continue;
   const meta=JSON.parse(r[6]).invoiceDisplay;
-  if(meta)byId.set(r[4],{issuedAt:meta.issuedAt,invoicePrefix:meta.invoicePrefix});
+  if(meta)byId.set(r[4],{...(meta.waitQR?{waitQR:true}:{}),issuedAt:meta.issuedAt,invoicePrefix:meta.invoicePrefix});
  }
  return byId;
 }
@@ -528,7 +531,7 @@ function businessRecords(p){
  const sales=s.rows[0].slice(1).filter(r=>r[0]&&r[5]==='Đã xác nhận').map(r=>({id:r[0],code:inv.get(r[0])||'',day:String(r[2]).slice(0,10),customer:String(r[3]).slice(3),amount:r[4],paid:0,cost:null}));
  const byId=new Map(sales.map(o=>[o.id,o])),events=[],bills=[];
  for(const r of rows){
-  if(r[3]==='place'&&byId.has(r[4]))byId.get(r[4]).cost=JSON.parse(r[6]).cost??null;
+  if(['place','paidKitchen'].includes(r[3])&&byId.has(r[4]))byId.get(r[4]).cost=JSON.parse(r[6]).cost??null;
   if(r[3]!=='finance')continue;
   const v=JSON.parse(r[6]);
   if(v.type==='receipt'){
@@ -767,7 +770,9 @@ function financeJournal(p){
   const ledger=businessRecords({op:'finance',raw11:true}),m=master();
   const byOrder=new Map(rows.filter(r=>r[3]==='place').map(r=>[r[4],JSON.parse(r[6])]));
   for(const o of ledger.sales){
-   const x=byOrder.get(o.id)||{};if(x.posService)o.pos={fundId:x.posFund,service:x.posService,display:x.invoiceDisplay,items:x.details.map(l=>l[2]+' × '+l[4]+' '+l[3]).join(', ')};
+   const x=byOrder.get(o.id)||{};
+   if(x.invoiceDisplay?.waitQR)o.kitchen=rows.some(r=>r[3]==='paidKitchen'&&r[4]===o.id)?'released':'waiting';
+   if(x.posService)o.pos={fundId:x.posFund,service:x.posService,display:x.invoiceDisplay,items:x.details.map(l=>l[2]+' × '+l[4]+' '+l[3]).join(', ')};
    o.branch=x.branch||null;o.day=x.financeDay||o.day;o.singleSku=x.details?.length===1?x.details[0][1]:null;
   }
   return {revision,inbound:rows.filter(r=>r[3]==='inbound').map(r=>{const x=JSON.parse(r[6]);return {id:r[4],branch:x.branch,purchase:x.purchase,lines:(x.lines||[]).map(({sku,name,quantity,unit})=>({sku,name,quantity,unit}))}}),branches:m.data.branches,categories:m.data.categories,ledger,
@@ -777,11 +782,33 @@ function financeJournal(p){
  const v=p.event;
  if(!v||!v.actor||!v.type||!v.branch||!/^[a-f0-9-]{32,36}$/.test(v.id)||JSON.stringify(v).length>40000)throw Error('INVALID_ENTRY');
  const s=snapshot();
- Sheets.Spreadsheets.batchUpdate({requests:[
-  audit(v.actor,v.source,'finance11',v.branch,null,v,v.type,v.id),
-  requestMarker(s,'QV_F11_'+sha(v.id))
- ]},s.id);
- return {revision:revision+1,id:v.id};
+ const requests=[audit(v.actor,v.source,'finance11',v.branch,null,v,v.type,v.id),requestMarker(s,'QV_F11_'+sha(v.id))];
+ if(v.type==='payment'&&v.to&&v.ref&&v.amount===v.expected){
+  const rows=t.getRange(1,1,revision,9).getValues().slice(1);
+  const order=rows.find(r=>r[3]==='place'&&r[4]===v.ref);
+  const x=order&&JSON.parse(order[6]);
+  if(x&&x.invoiceDisplay&&x.invoiceDisplay.waitQR){
+   if(rows.some(r=>r[3]==='paidKitchen'&&r[4]===v.ref))throw Error('KITCHEN_RELEASED');
+   if(x.branch!==(v.saleBranch||v.branch)||x.posFund&&v.source==='bank'&&x.posFund!==v.to)throw Error('POS_BRANCH');
+   const at=localString(new Date()),items=master().data.items,events=[],costing=[];
+   const r=s.rows,id=v.ref;
+   for(const line of x.details){
+    const l={sku:line[1],quantity:line[4],name:line[2],unit:line[3]};
+    const found=[];
+    for(let t=3;t<=4;t++)for(let i=1;i<r[t].length;i++)if(r[t][i][0]===l.sku)found.push({t,i,v:r[t][i]});
+    if(found.length!==1)throw Error('STOCK_UNAVAILABLE');
+    const {t,i,v:stock}=found[0];
+    if(stock[2]!==l.unit||typeof stock[4]!=='number')throw Error('STOCK_CONFLICT');
+    const balance=Math.round((stock[4]-l.quantity)*1000)/1000;
+    events.push([id+':'+l.sku,at,id,l.sku,'XUẤT ĐƠN',-l.quantity,balance,'']);
+    requests.push({updateCells:{start:{sheetId:s.ids[t],rowIndex:i,columnIndex:4},rows:[row([balance,at])],fields:'userEnteredValue'}});
+   }
+   const cost=consumeMaterials(s,items,x.details,events,requests,id,at,costing);
+   requests.push(appendTo(s.ids[2],events),audit(v.actor,v.source,'paidKitchen',id,null,{cost,costing,payment:v.id},'paid',v.id),requestMarker(s,'QV_PAID_'+sha(id)));
+  }
+ }
+ Sheets.Spreadsheets.batchUpdate({requests},s.id);
+ return {revision:revision+(requests.length>2?2:1),id:v.id};
 }
 
 // Private evidence. The signed bridge holds the script lock for each request.

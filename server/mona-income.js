@@ -68,8 +68,21 @@ export async function incomeHook(req,{env=process.env,rpc=googleRpc,now=Date.now
  try{
   const p=JSON.parse(raw.toString()),valid=validate(p,env,now);
   let status;
-  try{status=await settle(p,{env,rpc,now,eligible})}
+  try{
+   for(let attempt=0;attempt<3;attempt++){
+    try{status=await settle(p,{env,rpc,now,eligible});break}
+    catch(error){if(attempt===2)throw error;await new Promise(r=>setTimeout(r,300*(attempt+1)))}
+   }
+  }
   finally{
+   if(rpc===googleRpc&&status!=='ignored'){
+    waitUntil(import('./paid-kitchen.js').then(async({dispatchKitchen,warnOwner})=>{
+     if(!status||status==='review')return warnOwner(env,'ACB · Cần đối soát giao dịch '+String(p.transaction_code||'').slice(0,80)+' · Chưa phát lệnh bếp cho giao dịch này.');
+     const db=await rpc({op:'f11_read'});
+     const payment=db.journal.find(e=>e.type==='payment'&&e.source==='bank'&&e.bankRef===p.transaction_code.toUpperCase());
+     if(payment)await dispatchKitchen(rpc,env,{only:payment.ref});
+    }).catch(()=>console.warn('QV_KITCHEN_RETRY')));
+   }
    if(typeof valid!=='string'&&env.QV_ZALO_ENABLED==='true'){
     waitUntil(import('./mona-zalo.js').then(m=>m.notifyCredit(p,valid.c,{env,rpc}))
      .then(state=>console.log('QV_MONA_ZALO',state)).catch(()=>console.warn('QV_MONA_ZALO_UNCONFIRMED')));

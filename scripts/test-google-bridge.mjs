@@ -626,5 +626,16 @@ try{
  assert.equal(matches.length,1);
  assert.equal(matches[0].pos.service,kitchen.service);
  assert.equal(matches[0].amount,kitchen.total);
+ const stockEvents=async id=>(await serverRpc({op:'snapshot'}))[2].filter(r=>r[2]===id);
+ const deferred=await serverRpc({...kitchen,requestId:randomUUID(),waitQR:true});
+ assert.equal((await stockEvents(deferred.id)).length,0);
+ const ledger=await serverRpc({op:'f11_read'});
+ assert.equal(ledger.ledger.sales.find(o=>o.id===deferred.id).kitchen,'waiting');
+ const charge={op:'f11_append',revision:ledger.revision,event:{id:randomUUID(),branch,type:'payment',to:'fund',source:'bank',actor:'bank:mona',ref:deferred.id,amount:kitchen.total,expected:kitchen.total}};
+ await serverRpc(charge);
+ assert.equal((await stockEvents(deferred.id)).filter(r=>r[3]===product.sku).length,1);
+ const paid=await serverRpc({op:'f11_read'});
+ assert.equal(paid.ledger.sales.find(o=>o.id===deferred.id).kitchen,'released');
+ assert.equal(invoke({...charge,revision:paid.revision,event:{...charge.event,id:randomUUID()}}).ok,false);
  console.log('PASS POS branch, price, version, duplicate and ledger');
 }finally{c.Utilities.formatDate=previousDate}

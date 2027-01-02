@@ -68,6 +68,7 @@ export async function subscribe(api,key,request=fetch){
 }
 export async function prepare(env){
  if(env.VERCEL_ENV!=='production'||!env.QV_MONA_START)return;
+ check((await googleRpc({op:'qr_capability'})).version===1,'KITCHEN_BRIDGE');
  const bank=route(env),key=env.QV_MONA_INCOME_KEY;
  check(bank&&key?.length>=32&&env.MONA_CLIENT_ID&&env.MONA_CLIENT_SECRET,'CONFIG');
  const auth=await fetch(endpoint+'oauth/token',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),body:new URLSearchParams({grant_type:'client_credentials',client_id:env.MONA_CLIENT_ID,client_secret:env.MONA_CLIENT_SECRET})});
@@ -111,7 +112,9 @@ export async function configure(env,prepared){
  check(test.status===0,'RENDER');
  console.log('QV_MONA_VA_VERIFIED');
  await subscribe(api,key);
- if(prepared.target){
+ if(prepared.target?.reconcile===true){
+  console.log('QV_RECEIPT_RECOVERY',await recoverReceipt({...prepared.target,va},prepared.credits,bank,env));
+ }else if(prepared.target){
   const p=prepared.target;
   const found=prepared.credits.filter(t=>matchNotice(t,p));
   check(found.length<=1,'AMBIGUOUS_NOTICE');
@@ -120,4 +123,28 @@ export async function configure(env,prepared){
   const state=await notifyCredit({...p,transaction_code:ref},bank,{env,rpc:googleRpc,forwarded:!found.length});
   console.log('QV_MONA_NOTICE',found.length?'matched':'owner-forward',state);
  }
+}
+
+// Explicit owner-approved recovery of one legacy receipt. No stock or kitchen dispatch.
+export async function recoverReceipt(target,credits,bank,env,rpc=googleRpc){
+ const matches=credits.filter(t=>matchNotice(t,target));
+ if(matches.length!==1||target.account_number!==target.va)return 'unverified';
+ const tx=matches[0],ref=tx.transaction_code;
+ if(!ref||!Number.isSafeInteger(target.amount))return 'unverified';
+ const {settle,orderMemo}=await import('../server/mona-income.js');
+ const {invoiceNumber}=await import('../server/invoice-number.js');
+ const {project}=await import('../server/f11/ledger.js');
+ const read=async()=>{
+  const db=await rpc({op:'f11_read'});
+  const sales=db.ledger.sales.filter(o=>o.code&&invoiceNumber(o.code).replaceAll(' ','')===orderMemo(target.description));
+  if(sales.length!==1||sales[0].kitchen||sales[0].pos?.fundId!==bank.id||sales[0].amount!==target.amount)return null;
+  const sale=sales[0];
+  return project(db,sale.branch).obligations.find(o=>o.id===sale.id&&o.type==='sale');
+ };
+ const sale=await read();
+ if(!sale)return 'review';
+ if(sale.due===0)return 'already_paid';
+ if(sale.due!==target.amount)return 'partial';
+ const state=await settle({...target,type:'income',bank_name:'ACB',account_number:bank.account,transaction_code:ref},{env,rpc,now:Date.now()});
+ return (await read())?.due===0?'verified_paid':state;
 }

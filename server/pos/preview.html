@@ -136,13 +136,13 @@ async function submitKitchen(){
  }finally{pending=false}
 }
 function review(total){
- openSheet('Chuyển chế biến');
+ openSheet('Xuất hóa đơn QR');
  if(sessionStorage.getItem(key)){
   el('detail').innerHTML='Có đơn chưa rõ kết quả.<button data-retry>Kiểm tra lại cùng mã</button>';return;
  }
  const lines=products.filter(p=>qty(p)>0).map(p=>({sku:p.sku,quantity:qty(p)}));
  el('detail').innerHTML='<p>'+safe(el('service').selectedOptions[0].text)+'</p>'+lines.map(l=>'<p>'+safe(products.find(p=>p.sku===l.sku).name)+' × '+l.quantity+'</p>').join('')+
- '<h2>'+money(total)+'</h2><p>Tạo đơn thật, trừ kho và hiển thị QR ACB.</p><button id="sendKitchen" class="wide cta">Xác nhận chuyển chế biến</button>';
+ '<h2>'+money(total)+'</h2><p>Thanh toán đủ qua QR ACB, hệ thống ghi sổ, trừ kho và báo bếp.</p><button id="sendKitchen" class="wide cta">Xuất hóa đơn QR</button>';
  el('sendKitchen').onclick=()=>{
   if(pending||sessionStorage.getItem(key))return;
   sessionStorage.setItem(key,JSON.stringify({requestId:crypto.randomUUID(),service:el('service').value,version:model.version,day:model.day,total,lines}));

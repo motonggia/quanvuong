@@ -86,7 +86,7 @@ export function monthRows(raw,month,customer){
 export async function placeGoogle(user,body,rpc=googleRpc){
  if(!orderEnabled())throw Error('ORDERS_DISABLED');
  const lines=body.lines.map(({sku,quantity})=>({sku,quantity}));
- return rpc({op:'place',customer:user,requestId:body.requestId,receiving:body.receiving,lines,...(body.delivery?{invoice:body.delivery}:{}),...(body.lookupOnly?{lookupOnly:true}:{})});
+ return rpc({op:'place',customer:user,requestId:body.requestId,receiving:body.receiving,lines,...(body.delivery?{invoice:body.delivery,waitQR:true}:{}),...(body.lookupOnly?{lookupOnly:true}:{})});
 }
 async function saveMonth(rpc,customer,month,rows){
  const hash=createHash('sha256').update(JSON.stringify(rows)).digest('hex'),bytes=createMonthlyWorkbook(rows,'KH-'+customer);

@@ -40,7 +40,7 @@ export async function pos(request,user,rpc,notify,env=process.env){
   if(!label||!Number.isSafeInteger(total)||total<=0||!Array.isArray(lines)||!lines.length||lines.length>18||
    !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(requestId))return json({},400);
   let result;
-  try{result=await rpc({op:'pos_kitchen',fundId:bank.id,actor:user.username,branch,service:label,phone:cfg.phone,address,
+  try{result=await rpc({op:'pos_kitchen',waitQR:true,fundId:bank.id,actor:user.username,branch,service:label,phone:cfg.phone,address,
    requestId,total,version,day:date,lines:lines.map(({sku,quantity})=>({sku,quantity}))})}
   catch(error){
    if(['POS_STALE','POS_TOTAL','PRODUCT_UNAVAILABLE','INVALID_ORDER','DAY_CLOSED'].includes(error.message))
@@ -54,7 +54,7 @@ export async function pos(request,user,rpc,notify,env=process.env){
  }
  const sales=project(db,branch).obligations.filter(o=>o.type==='sale'&&o.pos);
  const info=o=>({id:o.id,day:o.day,branch,service:o.pos.service,items:o.pos.items,amount:o.amount,
-  code:invoiceLabel(o.code,o.pos.display.invoicePrefix),payment:o.excess?'Kiểm tra thu dư':o.due===0?'Đã thanh toán':o.paid?'Thu một phần':'Chờ thanh toán',delivery:'Đã chuyển chế biến'});
+  code:invoiceLabel(o.code,o.pos.display.invoicePrefix),payment:o.excess?'Kiểm tra thu dư':o.due===0?'Đã thanh toán':o.paid?'Thu một phần':'Chờ thanh toán',delivery:o.kitchen==='waiting'?'Chờ thanh toán':o.kitchen==='released'?'Đã trừ kho':'Đã chuyển chế biến'});
  if(id){
   const sale=sales.find(o=>o.id===id);
   if(!sale)return json({},404);

@@ -33,7 +33,7 @@ export async function sendZaloText(text,{env=process.env,request=fetch}={}){
 }
 export async function sendZaloPhoto(invoice,png,{env=process.env,request=fetch}={}){
  if(!zaloEnabled(env)||!png||png.length>10*1024*1024||!/^QV\d{8}-\d{3,}$/.test(invoice?.code||''))return 'failed';
- const caption=invoice.test===true?'KIỂM THỬ — KHÔNG THANH TOÁN — '+invoiceNumber(invoice.code):'🛒 ĐƠN HÀNG MỚI\nHÓA ĐƠN '+invoiceNumber(invoice.code)+'\nTổng tiền: '+Number(invoice.total).toLocaleString('vi-VN')+'đ';
+ const caption=invoice.test===true?'KIỂM THỬ — KHÔNG THANH TOÁN — '+invoiceNumber(invoice.code):(invoice.waitQR?'HÓA ĐƠN QR · Chỉ làm khi có lệnh bếp\n':'🛒 ĐƠN HÀNG MỚI\nHÓA ĐƠN ')+invoiceNumber(invoice.code)+'\nTổng tiền: '+Number(invoice.total).toLocaleString('vi-VN')+'đ';
  const f=new FormData();f.append('chat_id',env.ZALO_REPORT_CHAT_ID);f.append('caption',caption);f.append('photo',new Blob([png],{type:'image/png'}),invoiceNumber(invoice.code)+'.png');
  return (await call('sendPhoto',f,{env,request})).state;
 }

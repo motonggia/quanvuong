@@ -48,7 +48,7 @@ export async function sendInvoicePhoto(target,invoice,png,{env=process.env,reque
  const token=env.TELEGRAM_BOT_TOKEN;
  const chat=target==='manager'?env.TELEGRAM_MANAGER_CHAT_ID:env.TELEGRAM_GROUP_CHAT_ID;
  const base='https://api.telegram.org';
- const f=new FormData();f.append('chat_id',chat);f.append('caption',(invoice.test===true?'KIỂM THỬ — KHÔNG THANH TOÁN — ':'HÓA ĐƠN ĐẶT HÀNG — ')+invoiceNumber(invoice.code));
+ const f=new FormData();f.append('chat_id',chat);f.append('caption',(invoice.test===true?'KIỂM THỬ — KHÔNG THANH TOÁN — ':invoice.waitQR?'HÓA ĐƠN QR · Chỉ làm khi có lệnh bếp — ':'HÓA ĐƠN ĐẶT HÀNG — ')+invoiceNumber(invoice.code));
  f.append('photo',new Blob([png],{type:'image/png'}),invoiceNumber(invoice.code)+'.png');
  try{
   const res=await request(base+'/bot'+token+'/sendPhoto',{method:'POST',body:f,redirect:'error',signal:AbortSignal.timeout(15000)});
