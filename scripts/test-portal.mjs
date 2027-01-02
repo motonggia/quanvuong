@@ -16,6 +16,13 @@ assert.equal(r.status,200);let page=await r.text();assert.match(page,/chờ kế
 r=await post('/dang-nhap',{username:'motonggia',password},null,domain,()=>null);assert.equal(r.status,503);
 r=await get('/dang-nhap');assert.equal(r.status,200);page=await r.text();assert.match(page,/action="\/dang-nhap"/);assert.doesNotMatch(page,/button class="btn block" disabled/);
 r=await post('/dang-nhap',{username:'motonggia',password},null,'https://untrusted.invalid');assert.equal(r.status,403);
+r=await post('/dang-nhap',{username:'motonggia',password:'wrong',next:'pos'});
+assert.equal(r.status,401);assert.match(await r.text(),/name="next" value="pos"/);
+for(const [next,target] of [['pos','/pos'],['https://untrusted.invalid','/quan-tri']]){
+ r=await post('/dang-nhap',{username:'motonggia',password,next});
+ assert.equal(r.status,303);assert.equal(r.headers.get('location'),target);
+ assert.match(r.headers.get('set-cookie'),/HttpOnly; SameSite=Strict/);
+}
 r=await post('/dang-nhap',{username:'motonggia',password:'wrong'});assert.equal(r.status,401);
 r=await post('/dang-nhap',{username:'motonggia',password});assert.equal(r.status,303);assert.equal(r.headers.get('location'),'/quan-tri');const cookie=r.headers.get('set-cookie').split(';')[0];
 r=await get('/quan-tri',cookie);page=await r.text();assert.match(page,/QUẢN LÝ TÀI KHOẢN/);assert.match(page,/action="\/dang-xuat"/);assert.match(page,/href="\/doi-mat-khau"/);

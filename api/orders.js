@@ -30,7 +30,14 @@ async function session(request,DB){
  return DB.prepare('SELECT a.username,a.role FROM sessions s JOIN accounts a ON a.username=s.username WHERE s.token_hash=? AND s.expires_at>? AND a.active=1').bind(hash,Date.now()).first();
 }
 export async function handleOrders(request,loadEnv=getEnvironment){
- const u=new URL(request.url),action=u.searchParams.get('action')||'catalog';
+ const u=new URL(request.url);
+ const page=request.method==='GET'&&(u.pathname==='/pos'||u.searchParams.get('action')==='pos-page');
+ const action=page?'pos':u.searchParams.get('action')||'catalog';
+ async function unauthorized(){
+  if(!page)return fail('Vui lòng đăng nhập.',401);
+  const {login}=await import('../server/portal.js');
+  return login('',200,false,true);
+ }
  if(!['GET','POST'].includes(request.method))return fail('Phương thức không hợp lệ.',405);
  if(request.method==='POST'&&(request.headers.get('origin')!==u.origin))return fail('Yêu cầu không hợp lệ.',403);
  if(request.method==='GET'&&action==='menu'){
@@ -41,10 +48,10 @@ export async function handleOrders(request,loadEnv=getEnvironment){
    return json({items:items.filter(i=>i.menu).map(({menu,name,price})=>({menu,name,price}))});
   }catch{return fail('Chưa tải được thực đơn.',503)}
  }
- if(!(request.headers.get('cookie')||'').includes('qv_session='))return fail('Vui lòng đăng nhập.',401);
+ if(!(request.headers.get('cookie')||'').includes('qv_session='))return unauthorized();
  try{
   const env=await loadEnv();if(!env)return fail('Chưa kết nối được cơ sở dữ liệu.',503);
-  const DB=env.DB,user=await session(request,DB);if(!user)return fail('Vui lòng đăng nhập.',401);
+  const DB=env.DB,user=await session(request,DB);if(!user)return unauthorized();
    const rpc=env.googleRpc||googleRpc;
    if(action==='pos'){
     const {pos}=await import('../server/pos/live.js');

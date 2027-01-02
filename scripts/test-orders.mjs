@@ -62,3 +62,15 @@ assert.equal((await post('master',{version:1,actor:'fake',reason:'edit',data:{}}
 assert.equal(op.actor,'0900000001');
 assert.equal(op.op,'save_master');
 console.log('PASS admin master access, trusted actor, public menu projection');
+
+for(const path of ['/pos','/api/orders?action=pos-page']){
+ for(const cookie of ['', 'qv_session=expired']){
+  const r=await handleOrders(new Request(domain+path,{headers:{cookie}}),()=>env);
+  assert.equal(r.status,200);
+  assert.match(r.headers.get('content-type'),/text\/html/);
+  assert.equal(r.headers.get('cache-control'),'no-store');
+  assert.match(await r.text(),/name="next" value="pos"/);
+ }
+}
+assert.equal((await get('pos',false)).status,401);
+console.log('PASS POS page login for missing or expired cookies, API remains 401');

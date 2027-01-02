@@ -5,7 +5,7 @@
   "outputDirectory": "public",
   "buildCommand": "npm test",
   "rewrites": [
-    {"source":"/pos","destination":"/api/orders?action=pos"},
+    {"source":"/pos","destination":"/api/orders?action=pos-page"},
     {
       "source": "/dang-nhap",
       "destination": "/api/portal?route=login"
