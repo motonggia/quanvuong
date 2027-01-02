@@ -1,3 +1,4 @@
+import {readPos,reason} from '../server/pos/read.js';
 import {finance11} from '../server/f11/service.js';
 import {batch,statusText} from '../server/business.js';
 import {financeView,postEntry} from '../server/finance.js';
@@ -57,7 +58,7 @@ export async function handleOrders(request,loadEnv=getEnvironment){
  if(!(request.headers.get('cookie')||'').includes('qv_session='))return unauthorized();
  try{
   const env=await loadEnv();if(!env)return fail('Chưa kết nối được cơ sở dữ liệu.',503);
-  const DB=env.DB,user=await session(request,DB);if(!user)return unauthorized();
+  const DB=env.DB,user=action==='pos'?await readPos('session',()=>session(request,DB)):await session(request,DB);if(!user)return unauthorized();
    const rpc=env.googleRpc||googleRpc;
    if(action==='pos'){
     const {pos}=await import('../server/pos/live.js');
@@ -178,7 +179,12 @@ export async function handleOrders(request,loadEnv=getEnvironment){
     if(Object.hasOwn(errors,e.message))return fail(...errors[e.message]);throw e;}
    }
    return fail('Không tìm thấy chức năng.',404);
- }catch(e){console.error('QV_ORDER_API_ERROR',String(e?.code||e?.name||'unknown').slice(0,40));return fail('Hệ thống chưa sẵn sàng. Vui lòng thử lại.',503);}
+ }catch(e){
+  if(action==='pos'){
+   console.error('QV_POS_FAILURE',reason(e),String(e.stack||'').split('\n').slice(1).join(' ').match(/(?:live|orders|db|google-data|ledger|template|kitchen-status)\.js:\d+:\d+/)?.[0]||'unknown');
+   if(page)return new Response('<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QUÁN VUÔNG · POS</title><main style="font:18px system-ui;margin:12vh auto;max-width:420px;padding:20px"><h2>QUÁN VUÔNG · POS</h2><p>Chưa tải được dữ liệu bán hàng.</p><a href="/pos">Tải lại POS</a></main></html>',{status:503,headers:{'content-type':'text/html; charset=utf-8','cache-control':'no-store'}});
+  }
+  console.error('QV_ORDER_API_ERROR',String(e?.code||e?.name||'unknown').slice(0,40));return fail('Hệ thống chưa sẵn sàng. Vui lòng thử lại.',503);}
 }
 export async function GET(request){return handleOrders(request);}
 export async function POST(request){return handleOrders(request);}

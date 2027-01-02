@@ -63,3 +63,19 @@ try{
  assert.equal(sends,1);assert.equal(db.ledger.sales.length,1);
  console.log('PASS POS browser → kitchen → verified QR → payment status');
 }finally{await browser.close()}
+const {readPos,reason}=await import('../server/pos/read.js');
+let writes=0;
+await assert.rejects(readPos('pos_kitchen',()=>writes++),/POS_READ_ONLY/);
+assert.equal(writes,0);
+assert.equal(reason(Error('private data')),'UNKNOWN');
+const hit=new Set();
+const flaky=async p=>{
+ if(!hit.has(p.op)){hit.add(p.op);throw Error('BRIDGE_RESPONSE')}
+ return rpc(p);
+};
+assert.equal((await pos(new Request(url),owner,flaky,null,productionConfig)).status,200);
+assert.deepEqual([...hit],['master','f11_read','pos_menu']);
+let attempts=0;
+await assert.rejects(readPos('session',async()=>{attempts++;throw Error('UNAUTHORIZED')}),/UNAUTHORIZED/);
+assert.equal(attempts,1);
+console.log('PASS POS read-only recovery and no write retries');

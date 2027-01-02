@@ -9,6 +9,7 @@ if(process.env.VERCEL_ENV==='production'){
 if(process.env.VERCEL_ENV==='production'&&process.env.TELEGRAM_KITCHEN_CHAT_ID){
  try{await (await import('./check-kitchen.mjs')).verifyKitchen(process.env)}catch(e){console.error('QV_KITCHEN_CHECK',/^(KITCHEN_|TELEGRAM_)[A-Z_0-9]+$/.test(e.message)?e.message:'FAILED');process.exit(1)}
 }
+if(process.env.VERCEL_ENV==='production'&&process.env.QV_POS_CONFIG)await (await import('./check-pos-read.mjs')).checkPos(process.env);
 const mona=process.env.VERCEL_ENV==='production'&&process.env.QV_MONA_START?await import('./mona-collection.mjs'):null;
 const prepared=await mona?.prepare(process.env).catch(e=>({error:e}));
 await import('./isolated-tests.mjs');

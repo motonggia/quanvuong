@@ -1,3 +1,4 @@
+import {readPos} from './read.js';
 import {kitchenStatus} from '../kitchen-status.js';
 import {collectionBank} from '../invoice-routing.js';
 import {route,incomePayment} from '../income-switch.js';
@@ -16,7 +17,7 @@ export async function pos(request,user,rpc,notify,env=process.env){
   : cfg?.branch&&cfg.operators?.some(u=>u.username===user.username&&u.role===user.role);
  if(!allowed)return json({error:'Chưa cấp quyền POS tại điểm bán.'},403);
  const current=ownerOnly&&cfg.branchSource==='stock';
- const branch=current?(await rpc({op:'master'})).data.branch:cfg.branch;
+ const branch=current?(await readPos('master',()=>rpc({op:'master'}))).data.branch:cfg.branch;
  if(!branch)return json({error:'Thiếu điểm bán.'},409);
  if(current&&request.method==='POST'&&request.headers.get('x-qv-branch')!==encodeURIComponent(branch))
   return json({error:'Điểm bán đã thay đổi. Kiểm tra lại đơn.'},409);
@@ -25,10 +26,10 @@ export async function pos(request,user,rpc,notify,env=process.env){
     !(env.QV_MONA_INCOME_KEY?.length>=32)||!/^0\d{9}$/.test(cfg.phone))
   return json({error:'Chưa đủ cấu hình thu tiền.'},503);
  const tables=cfg.tables||[];
- const menu=await rpc({op:'pos_menu',branch});
+
  const address=cfg.address?.trim();
  if(!address||address.length>104)return json({error:'Thiếu địa chỉ hợp lệ.'},503);
- let db=await rpc({op:'f11_read'});
+ let db=await readPos('f11_read',()=>rpc({op:'f11_read'}));
  const fund=db.journal.find(f=>f.id===bank.id&&f.type==='fund'&&f.kind==='bank'&&f.last4===bank.account.slice(-4));
  if(!fund||!db.branches.some(b=>b.id===fund.branch&&b.active)||fund.branch!==branch&&env.QV_MONA_SHARED_ACB!=='true')
   return json({error:'Chưa cấu hình quỹ ACB dùng chung.'},409);
@@ -51,7 +52,7 @@ export async function pos(request,user,rpc,notify,env=process.env){
   id=result.id;
   if(!id||!result.invoiceCode)throw Error('POS_RESULT');
   if(!result.duplicate)await notify(result);
-  db=await rpc({op:'f11_read'});
+  db=await readPos('f11_read',()=>rpc({op:'f11_read'}));
  }
  const sales=project(db,branch).obligations.filter(o=>o.type==='sale'&&o.pos);
  const info=o=>({id:o.id,day:o.day,branch,service:o.pos.service,items:o.pos.items,amount:o.amount,
@@ -69,6 +70,7 @@ export async function pos(request,user,rpc,notify,env=process.env){
   }
   return json(order);
  }
+ const menu=await readPos('pos_menu',()=>rpc({op:'pos_menu',branch}));
  const model={...menu,operator:user.username,branchId:branch,day,tables,labels:{},live:true,orders:sales.filter(o=>o.day===day).map(info).reverse()};
  const {template}=await import('./template.js');
  const html=template.replace('Mẫu thử · Không ghi sổ','POS · ACB')
