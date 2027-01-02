@@ -564,3 +564,29 @@ await commit47(receiptNeg,await quote47(receiptNeg,'Gạo A | 20k | nợ'));
 assert.equal(stocks51[0][4],3);
 console.log('PASS negative stock 0 → -2 → -7 → 3, duplicate, paid sale and replenishment');
 c.Utilities.formatDate=previousDate;
+// Simulate loss of the response AFTER Sheets has accepted the write.
+const dropReply=async p=>{await serverRpc(p);throw Error('CONNECTION_LOST')};
+const receiptRetry=await new47([{sku:'QV01',quantity:2}]);
+const quoteRetry=await quote47(receiptRetry,'Gạo A | 20k | nợ');
+const retryRequest={...receiptRetry,op:'inbound_commit',token:quoteRetry.token};
+await assert.rejects(dropReply(retryRequest),/CONNECTION_LOST/);
+const afterLoss=JSON.stringify(values);
+assert.ok((await serverRpc(retryRequest)).duplicate);
+assert.equal(JSON.stringify(values),afterLoss);
+assert.equal(stocks51[0][4],5);
+console.log('PASS lost receipt response and replay preserve stock and supplier debt');
+c.Utilities.formatDate=(...args)=>previousDate(...args).replace('2026-12-28','2026-12-29');
+try{
+ const orderRetry={...body,requestId:randomUUID(),lines:[{sku:'QV01',quantity:5}]};
+ const beforeOrders=values[0].length;
+ await assert.rejects(dropReply(orderRetry),/CONNECTION_LOST/);
+ assert.equal(values[0].length,beforeOrders+1);
+ assert.equal(stocks51[0][4],0);
+ const afterOrder=JSON.stringify(values);
+ const retried=await Promise.all([serverRpc(orderRetry),serverRpc(orderRetry)]);
+ assert.ok(retried.every(r=>r.duplicate));
+ assert.equal(JSON.stringify(values),afterOrder);
+ await assert.rejects(serverRpc({...orderRetry,lines:[{sku:'QV01',quantity:10}]}),/REQUEST_CONFLICT/);
+ assert.equal(JSON.stringify(values),afterOrder);
+ console.log('PASS lost paid order response, repeated submissions and conflict preserve the ledger');
+}finally{c.Utilities.formatDate=previousDate}

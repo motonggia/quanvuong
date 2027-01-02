@@ -166,3 +166,228 @@ Có 1 | Xuất 1
 🔵 Hành khô: 8 kg
 🔵 Ruốc: 3 kg
 ```
+
+## QUÁN VUÔNG | QUY TẮC LẬP TRÌNH VÀ KIỂM SOÁT CHẤT LƯỢNG
+
+### I. MỤC TIÊU
+
+Đảm bảo hệ thống hoạt động ổn định trong điều kiện sử dụng thực tế. Hạn chế tối đa tình trạng lập trình xong, triển khai xong nhưng khi sử dụng mới phát hiện lỗi, phải sửa đi sửa lại.
+
+Áp dụng bắt buộc cho toàn bộ dự án QUÁN VUÔNG, bao gồm website, POS, Web App, kho, tài chính, Telegram BOT, Zalo BOT, API, cơ sở dữ liệu, Vercel, VPS và các thiết bị ngoại vi.
+
+### II. 15 QUY TẮC BẮT BUỘC
+
+#### 01. Kiểm chứng trước khi lập trình
+
+Kiểm chứng trước khi lập trình. Kiểm thử trước khi triển khai. Nghiệm thu thực tế trước khi báo hoàn thành.
+
+#### 02. Không giả định khả năng kỹ thuật
+
+Không giả định API, phần cứng, hệ điều hành hoặc trình duyệt hỗ trợ một chức năng khi chưa kiểm chứng. Phải thực hiện thử nghiệm kỹ thuật nhỏ trước khi xây dựng chức năng hoàn chỉnh nếu có yếu tố chưa xác định.
+
+#### 03. Kiểm thử tự động
+
+Phải có kiểm thử tự động cho các nghiệp vụ quan trọng. Lưu lại bộ kiểm thử để sử dụng cho những lần cập nhật sau.
+
+#### 04. Kiểm thử hồi quy
+
+Sau mỗi lần sửa code, phải kiểm thử lại các chức năng cũ có liên quan. Không được sửa lỗi mới nhưng làm hỏng chức năng cũ.
+
+#### 05. Bảo vệ nội dung đã chốt
+
+Không tự ý thay đổi, loại bỏ hoặc đơn giản hóa chức năng đã được duyệt để xử lý lỗi.
+
+Nếu phát hiện yêu cầu mâu thuẫn với nội dung đã chốt, phải báo lại để người dùng quyết định.
+
+#### 06. Trung thực về kết quả kiểm thử
+
+Nếu không có quyền truy cập thiết bị, tài khoản, API hoặc môi trường thực tế, phải báo rõ nội dung chưa kiểm thử. Không được báo hoàn thành khi chưa đủ điều kiện nghiệm thu.
+
+#### 07. Tận dụng mã nguồn hiện có
+
+Kiểm tra toàn bộ mã nguồn và các chức năng liên quan trước khi lập trình.
+
+Ưu tiên tái sử dụng code, API, dữ liệu, cấu hình và quy trình hiện có. Không xây dựng chức năng trùng lặp. Không tự ý xóa code đã xây dựng.
+
+#### 08. Kiểm thử đúng môi trường
+
+Kiểm thử trên môi trường tương đương môi trường sử dụng thực tế, bao gồm hệ điều hành, trình duyệt, phiên bản thư viện, cấu hình, cơ sở dữ liệu, thiết bị và kết nối mạng.
+
+Không lấy kết quả chạy thành công trên local để khẳng định sẽ chạy thành công trên Vercel hoặc VPS.
+
+#### 09. Kiểm thử tình huống bất thường
+
+Kiểm tra các tình huống có thể phát sinh trong thực tế:
+
+- Mất mạng, mất điện, mất kết nối.
+- API không phản hồi hoặc phản hồi chậm.
+- Dữ liệu thiếu, sai hoặc trùng lặp.
+- Người dùng bấm nhiều lần.
+- Nhiều người thao tác đồng thời.
+- Tải lại trang hoặc đóng mở ứng dụng.
+- Máy in, loa hoặc thiết bị ngoại vi mất kết nối.
+- Hệ thống khởi động lại giữa quá trình xử lý nghiệp vụ.
+
+Phải đảm bảo không mất dữ liệu, không xử lý trùng và có khả năng phục hồi phù hợp.
+
+#### 10. Kiểm thử toàn bộ luồng nghiệp vụ
+
+Không chỉ kiểm thử từng chức năng riêng lẻ.
+
+Phải kiểm thử xuyên suốt từ đầu vào đến kết quả cuối cùng, bao gồm dữ liệu, giao diện, API, cơ sở dữ liệu và các hệ thống liên quan.
+
+#### 11. Xử lý nguyên nhân gốc
+
+Khi phát hiện lỗi, phải xác định nguyên nhân gốc trước khi sửa.
+
+Không vá lỗi tùy tiện, không che giấu lỗi, không bỏ qua lỗi và không sử dụng dữ liệu giả để báo thành công.
+
+Sau khi sửa lỗi, bổ sung trường hợp kiểm thử tương ứng để hạn chế lỗi tái xuất hiện.
+
+#### 12. Sao lưu và khôi phục
+
+Trước khi thực hiện thay đổi có nguy cơ ảnh hưởng đến hệ thống hoặc dữ liệu, phải có phương án sao lưu và khôi phục.
+
+Không tự ý xóa dữ liệu hoặc thực hiện thay đổi không thể đảo ngược khi chưa được phê duyệt.
+
+#### 13. Nhật ký và giám sát lỗi
+
+Tự động ghi nhận lỗi, thời gian phát sinh, chức năng liên quan và thông tin cần thiết để truy tìm nguyên nhân.
+
+Tận dụng hệ thống Audit Log và cảnh báo hiện có. Không xây dựng thêm hệ thống trùng lặp.
+
+Không ghi mật khẩu, API Key, token hoặc thông tin bí mật vào nhật ký.
+
+#### 14. Kiểm thử sau khi triển khai
+
+Sau khi deploy, phải kiểm tra trực tiếp phiên bản đang hoạt động trên Vercel, VPS hoặc môi trường triển khai tương ứng.
+
+Kiểm tra giao diện, API, cơ sở dữ liệu, kết nối và các luồng nghiệp vụ quan trọng.
+
+Nếu phát hiện lỗi nghiêm trọng, phải dừng phát hành hoặc thực hiện phương án khôi phục an toàn.
+
+#### 15. Tự động chặn triển khai khi kiểm thử không đạt
+
+Tích hợp kiểm thử tự động vào CI/CD.
+
+Không cho phép triển khai production khi các kiểm thử bắt buộc chưa đạt.
+
+Không tự ý vô hiệu hóa, bỏ qua hoặc sửa điều kiện kiểm thử chỉ để hệ thống báo PASS.
+
+### III. CÁC LỖI NGHIỆP VỤ ĐẶC BIỆT NGHIÊM TRỌNG
+
+Phải ưu tiên kiểm thử và ngăn chặn:
+
+- Trừ kho trùng.
+- Nhập kho trùng.
+- Ghi nhận doanh thu trùng.
+- Ghi nhận thanh toán trùng.
+- Tạo đơn hàng trùng.
+- In phiếu chế biến trùng.
+- Sai giá bán hoặc sai định lượng.
+- Khách đã thanh toán nhưng hệ thống không ghi nhận.
+- Khách chưa thanh toán nhưng hệ thống báo đã thanh toán.
+- Sai công nợ, doanh thu, chi phí hoặc lợi nhuận.
+- Thay đổi dữ liệu hiện tại làm sai lệch dữ liệu lịch sử.
+- Mất dữ liệu khi cập nhật hệ thống.
+- Sai phân quyền hoặc truy cập dữ liệu giữa các điểm bán.
+- Sửa chức năng mới làm hỏng chức năng cũ.
+
+Các nghiệp vụ quan trọng phải có cơ chế chống xử lý trùng, đảm bảo tính nhất quán dữ liệu và lưu lịch sử thay đổi.
+
+### IV. QUY TRÌNH TRIỂN KHAI
+
+BƯỚC 01: Kiểm tra mã nguồn và hệ thống hiện có.
+
+BƯỚC 02: Xác định yêu cầu và tiêu chí nghiệm thu.
+
+BƯỚC 03: Kiểm chứng tính khả thi kỹ thuật.
+
+BƯỚC 04: Lập trình phần còn thiếu.
+
+BƯỚC 05: Kiểm thử tự động.
+
+BƯỚC 06: Kiểm thử tích hợp.
+
+BƯỚC 07: Kiểm thử hồi quy.
+
+BƯỚC 08: Kiểm thử tình huống bất thường.
+
+BƯỚC 09: Triển khai môi trường thử nghiệm.
+
+BƯỚC 10: Kiểm thử trên thiết bị và điều kiện thực tế.
+
+BƯỚC 11: Triển khai production khi đủ điều kiện.
+
+BƯỚC 12: Kiểm tra lại sau khi triển khai.
+
+BƯỚC 13: Báo cáo kết quả và nghiệm thu.
+
+Ưu tiên tự động hóa tối đa các bước có thể thực hiện tự động. Chỉ yêu cầu người dùng tham gia khi thực sự cần thao tác vật lý, cấp quyền hoặc xác nhận nghiệp vụ.
+
+### V. QUY ĐỊNH TRẠNG THÁI HOÀN THÀNH
+
+- CODE DONE: Đã hoàn thành lập trình.
+- BUILD PASS: Biên dịch thành công.
+- TEST PASS: Kiểm thử tự động thành công.
+- INTEGRATION PASS: Kiểm thử tích hợp thành công.
+- REGRESSION PASS: Kiểm thử hồi quy thành công.
+- REAL TEST PASS: Kiểm thử thực tế thành công.
+- DEPLOY PASS: Triển khai và kiểm tra sau triển khai thành công.
+- COMPLETED: Đạt toàn bộ tiêu chí nghiệm thu áp dụng cho chức năng.
+
+Không được sử dụng trạng thái COMPLETED khi chỉ mới CODE DONE hoặc BUILD PASS.
+
+### VI. BÁO CÁO SAU MỖI LẦN CẬP NHẬT
+
+Báo cáo ngắn gọn:
+
+1. Nội dung đã thực hiện.
+2. Chức năng cũ được giữ nguyên.
+3. Các kiểm thử đã thực hiện và kết quả.
+4. Kết quả kiểm thử thực tế.
+5. Kết quả kiểm tra sau triển khai.
+6. Nội dung chưa kiểm thử hoặc lỗi còn tồn tại.
+7. Trạng thái hoàn thành.
+
+Không báo cáo dài dòng. Không báo thành công khi chưa có bằng chứng kiểm thử.
+
+### VII. NGUYÊN TẮC KIẾN TRÚC GIỮ NGUYÊN
+
+1. Dynamic Data – Dữ liệu động.
+2. Dynamic Configuration – Cấu hình động.
+3. Dynamic Workflow – Quy trình động.
+4. Single Source of Truth – Nguồn dữ liệu thống nhất.
+5. Audit Log – Nhật ký thay đổi.
+
+Không hardcode dữ liệu kinh doanh.
+
+Không tự ý mở rộng phạm vi V1.
+
+Không xây dựng chức năng chưa cần sử dụng.
+
+Không vì mục tiêu kiểm thử mà xây dựng thêm hệ thống phức tạp, gây lãng phí thời gian và tài nguyên.
+
+### VIII. YÊU CẦU CODEX THỰC HIỆN NGAY
+
+1. Kiểm tra file AGENTS.md hiện có.
+2. Bổ sung toàn bộ quy tắc trên vào AGENTS.md, giữ nguyên những quy tắc cũ không mâu thuẫn.
+3. Nếu phát hiện quy tắc mâu thuẫn, báo lại để người dùng quyết định, không tự ý loại bỏ.
+4. Kiểm tra bộ kiểm thử và CI/CD hiện có.
+5. Tận dụng tối đa những gì đã xây dựng.
+6. Xác định những phần kiểm thử còn thiếu đối với nghiệp vụ đang sử dụng.
+7. Bổ sung theo từng chức năng thực tế, không mở rộng lan man.
+8. Thiết lập cơ chế tự động chặn triển khai khi kiểm thử bắt buộc không đạt.
+9. Áp dụng bộ quy tắc này cho mọi lần lập trình, sửa lỗi và triển khai tiếp theo.
+
+### NGUYÊN TẮC CUỐI CÙNG
+
+Không chạy theo số lượng chức năng.
+
+Không chạy theo tốc độ viết code mà bỏ qua chất lượng.
+
+Không để người dùng trở thành người phát hiện lỗi đầu tiên trong quá trình vận hành.
+
+Ưu tiên hệ thống đơn giản, ổn định, tự động, dễ bảo trì và sử dụng được trong thực tế.
+
+KIỂM CHỨNG TRƯỚC – LẬP TRÌNH SAU – KIỂM THỬ ĐẦY ĐỦ – NGHIỆM THU THỰC TẾ.
