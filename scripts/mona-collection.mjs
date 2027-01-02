@@ -81,7 +81,7 @@ export async function prepare(env){
   check(result.success!==false,op+'_REJECTED');
   return result.data;
  }
- const notice=env.QV_MONA_NOTICE?JSON.parse(env.QV_MONA_NOTICE):null;
+ const notice=env.QV_MONA_NOTICE?.startsWith('{')?JSON.parse(env.QV_MONA_NOTICE):null;
  const target=notice?.commit===env.VERCEL_GIT_COMMIT_SHA?notice?.message:null;
  const credits=[];
  const va=await discover(bank,api,t=>{if(target)credits.push(t)});
