@@ -72,3 +72,25 @@ await assert.rejects(subscribe(api,secret,async()=>new Response(null,{status:401
 const history=t=>p=>p.includes('transactions')?[{va_nbr:va,account_number:bank.account,transaction_status:'success',amount:100,debit_or_credit:'C',...t}]:fake(p);
 assert.equal(await discover(bank,history({})),va);
 for(const t of [{debit_or_credit:'D'},{transaction_status:'failed'},{account_number:'OTHER'},{va_nbr:'OTHER'},{amount:0}])await assert.rejects(discover(bank,history(t)),/UNIQUE_CREDIT_0/);
+
+const {notifyCredit}=await import('../server/mona-zalo.js');
+const {orderMemo}=await import('../server/mona-income.js');
+const wrapped='QR - QV 010127 001 GD ABCD123456 010127-10:00:00';
+assert.equal(orderMemo(wrapped),'QV010127001');
+assert.equal(await call({description:wrapped}),'duplicate');
+assert.equal(await call({description:wrapped+' QV 010127 002'}),'review');
+const log=structuredClone(db);
+const mock=async p=>{
+ if(p.op==='f11_read')return structuredClone(log);
+ if(p.revision!==log.revision)throw Error('VERSION_CONFLICT');
+ log.revision++; log.journal.push(p.event);
+};
+const tx={transaction_code:'FT7890',account_number:va,amount:50000,description:wrapped,transfer_date:'10:00:00 01/01/2027'};
+const msgs=[];
+const opts={env:{QV_ZALO_ENABLED:'true',ZALO_BOT_TOKEN:'mock-token-abc',ZALO_REPORT_CHAT_ID:'zgr-mock'},rpc:mock,send:async m=>{msgs.push(m);return 'sent'}};
+const deliver=()=>notifyCredit(tx,{...bank,id:'fund'},opts);
+await Promise.all([deliver(),deliver()]);
+assert.equal(await deliver(),'sent');
+assert.deepEqual(msgs,['Có giao dịch mới!\n- Tiền VÀO: +50.000 đ\n- Tài khoản: '+va+' tại ACB\n- Lúc: 10:00:00 01/01/2027\n- Nội dung CK: '+wrapped]);
+assert.equal(project(log,'a').funds[0].balance,project(db,'a').funds[0].balance);
+console.log('PASS MONA wrapped memo, concurrent Zalo alert, replay, unchanged balance');

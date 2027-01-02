@@ -11,7 +11,7 @@ const hash=s=>createHash('sha256').update(s).digest('hex');
 const parse=s=>typeof s==='string'?JSON.parse(s):s;
 const prefix={inbound_commit:'NK-',stock_count:'KK_',batch_commit:'SX_'};
 export const stockTx=p=>Object.hasOwn(prefix,p.op)?prefix[p.op]+p.id:null;
-async function record(rpc,event){
+export async function record(rpc,event){
  for(let i=0;i<4;i++){
   const db=await rpc({op:'f11_read'});
   if(db.journal.some(r=>r.id===event.id))return false;

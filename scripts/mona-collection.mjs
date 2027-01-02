@@ -1,5 +1,5 @@
 import {spawnSync} from 'node:child_process';
-import {createHmac} from 'node:crypto';
+import {createHash,createHmac} from 'node:crypto';
 import {writeFile} from 'node:fs/promises';
 import {route,incomePayment} from '../server/income-switch.js';
 import {createInvoicePayment} from '../server/invoice-payment.js';
@@ -8,7 +8,7 @@ import {googleRpc,dataView} from '../server/google-data.js';
 const endpoint='https://api.monapay.vn/api/v1/';
 const url='https://quanvuong.online/api/mona-income';
 function check(ok,reason){if(!ok)throw Error('MONA_'+reason)}
-export async function discover(bank,api){
+export async function discover(bank,api,onCredit){
  const accounts=await api('client/bank-accounts?page=1&limit=10');
  const rows=d=>[d,d?.data,d?.items,d?.bank_accounts,d?.virtual_accounts,d?.results,d?.records,d?.accounts,d?.list,d?.rows,d?.content].find(Array.isArray);
  const a=rows(accounts);
@@ -39,7 +39,10 @@ export async function discover(bank,api){
    console.log('QV_VA_SCHEMA',JSON.stringify({status:types('transaction_status'),direction:types('debit_or_credit'),base:data.some(base),linked:data.some(linked),amount:data.some(t=>t.amount>0),fields:Object.keys(data[0]).filter(x=>/^[a-z_]{1,35}$/.test(x)),notification:Object.keys(n).filter(x=>/^[a-z_]{1,35}$/.test(x))}));
   }
   console.log('QV_MONA_CREDIT_CHECK',JSON.stringify({history:data.length>0,credit:!!credits.length,match}));
-  if(match)return va;
+  if(match){
+   for(const t of credits.filter(linked))if(!t.account_number||base(t)||String(t.account_number)===va)onCredit?.(t,va);
+   return va;
+  }
  }));
  const found=candidates.filter(Boolean);
  check(found.length===1,'UNIQUE_CREDIT_'+found.length);
@@ -78,8 +81,13 @@ export async function prepare(env){
   check(result.success!==false,op+'_REJECTED');
   return result.data;
  }
- const va=await discover(bank,api);
- return {bank,key,va,api};
+ const notices=[];
+ const va=await discover(bank,api,(t,account)=>{
+  if(!env.QV_MONA_NOTICE?.startsWith(env.VERCEL_GIT_COMMIT_SHA+"|")||!t.transaction_code)return;
+  const digest=createHash('sha256').update([account,t.amount,t.transaction_content].join('|')).digest('hex');
+  if(env.VERCEL_GIT_COMMIT_SHA+"|"+digest===env.QV_MONA_NOTICE)notices.push(t);
+ });
+ return {bank,key,va,api,notices};
 }
 export async function configure(env,prepared){
  if(!prepared)return;
@@ -92,4 +100,14 @@ export async function configure(env,prepared){
  check(test.status===0,'RENDER');
  console.log('QV_MONA_VA_VERIFIED');
  await subscribe(api,key);
+ if(env.QV_MONA_NOTICE&&prepared.notices.length===1){
+  const t=prepared.notices[0];
+  const stamp=String(t.transaction_date).match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}:\d{2}:\d{2})/);
+  const transfer_date=stamp?stamp[4]+' '+stamp[3]+'/'+stamp[2]+'/'+stamp[1]:null;
+  if(transfer_date){
+   const {notifyCredit}=await import('../server/mona-zalo.js');
+   const state=await notifyCredit({account_number:va,transaction_code:t.transaction_code,description:t.transaction_content,amount:Number(t.amount),transfer_date},bank,{env,rpc:googleRpc});
+   console.log('QV_MONA_NOTICE',state);
+  }else console.log('QV_MONA_NOTICE DATE_UNKNOWN');
+ }else if(env.QV_MONA_NOTICE?.startsWith(env.VERCEL_GIT_COMMIT_SHA+"|"))console.log('QV_MONA_NOTICE NO_UNIQUE_MATCH');
 }

@@ -4,6 +4,7 @@ import {invoiceEnv,matchesIncome} from './invoice-routing.js';
 import {route} from './income-switch.js';
 import {project} from './f11/ledger.js';
 import {finance11} from './f11/service.js';
+import {waitUntil} from '@vercel/functions';
 import {googleRpc} from './google-data.js';
 
 function validSignature(raw,headers,key,now){
@@ -17,13 +18,25 @@ function transferTime(value){
  const local=m[4]+'-'+m[3]+'-'+m[2]+'T'+m[1],at=Date.parse(local+'+07:00');
  return Number.isFinite(at)&&new Date(at+25200000).toISOString().slice(0,19)===local?at:NaN;
 }
-export async function settle(p,{env,rpc,now,eligible}){
+function validate(p,env,now){
  const c=route(env);
  if(!c||p?.type!=='income'||p.bank_name!=='ACB'||!matchesIncome(p.account_number,c))return 'ignored';
  const at=transferTime(p.transfer_date);
  if(!Number.isFinite(at)||at>now+60000||now-at>86400000||!Number.isSafeInteger(p.amount)||p.amount<=0||
   p.is_sandbox||p.is_dummy||typeof p.transaction_code!=='string'||!/^[a-z0-9._/-]{2,80}$/i.test(p.transaction_code)||/^(test|dummy|sandbox|sbx)/i.test(p.transaction_code))return 'review';
- const memo=typeof p.description==='string'?p.description.toUpperCase().replace(/[ \t]/g,''):'';
+ return {c,at};
+}
+export function orderMemo(value){
+ if(typeof value!=='string')return '';
+ const raw=value.trim().toUpperCase();
+ const match=/^QR[ \t]*-[ \t]*(QV[ \t]*\d{6}[ \t]*\d{3,16})[ \t]+GD[ \t]+[A-Z0-9]{6,40}[ \t]+\d{6}-\d{2}:\d{2}:\d{2}$/.exec(raw);
+ return (match?.[1]??raw).replace(/[ \t]/g,'');
+}
+export async function settle(p,{env,rpc,now,eligible}){
+ const valid=validate(p,env,now);
+ if(typeof valid==='string')return valid;
+ const {c,at}=valid;
+ const memo=orderMemo(p.description);
  if(!/^QV\d{9,22}$/.test(memo))return 'review';
  const bankRef=p.transaction_code.toUpperCase(),id=createHash('sha256').update('mona-acb:'+bankRef).digest('hex').slice(0,32);
  const db=await rpc({op:'f11_read'});
@@ -53,7 +66,15 @@ export async function incomeHook(req,{env=process.env,rpc=googleRpc,now=Date.now
  if(raw.length>16384)return new Response(null,{status:413});
  if(!validSignature(raw,req.headers,key,now))return new Response(null,{status:401});
  try{
-  const status=await settle(JSON.parse(raw.toString()),{env,rpc,now,eligible});
+  const p=JSON.parse(raw.toString()),valid=validate(p,env,now);
+  let status;
+  try{status=await settle(p,{env,rpc,now,eligible})}
+  finally{
+   if(typeof valid!=='string'&&env.QV_ZALO_ENABLED==='true'){
+    waitUntil(import('./mona-zalo.js').then(m=>m.notifyCredit(p,valid.c,{env,rpc}))
+     .then(state=>console.log('QV_MONA_ZALO',state)).catch(()=>console.warn('QV_MONA_ZALO_UNCONFIRMED')));
+   }
+  }
   console.log('QV_MONA_INCOME',status);
   return Response.json({success:true,status});
  }catch{console.warn('QV_MONA_INCOME_RETRY');return new Response(null,{status:503})}
