@@ -81,13 +81,24 @@ export async function prepare(env){
   check(result.success!==false,op+'_REJECTED');
   return result.data;
  }
- const notices=[];
- const va=await discover(bank,api,(t,account)=>{
-  if(!env.QV_MONA_NOTICE?.startsWith(env.VERCEL_GIT_COMMIT_SHA+"|")||!t.transaction_code)return;
-  const digest=createHash('sha256').update([account,t.amount,t.transaction_content].join('|')).digest('hex');
-  if(env.VERCEL_GIT_COMMIT_SHA+"|"+digest===env.QV_MONA_NOTICE)notices.push(t);
- });
- return {bank,key,va,api,notices};
+ const notice=env.QV_MONA_NOTICE?JSON.parse(env.QV_MONA_NOTICE):null;
+ const target=notice?.commit===env.VERCEL_GIT_COMMIT_SHA?notice?.message:null;
+ const credits=[];
+ const va=await discover(bank,api,t=>{if(target)credits.push(t)});
+ return {bank,key,va,api,target,credits};
+}
+export function matchNotice(t,p){
+ const compact=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ const ref=p.description.match(/\bGD\s+([A-Z0-9]{6,40})\b/i)?.[1];
+ const memo=compact(t.transaction_content??t.description);
+ const [time,date]=p.transfer_date.split(' ');
+ const iso=date.split('/').reverse().join('-')+'T'+time;
+ const stamp=String(t.transaction_date??t.transfer_date);
+ const sameTime=stamp.replace(' ','T').startsWith(iso)||stamp===p.transfer_date||
+  Date.parse(stamp)===Date.parse(iso+'+07:00');
+ return Number(t.amount)===p.amount&&!!ref&&(memo===compact(p.description)||
+  [t.transaction_code,t.attributes?.reference_number].some(x=>compact(x)===compact(ref))||
+  memo.includes(compact(ref))||sameTime&&memo.includes(compact(p.description.split(' GD ')[0]).replace(/^QR/,'')));
 }
 export async function configure(env,prepared){
  if(!prepared)return;
@@ -100,14 +111,13 @@ export async function configure(env,prepared){
  check(test.status===0,'RENDER');
  console.log('QV_MONA_VA_VERIFIED');
  await subscribe(api,key);
- if(env.QV_MONA_NOTICE&&prepared.notices.length===1){
-  const t=prepared.notices[0];
-  const stamp=String(t.transaction_date).match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}:\d{2}:\d{2})/);
-  const transfer_date=stamp?stamp[4]+' '+stamp[3]+'/'+stamp[2]+'/'+stamp[1]:null;
-  if(transfer_date){
-   const {notifyCredit}=await import('../server/mona-zalo.js');
-   const state=await notifyCredit({account_number:va,transaction_code:t.transaction_code,description:t.transaction_content,amount:Number(t.amount),transfer_date},bank,{env,rpc:googleRpc});
-   console.log('QV_MONA_NOTICE',state);
-  }else console.log('QV_MONA_NOTICE DATE_UNKNOWN');
- }else if(env.QV_MONA_NOTICE?.startsWith(env.VERCEL_GIT_COMMIT_SHA+"|"))console.log('QV_MONA_NOTICE NO_UNIQUE_MATCH');
+ if(prepared.target){
+  const p=prepared.target;
+  const found=prepared.credits.filter(t=>matchNotice(t,p));
+  check(found.length<=1,'AMBIGUOUS_NOTICE');
+  const {notifyCredit}=await import('../server/mona-zalo.js');
+  const ref=found[0]?.transaction_code||'forward-'+createHash('sha256').update(JSON.stringify(p)).digest('hex');
+  const state=await notifyCredit({...p,transaction_code:ref},bank,{env,rpc:googleRpc,forwarded:!found.length});
+  console.log('QV_MONA_NOTICE',found.length?'matched':'owner-forward',state);
+ }
 }

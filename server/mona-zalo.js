@@ -10,7 +10,7 @@ export function creditText(p){
   '- Tài khoản: '+p.account_number+' tại ACB','- Lúc: '+p.transfer_date,
   '- Nội dung CK: '+(memo||'Chưa xác định')].join('\n');
 }
-export async function notifyCredit(p,bank,{env,rpc,send=sendZaloText,alert=alertZalo}){
+export async function notifyCredit(p,bank,{env,rpc,send=sendZaloText,alert=alertZalo,forwarded=false}){
  if(!zaloEnabled(env))return 'disabled';
  const ref=p.transaction_code.toUpperCase();
  const db=await rpc({op:'f11_read'});
@@ -21,7 +21,7 @@ export async function notifyCredit(p,bank,{env,rpc,send=sendZaloText,alert=alert
  if(!await record(rpc,{...meta,id,at:Date.now(),type:'monaAlertClaim'})){
   return db.journal.find(e=>e.type==='monaAlertResult'&&e.claim===id)?.state||'claimed';
  }
- const state=await retryZalo(()=>send(creditText(p),{env}));
+ const state=await retryZalo(()=>send((forwarded?'Chủ quán chuyển tiếp từ MONA · Chưa đối soát\n':'')+creditText(p),{env}));
  await record(rpc,{...meta,id:hash('mona-result:'+ref),claim:id,at:Date.now(),type:'monaAlertResult',state});
  if(state!=='sent')await alert('Báo có ACB',state,{env});
  return state;
