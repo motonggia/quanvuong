@@ -36,7 +36,7 @@ export function project(db,branch){
  const rows=db.journal.filter(r=>r.branch===branch);
  const sales=db.ledger.sales.filter(o=>o.branch===branch).map(o=>({...o,type:'sale'}));
  const obligations=[...sales,...rows.filter(e=>['bill','close','receivable'].includes(e.type))].map(o=>{
-  const paid=(o.paid||0)+sum(db.journal.filter(e=>e.ref===o.id&&(e.type==='payment'&&e.branch===branch||e.type==='accept'&&e.origin===branch)),e=>e.amount);
+  const paid=(o.paid||0)+sum(db.journal.filter(e=>e.ref===o.id&&(e.type==='payment'&&(e.saleBranch||e.branch)===branch||e.type==='accept'&&e.origin===branch)),e=>e.amount);
   return {...o,paid,due:Math.max(0,o.amount-paid),excess:Math.max(0,paid-o.amount)};
  });
  const funds=rows.filter(e=>e.type==='fund').map(f=>{
@@ -277,7 +277,14 @@ export function command(db,user,input,source,now=Date.now(),expenseCalendar=null
   case 'transfer':
    e.from=fund(input.from).id;e.to=fund(input.to).id;check(e.from!==e.to);break;
   case 'payment':case 'remit':{
-   const o=obligations.find(v=>v.id===ref);
+   let targets=obligations;
+   if(input.saleBranch){
+    check(type==='payment'&&source==='bank'&&user.id==='bank:mona'&&user.owner&&input.saleBranch!==branch,'FORBIDDEN');
+    scope(db,user,input.saleBranch,'write');
+    targets=project(db,input.saleBranch).obligations.filter(v=>v.type==='sale');
+    e.saleBranch=input.saleBranch;
+   }
+   const o=targets.find(v=>v.id===ref);
    check(o&&o.due>0&&o.due===input.expected,'BALANCE_CHANGED');
    check((type==='remit')===(o.type==='close'));
    e.ref=ref;e.expected=o.due;

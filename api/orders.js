@@ -46,6 +46,13 @@ export async function handleOrders(request,loadEnv=getEnvironment){
   const env=await loadEnv();if(!env)return fail('Chưa kết nối được cơ sở dữ liệu.',503);
   const DB=env.DB,user=await session(request,DB);if(!user)return fail('Vui lòng đăng nhập.',401);
    const rpc=env.googleRpc||googleRpc;
+   if(action==='pos'){
+    const {pos}=await import('../server/pos/live.js');
+    return await pos(request,user,rpc,order=>Promise.all([
+     notifyOrderSafely({...order,orderCode:invoiceLabel(order.invoiceCode,order.invoicePrefix)},async id=>fromGoogleSnapshot(await rpc({op:'snapshot'}),id)),
+     notifyInvoiceSafely(order.id,{rpc})
+    ]));
+   }
    if(process.env.QV_FINANCE11==='true'&&['finance','audit','operations'].includes(action)&&(!process.env.QV_FINANCE11_OWNER||user.username!==process.env.QV_FINANCE11_OWNER))return fail('Không có quyền.',403);
    if(action==='vouchers'||action==='voucher'||action==='slip-resend'){
     if(user.role!=='admin'||!process.env.QV_FINANCE11_OWNER||user.username!==process.env.QV_FINANCE11_OWNER)return fail('Không có quyền.',403);

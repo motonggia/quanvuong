@@ -48,8 +48,14 @@ function historyView(){
  el('list').innerHTML=!rows.length?'<article>Chưa có đơn hôm nay.</article>':table?
  '<div class="scroll"><table><tr>'+['Mã','Phục vụ','Món','Tổng','Thanh toán','Giao món'].map(x=>'<th>'+x+'</th>').join('')+'</tr>'+rows.map(o=>'<tr>'+info(o).map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</table></div>':
  rows.map(o=>{const [code,service,items,total,payment,delivery]=info(o);return '<article><div class="row"><b>'+code+'</b><strong>'+total+'</strong></div><p>'+service+'</p><small>'+items+'</small><div class="badges"><span class="'+(o.paid?'ok':'')+'">'+payment+'</span><span>'+delivery+'</span></div></article>'}).join('');
+ if(model.live)for(const [i,node] of [...el('list').querySelectorAll('article,tbody tr')].entries()){
+  if(!rows[i])continue;
+  const btn=document.createElement('button');btn.dataset.order=rows[i].id;btn.textContent='Xem thanh toán';
+  (table?node.lastElementChild:node).append(btn);
+ }
 }
 function go(sale){
+ if(model.live&&sale&&(pending||sessionStorage.getItem(key)))return review(0);
  el('today').hidden=sale;el('bar').hidden=el('sale').hidden=!sale;
  el('sell').classList.toggle('active',sale);el('orders').classList.toggle('active',!sale);
  if(sale)render();else historyView();window.scrollTo(0,0);
@@ -77,8 +83,75 @@ function render(){
 }
 function openSheet(name){el('heading').textContent=name;if(!el('sheet').open)el('sheet').showModal()}
 el('basket').onclick=()=>{openSheet('Giỏ hàng');render()};
+const endpoint='/api/orders?action=pos';
+let timer,pending=false,epoch=0;
+const key='qv.pos.pending.'+model.branchId+'.'+model.operator;
+function stopPoll(){clearTimeout(timer);epoch++}
+el('sheet').addEventListener('close',stopPoll);
+async function loadOrder(url,opts){
+ const res=await fetch(url,{...opts,cache:'no-store'});
+ if(opts&&res.status===409&&(await res.json()).rejected===true){
+  sessionStorage.removeItem(key);throw Error('POS_REJECTED');
+ }
+ if(!res.ok)throw Error('POS');
+ const data=await res.json();
+ if(!data.id||!data.payment)throw Error('POS');
+ return data;
+}
+function showOrder(o){
+ stopPoll();
+ const token=epoch;
+ openSheet(o.code);
+ el('detail').innerHTML='<h2>'+money(o.amount)+'</h2><p>'+safe(o.service)+' · '+safe(o.items)+'</p><strong>'+safe(o.payment)+'</strong>'+
+ (o.qr?'<img style="display:block;width:min(100%,320px);margin:auto" src="'+safe(o.qr)+'" alt="QR ACB"><p>ACB · '+safe(o.memo)+'</p>':'');
+ if(!o.qr)return;
+ timer=setTimeout(async function check(){
+  try{
+   const next=await loadOrder(endpoint+'&status=1&id='+encodeURIComponent(o.id));
+   if(token!==epoch)return;
+   if(next.payment!==o.payment){
+    Object.assign(model.orders.find(x=>x.id===o.id)||{},next);historyView();showOrder(next);return;
+   }
+   timer=setTimeout(check,10000);
+  }catch{if(token===epoch)el('detail').textContent='Chưa xác minh thanh toán. Mở lại đơn để kiểm tra.'}
+ },10000);
+}
+async function submitKitchen(){
+ if(pending)return;
+ pending=true;
+ el('detail').textContent='Đang kiểm tra đơn…';
+ try{
+  const body=sessionStorage.getItem(key);
+  if(!body)throw Error();
+  const o=await loadOrder(endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-QV-Confirm':'kitchen','X-QV-Branch':encodeURIComponent(model.branchId)},body});
+  sessionStorage.removeItem(key);
+  cart.clear();model.orders=[o,...model.orders.filter(v=>v.id!==o.id)];
+  go(false);showOrder(o);
+ }catch(error){
+  openSheet('Kiểm tra đơn');
+  if(error.message==='POS_REJECTED'){
+   el('detail').textContent='Đơn bị từ chối. Kiểm tra ngày bán, giá và mặt hàng. Tải lại trang trước khi tạo lại.';return;
+  }
+  el('detail').innerHTML='Chưa xác định kết quả. Không tạo đơn mới.<button class="cta wide" data-retry>Thử lại cùng mã đơn</button>';
+ }finally{pending=false}
+}
+function review(total){
+ openSheet('Chuyển chế biến');
+ if(sessionStorage.getItem(key)){
+  el('detail').innerHTML='Có đơn chưa rõ kết quả.<button data-retry>Kiểm tra lại cùng mã</button>';return;
+ }
+ const lines=products.filter(p=>qty(p)>0).map(p=>({sku:p.sku,quantity:qty(p)}));
+ el('detail').innerHTML='<p>'+safe(el('service').selectedOptions[0].text)+'</p>'+lines.map(l=>'<p>'+safe(products.find(p=>p.sku===l.sku).name)+' × '+l.quantity+'</p>').join('')+
+ '<h2>'+money(total)+'</h2><p>Tạo đơn thật, trừ kho và hiển thị QR ACB.</p><button id="sendKitchen" class="wide cta">Xác nhận chuyển chế biến</button>';
+ el('sendKitchen').onclick=()=>{
+  if(pending||sessionStorage.getItem(key))return;
+  sessionStorage.setItem(key,JSON.stringify({requestId:crypto.randomUUID(),service:el('service').value,version:model.version,day:model.day,total,lines}));
+  submitKitchen();
+ };
+}
 function payment(){
  const total=render();if(!total||offline)return;
+ if(model.live)return review(total);
  openSheet('Thanh toán');
  el('detail').innerHTML='<p>'+safe(el('service').selectedOptions[0].text)+'</p><h2>'+money(total)+'</h2><div class="tabs"><button class="active" data-method="qr">QR</button><button data-method="cash">Tiền mặt</button></div><p id="state">Chưa kết nối tài khoản điểm bán. Không tạo QR thật.</p>';
 }
@@ -86,6 +159,11 @@ el('pay').onclick=payment;
 document.onclick=e=>{
  const b=e.target.closest('button');if(!b||b.disabled)return;
  const d=b.dataset;
+ if(model.live&&'retry' in d)return submitKitchen();
+ if(model.live&&d.order){
+  stopPoll();const token=epoch;openSheet('Kiểm tra đơn');el('detail').textContent='Đang tải…';
+  loadOrder(endpoint+'&id='+encodeURIComponent(d.order)).then(o=>{if(token===epoch)showOrder(o)}).catch(()=>{if(token===epoch)el('detail').textContent='Không tải được đơn.'});return;
+ }
  if(d.i!=null){const p=products[+d.i];cart.set(p.sku,Math.max(0,(cart.get(p.sku)||0)+Number(d.d)));render()}
  if(d.tab!=null){group=['',...groups][+d.tab];render()}
  if('pay' in d)payment();

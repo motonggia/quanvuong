@@ -24,6 +24,13 @@ function archiveFolder(){const id=props().getProperty('QV_ARCHIVE_FOLDER');if(!i
 function removeFile(f){Drive.Files.remove(f.getId())}
 function purge(){const folder=archiveFolder(),all=folder.getFiles();let n=0;while(all.hasNext()){const f=all.next(),m=f.getName().match(/^QV_(20\d{2}-(?:0[1-9]|1[0-2]))_[a-f0-9]{64}\.xlsx$/);if(m&&Date.now()>=expires(m[1])){removeFile(f);n++}}return {purged:n}}
 function operate(p){if(p.op==='probe'){const s=snapshot();archiveFolder();return {tabs:TABS,counts:s.rows.map(r=>r.slice(1).filter(x=>x[0]!=='').length),driveReady:true}}if(p.op==='snapshot'){return snapshot().rows}
+if(p.op==='pos_menu'||p.op==='pos_kitchen'){
+ const {data,version}=master(),branch=data.branches.find(b=>b.id===p.branch&&b.active);
+ if(!branch||data.branch!==p.branch)throw Error('POS_BRANCH');
+ if(p.op==='pos_menu')return {version,branch:branch.name,products:catalog(data)};
+ if(!/^0[0-9]{9}$/.test(p.phone)||!p.address||!p.actor||!p.service||typeof p.service!=='string'||p.service.length>50)throw Error('POS_INPUT');
+ return place({customer:'pos:'+p.branch+':'+p.actor,requestId:p.requestId,lines:p.lines,receiving:'Tại cửa hàng'},p);
+}
 if(p.op==='place')return place(p);
 if(p.op==='invoice_capabilities'){invoiceTab();return {version:1}}
 if(p.op==='invoice_setup')return setupInvoiceLedger();
@@ -75,7 +82,11 @@ if(p.op==='inbound_capabilities'){const s=snapshot();importTab(s);return {versio
 if(p.op==='purge')return purge();
 if(p.op==='put'||p.op==='get'){const name=archiveName(p),now=Date.now();if(p.month!==previous(monthNow())||now>=expires(p.month))throw Error('MONTH_EXPIRED');const folder=archiveFolder(),iter=folder.getFilesByName(name),files=[];while(iter.hasNext())files.push(iter.next());if(p.op==='get'){const f=files[0];return f?{base64:Utilities.base64Encode(f.getBlob().getBytes()),hash:f.getDescription()}:null}if(!/^[a-f0-9]{64}$/.test(p.hash||'')||typeof p.base64!=='string'||p.base64.length>7000000)throw Error('INVALID_ARCHIVE');if(files.length===1&&files[0].getDescription()===p.hash)return {changed:false};const bytes=Utilities.base64Decode(p.base64);if(bytes[0]!==80||bytes[1]!==75)throw Error('INVALID_ARCHIVE');const f=folder.createFile(Utilities.newBlob(bytes,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',name));f.setDescription(p.hash);files.forEach(removeFile);return {changed:true}}
 throw Error('UNKNOWN_OP')}
-function place(p){if(typeof p.customer!=='string'||!p.customer||p.customer.length>100||!(/^[a-f0-9-]{36}$/i.test(p.requestId||''))||!['Tại cửa hàng','Giao tận nơi'].includes(p.receiving)||!Array.isArray(p.lines)||p.lines.length<1||p.lines.length>18)throw Error('INVALID_ORDER');const s=snapshot(),r=s.rows,customer='KH-'+p.customer,req=p.requestId.toLowerCase(),delivery=p.invoice===undefined?null:invoiceDelivery(p.invoice),inv=delivery?invoiceTab():null;const old=r[0].slice(1).filter(x=>x[3]===customer&&String(x[7]).toLowerCase()===req);const clean=p.lines.slice().sort((a,b)=>a.sku.localeCompare(b.sku));if(old.length>1)throw Error('DUPLICATE_ROW');if(old.length){const o=old[0],lines=r[1].slice(1).filter(x=>x[0]===o[0]).sort((a,b)=>String(a[1]).localeCompare(String(b[1])));if(o[6]!==p.receiving||JSON.stringify(lines.map(x=>[x[1],x[4]]))!==JSON.stringify(clean.map(x=>[x.sku,x.quantity])))throw Error('REQUEST_CONFLICT');const result={id:o[0],total:o[4],date:o[2],duplicate:true};if(delivery){const m=invoiceRow(inv,o[0]);if(!m||JSON.stringify(m.slice(4,8))!==JSON.stringify([delivery.name,delivery.phone,delivery.address,delivery.time]))throw Error('REQUEST_CONFLICT');result.invoiceCode=m[1];Object.assign(result,invoiceMeta().get(o[0]))}return result}if(p.lookupOnly===true)return {missing:true};const ids=new Set(),d=new Date(),at=localString(d),day=at.slice(0,10),id=Utilities.getUuid(),details=[],events=[],requests=[];const {version,data}=master(),items=activeItems(data);
+function place(p,pos){if(typeof p.customer!=='string'||!p.customer||p.customer.length>100||!(/^[a-f0-9-]{36}$/i.test(p.requestId||''))||!['Tại cửa hàng','Giao tận nơi'].includes(p.receiving)||!Array.isArray(p.lines)||p.lines.length<1||p.lines.length>18)throw Error('INVALID_ORDER');const s=snapshot(),r=s.rows,customer='KH-'+p.customer,req=p.requestId.toLowerCase(),delivery=pos?{name:pos.service,phone:pos.phone,address:pos.address,time:''}:p.invoice===undefined?null:invoiceDelivery(p.invoice),inv=delivery?invoiceTab():null;const old=r[0].slice(1).filter(x=>x[3]===customer&&String(x[7]).toLowerCase()===req);const clean=p.lines.slice().sort((a,b)=>a.sku.localeCompare(b.sku));if(old.length>1)throw Error('DUPLICATE_ROW');if(old.length){const o=old[0],lines=r[1].slice(1).filter(x=>x[0]===o[0]).sort((a,b)=>String(a[1]).localeCompare(String(b[1])));if(o[6]!==p.receiving||JSON.stringify(lines.map(x=>[x[1],x[4]]))!==JSON.stringify(clean.map(x=>[x.sku,x.quantity])))throw Error('REQUEST_CONFLICT');const result={id:o[0],total:o[4],date:o[2],duplicate:true};if(delivery){const m=invoiceRow(inv,o[0]);if(!m||pos&&m[4]!==pos.service||!pos&&JSON.stringify(m.slice(4,8))!==JSON.stringify([delivery.name,delivery.phone,delivery.address,delivery.time]))throw Error('REQUEST_CONFLICT');result.invoiceCode=m[1];Object.assign(result,invoiceMeta().get(o[0]))}return result}if(p.lookupOnly===true)return {missing:true};const ids=new Set(),d=new Date(),at=localString(d),day=at.slice(0,10),id=Utilities.getUuid(),details=[],events=[],requests=[];const {version,data}=master(),items=activeItems(data);
+if(pos){
+ if(data.branch!==pos.branch||version!==pos.version||day!==pos.day)throw Error('POS_STALE');
+ delivery.time=at.slice(11,16);
+}
 let financeDay=day;
 if(data.branch){
  const log=dynamicTab('QV_AUDIT');
@@ -94,10 +105,11 @@ for(const l of clean){
  if(!item)throw Error('PRODUCT_UNAVAILABLE');
  Object.assign(l,{name:item.name,unit:item.unit,price:item.price});
  if(ids.has(l.sku)||typeof l.quantity!=='number'||!Number.isSafeInteger(l.quantity/(item.step??1))||l.quantity<=0||!Number.isSafeInteger(l.quantity*l.price)||l.quantity>999||!Number.isSafeInteger(l.price)||l.price<1||typeof l.name!=='string'||typeof l.unit!=='string')throw Error('INVALID_ORDER');ids.add(l.sku);const found=[];for(let t=3;t<=4;t++)for(let i=1;i<r[t].length;i++)if(r[t][i][0]===l.sku)found.push({t,i,v:r[t][i]});if(found.length!==1)throw Error('STOCK_UNAVAILABLE');const {t,i,v}=found[0];if(v[1]!==l.name||v[2]!==l.unit)throw Error('STOCK_CONFLICT');if(v[4]!==''&&typeof v[4]!=='number')throw Error('STOCK_CONFLICT');const balance=v[4]===''?'':Math.round((v[4]-l.quantity)*1000)/1000,amount=l.price*l.quantity;total+=amount;details.push([id,l.sku,l.name,l.unit,l.quantity,l.price,amount]);events.push([id+':'+l.sku,at,id,l.sku,'XUẤT ĐƠN',-l.quantity,balance,'']);requests.push({updateCells:{start:{sheetId:s.ids[t],rowIndex:i,columnIndex:4},rows:[row([balance,at])],fields:'userEnteredValue'}})}
+if(pos&&total!==pos.total)throw Error("POS_TOTAL");
 const costing=[],cost=consumeMaterials(s,items,details,events,requests,id,at,costing);
 const append=(t,rows)=>({appendCells:{sheetId:s.ids[t],rows:rows.map(row),fields:'userEnteredValue'}});requests.push(append(0,[[id,at,day,customer,total,'Đã xác nhận',p.receiving,req]]),append(1,details),append(2,events));let invoiceCode=null;if(delivery){invoiceCode=nextInvoiceCode(inv.rows,day);requests.push(appendTo(inv.id,[[id,invoiceCode,day,customer,delivery.name,delivery.phone,delivery.address,delivery.time,total,'pending','pending','pending']]))}if(!Number.isSafeInteger(total))throw Error('INVALID_ORDER');
 const invoiceDisplay=delivery?{issuedAt:at,invoicePrefix:data.branches.find(b=>b.id===data.branch)?.invoicePrefix||'QV'}:null;
-requests.push(audit(p.customer,'website','place',id,null,{version,branch:data.branch,invoiceDisplay,financeDay,details,total,cost,costing},'order',req));
+requests.push(audit(pos?pos.actor:p.customer,pos?'pos':'website','place',id,null,{...(pos?{posFund:pos.fundId,posService:pos.service}:{}),version,branch:data.branch,invoiceDisplay,financeDay,details,total,cost,costing},'order',req));
 const marker='QV_REQ_'+sha(p.customer+':'+req);requests.push({addNamedRange:{namedRange:{name:marker,range:{sheetId:s.ids[0],startRowIndex:0,endRowIndex:1,startColumnIndex:0,endColumnIndex:1}}}});Sheets.Spreadsheets.batchUpdate({requests},s.id);return {id,total,date:day,duplicate:false,...(invoiceCode?{invoiceCode,...invoiceDisplay}:{})}}
 
 function selfTest(){setup();const s=snapshot();const check=Sheets.Spreadsheets.get(s.id,{fields:"spreadsheetId"});if(check.spreadsheetId!==s.id)throw Error("SHEETS_API_FAILED");const f=archiveFolder().createFile("QV_BRIDGE_TEST_"+Utilities.getUuid(),"test",MimeType.PLAIN_TEXT);try{if(f.getBlob().getDataAsString()!=="test")throw Error("DRIVE_READ_FAILED")}finally{removeFile(f)}console.log("PASS Sheets and Drive create/read/delete; tab counts: "+JSON.stringify(s.rows.map(r=>r.slice(1).filter(x=>x[0]!=="").length)));}
@@ -755,7 +767,8 @@ function financeJournal(p){
   const ledger=businessRecords({op:'finance',raw11:true}),m=master();
   const byOrder=new Map(rows.filter(r=>r[3]==='place').map(r=>[r[4],JSON.parse(r[6])]));
   for(const o of ledger.sales){
-   const x=byOrder.get(o.id)||{};o.branch=x.branch||null;o.day=x.financeDay||o.day;o.singleSku=x.details?.length===1?x.details[0][1]:null;
+   const x=byOrder.get(o.id)||{};if(x.posService)o.pos={fundId:x.posFund,service:x.posService,display:x.invoiceDisplay,items:x.details.map(l=>l[2]+' × '+l[4]+' '+l[3]).join(', ')};
+   o.branch=x.branch||null;o.day=x.financeDay||o.day;o.singleSku=x.details?.length===1?x.details[0][1]:null;
   }
   return {revision,inbound:rows.filter(r=>r[3]==='inbound').map(r=>{const x=JSON.parse(r[6]);return {id:r[4],branch:x.branch,purchase:x.purchase,lines:(x.lines||[]).map(({sku,name,quantity,unit})=>({sku,name,quantity,unit}))}}),branches:m.data.branches,categories:m.data.categories,ledger,
     journal:rows.filter(r=>r[3]==='finance11').map(r=>JSON.parse(r[6]))};

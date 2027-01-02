@@ -614,4 +614,17 @@ try{
  }
  assert.equal(stored.code,issued.invoiceCode);
  console.log('PASS branch prefix and invoice timestamp frozen across retries, history and reprint');
+
+ const branch=prefixData.branch;
+ const menu=await serverRpc({op:'pos_menu',branch});
+ const product=menu.products.find(p=>p.sku==='QV01');
+ const kitchen={op:'pos_kitchen',fundId:'fund',branch,version:menu.version,actor:'operator',phone:'0900000000',address:'Shop',day:issued.date,service:'Mang về',requestId:randomUUID(),lines:[{sku:product.sku,quantity:5}],total:product.price*5};
+ for(const bad of [{branch:'other'},{version:-1},{total:1}])assert.equal(invoke({...kitchen,...bad}).ok,false);
+ const prepared=await serverRpc(kitchen);
+ assert.equal((await serverRpc(kitchen)).id,prepared.id);
+ const matches=(await serverRpc({op:'f11_read'})).ledger.sales.filter(o=>o.id===prepared.id);
+ assert.equal(matches.length,1);
+ assert.equal(matches[0].pos.service,kitchen.service);
+ assert.equal(matches[0].amount,kitchen.total);
+ console.log('PASS POS branch, price, version, duplicate and ledger');
 }finally{c.Utilities.formatDate=previousDate}

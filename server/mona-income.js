@@ -31,16 +31,17 @@ export async function settle(p,{env,rpc,now,eligible}){
  if(!fund||!(fund.at<=at))return 'review';
  const branch=fund.branch;
  const sales=db.ledger.sales.filter(o=>o.code&&invoiceNumber(o.code).replaceAll(' ','')===memo);
- if(sales.length!==1||sales[0].branch!==branch)return 'review';
+ if(sales.length!==1||!sales[0].branch)return 'review';
  const sale=sales[0];
+ if(sale.branch!==branch&&(env.QV_MONA_SHARED_ACB!=='true'||!db.branches.some(b=>b.active&&b.id===sale.branch)))return 'review';
  const prior=db.journal.find(e=>e.id===id);
  if(prior)return prior.ref===sale.id&&prior.amount===p.amount&&prior.bankRef===bankRef?'duplicate':'review';
  if([...db.journal,...db.ledger.events].some(e=>e.bankRef===bankRef))return 'review';
- if(!(eligible?eligible(sale):invoiceEnv(sale.id,env).QV_PAYMENT_ACCOUNT===c.account))return 'review';
- const o=project(db,branch).obligations.find(v=>v.type==='sale'&&v.id===sale.id);
+ if(sale.pos?sale.pos.fundId!==c.id:!(eligible?eligible(sale):invoiceEnv(sale.id,env).QV_PAYMENT_ACCOUNT===c.account))return 'review';
+ const o=project(db,sale.branch).obligations.find(v=>v.type==='sale'&&v.id===sale.id);
  const day=new Date(at+25200000).toISOString().slice(0,10);
- if(!o||o.due!==p.amount||!sale.day||day<sale.day||db.journal.some(e=>e.type==='close'&&e.day===day&&e.branch===branch))return 'review';
- const input={type:'payment',id,branch,to:fund.id,ref:o.id,amount:o.due,expected:o.due,bankRef,confirmed:true,revision:db.revision,note:'MONA Pay · '+invoiceNumber(sale.code)};
+ if(!o||o.due!==p.amount||!sale.day||day<sale.day||db.journal.some(e=>e.type==='close'&&e.day===day&&[branch,sale.branch].includes(e.branch)))return 'review';
+ const input={type:'payment',id,branch,...(sale.branch!==branch?{saleBranch:sale.branch}:{}),to:fund.id,ref:o.id,amount:o.due,expected:o.due,bankRef,confirmed:true,revision:db.revision,note:'MONA Pay · '+invoiceNumber(sale.code)};
  const result=await finance11(rpc,{id:'bank:mona',owner:true},'bank',input,true,at);
  return result.duplicate?'duplicate':'posted';
 }
