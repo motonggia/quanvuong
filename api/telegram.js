@@ -33,6 +33,10 @@ export async function handleTelegram(request,{env=process.env,loadStock=loadCurr
  let m=update?.message,callback=update?.callback_query;
  if(!!m===!!callback||m?.sender_chat)return reply('ignored');
  const chat=m?.chat||callback?.message?.chat,sender=m?.from||callback?.from;
+ if(callback?.data?.startsWith?.('bep:')){
+  const {kitchenClick}=await import('../server/kitchen-status.js');
+  return reply(await kitchenClick(callback,env,rpc||(await import('../server/google-data.js')).googleRpc,send));
+ }
  const manager=String(env.TELEGRAM_MANAGER_CHAT_ID||''),group=String(env.TELEGRAM_GROUP_CHAT_ID||'');
  const chatId=String(chat?.id??''),from=String(sender?.id??'');
  if(!/^[1-9]\d{0,18}$/.test(manager)||!/^-[1-9]\d+$/.test(group)||from!==manager||sender?.is_bot!==false||!((chatId===manager&&chat?.type==='private')||(chatId===group&&['group','supergroup'].includes(chat?.type)))){

@@ -1,3 +1,4 @@
+import {kitchenStatus} from '../kitchen-status.js';
 import {collectionBank} from '../invoice-routing.js';
 import {route,incomePayment} from '../income-switch.js';
 import {createInvoicePayment} from '../invoice-payment.js';
@@ -54,7 +55,7 @@ export async function pos(request,user,rpc,notify,env=process.env){
  }
  const sales=project(db,branch).obligations.filter(o=>o.type==='sale'&&o.pos);
  const info=o=>({id:o.id,day:o.day,branch,service:o.pos.service,items:o.pos.items,amount:o.amount,
-  code:invoiceLabel(o.code,o.pos.display.invoicePrefix),payment:o.excess?'Kiểm tra thu dư':o.due===0?'Đã thanh toán':o.paid?'Thu một phần':'Chờ thanh toán',delivery:o.kitchen==='waiting'?'Chờ thanh toán':o.kitchen==='released'?'Đã trừ kho':'Đã chuyển chế biến'});
+  code:invoiceLabel(o.code,o.pos.display.invoicePrefix),payment:o.excess?'Kiểm tra thu dư':o.due===0?'Đã thanh toán':o.paid?'Thu một phần':'Chờ thanh toán',delivery:o.kitchen==='waiting'?'Chờ thanh toán':o.kitchen==='released'?(env.TELEGRAM_KITCHEN_CHAT_ID?'Đã trừ kho · '+kitchenStatus(db.journal,o.id):'Đã trừ kho'):'Đã chuyển chế biến'});
  if(id){
   const sale=sales.find(o=>o.id===id);
   if(!sale)return json({},404);

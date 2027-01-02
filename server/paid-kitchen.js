@@ -1,3 +1,4 @@
+import {keyboard} from './kitchen-status.js';
 import {createHash} from 'node:crypto';
 import {record} from './slip-jobs.js';
 import {telegramCall} from './telegram.js';
@@ -31,7 +32,17 @@ export async function dispatchKitchen(rpc,env,{telegram=telegramCall,zalo=sendZa
    let state='unknown';
    for(let i=0;i<2;i++){
     try{
-     if(channel==='telegram')state=(await telegram('sendMessage',{chat_id:env.TELEGRAM_GROUP_CHAT_ID,text},{token:env.TELEGRAM_BOT_TOKEN}))?.message_id?'sent':'unknown';
+     if(channel==='telegram'){
+      const chat=env.TELEGRAM_KITCHEN_CHAT_ID;
+      const payload=chat?{chat_id:chat,text:['🟢 ĐÃ THANH TOÁN – BẾP SẢN XUẤT',label,
+       'Giờ nhận đơn · '+new Date().toLocaleTimeString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),
+       (advance?'ĐẶT TRƯỚC · Làm theo lịch giao ':'Giao nhận ')+day.split('-').reverse().join('/')+' '+d.time,
+       sale.pos?.service||'Đơn website',...bill.lines.map(l=>'▪ '+l.name+' × '+l.qty+' '+l.unit),
+       d.note||bill.note||''].filter(Boolean).join('\n'),reply_markup:keyboard(id)}:{chat_id:env.TELEGRAM_GROUP_CHAT_ID,text};
+      const result=await telegram('sendMessage',payload,{token:env.TELEGRAM_BOT_TOKEN});
+      state=result?.message_id?'sent':'unknown';
+      if(chat&&state==='sent')Object.assign(meta,{chat,messageId:result.message_id,ticket:id});
+     }
      else state=await zalo(text,{env});
     }catch(e){state=e.message==='TELEGRAM_HTTP_429'?'retry':'unknown'}
     if(state!=='retry'||i)break;
