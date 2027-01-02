@@ -1,0 +1,98 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QUÁN VUÔNG · POS V1</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f5ef;color:#222a25;font:15px system-ui;--red:#ae2e21;--line:#e4e0d6}
+header,nav,.row,footer,.step,.tabs{display:flex;align-items:center;gap:8px}header,footer,.row{justify-content:space-between}
+header,nav,footer{background:white;padding:12px 16px}header{border-bottom:1px solid var(--line)}header strong{color:var(--red);font-size:19px;letter-spacing:-.7px}
+small{font-size:13px;color:#656962}header small{display:block}mark{background:#fff1cf;color:#7b4e08;font-size:12px;padding:6px 9px;border-radius:8px}
+button,select,input{font:inherit;min-height:46px;border:1px solid var(--line);background:white;border-radius:12px;color:inherit;padding:9px 12px;max-width:100%}
+button{cursor:pointer;font-weight:650;touch-action:manipulation}button:disabled{opacity:.48;cursor:default}nav{padding-block:0}nav button{flex:1;border:0;border-bottom:3px solid transparent;border-radius:0;color:#60655d;font-size:14px}
+nav .active{color:var(--red);border-color:var(--red)}.cta{background:var(--red);color:white;border:none;min-height:50px}.wide,input,select{width:100%}
+main{max-width:1080px;margin:auto;padding:16px 14px 145px}h1{font-size:22px;margin:4px 0 14px}h2{font-size:18px;margin:0 0 12px}
+article,aside{border:1px solid var(--line);background:white;border-radius:16px;padding:14px;margin-top:12px}
+article p{margin:9px 0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.grid article{display:flex;flex-direction:column;gap:6px;padding:12px;margin:0;overflow-wrap:anywhere}.grid strong{color:var(--red);margin-bottom:auto}
+.step{justify-content:space-between;margin-top:6px}.step button{padding:0;width:44px;min-height:44px;font-size:23px;background:#f6f3eb}.step button:last-child{background:#1e493e;color:white}
+.tabs{overflow:auto;margin:12px 0}.tabs button{min-width:76px}.tabs .active{background:#1e493e;color:white}
+footer{position:fixed;bottom:0;left:0;right:0;box-shadow:0 -4px 24px #27251a0e;padding-bottom:calc(12px + env(safe-area-inset-bottom));flex-wrap:wrap}
+footer .cta{flex:1}footer b{display:block}footer button{font-size:14px}select{margin-bottom:10px}
+dialog{border:0;width:min(95%,480px);padding:20px;border-radius:20px;color:inherit}dialog::backdrop{background:#10271e88}
+.line{border-top:1px solid var(--line);padding:12px 0}.line .step{max-width:164px}aside{display:none}
+.badges{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}.badges span{font-size:13px;padding:5px 9px;background:#f1f0ea;border-radius:6px}.badges .ok{color:#126143;background:#e1f3e6}
+table{border-collapse:collapse;width:100%;background:white;margin:12px 0;font-size:14px}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--line)}.scroll{overflow:auto}
+#notice{background:#fce5db;color:#862510;text-align:center;padding:9px}#notice:empty,[hidden]{display:none!important}
+@media(min-width:800px){.layout{display:grid;grid-template-columns:1fr 320px;gap:22px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}aside{display:block;margin:0;align-self:start;position:sticky;top:12px}footer{display:none}nav button{max-width:190px}}
+</style>
+<header><div><strong>QUÁN VUÔNG</strong><small id="branch"></small></div><mark>Mẫu thử · Không ghi sổ</mark></header>
+<nav><button id="orders">ĐƠN HÀNG</button><button id="sell">BÁN HÀNG</button></nav>
+<div id="notice" role="alert"></div>
+<main><section id="today"><div class="row"><h1>Đơn hôm nay</h1><button id="mode"></button></div><button class="cta wide" id="new">＋ TẠO ĐƠN BÁN HÀNG</button><div id="list"></div></section>
+<section class="layout" id="sale" hidden><div><select id="service" aria-label="Hình thức phục vụ"></select><input type="search" id="search" placeholder="Tìm món…" aria-label="Tìm món"><div class="tabs" id="tabs"></div><div id="items" class="grid"></div></div><aside id="side"></aside></section></main>
+<footer hidden id="bar"><button id="basket"></button><button id="pay" class="cta">THANH TOÁN</button></footer>
+<dialog id="sheet"><div class="row"><h2 id="heading"></h2><button id="close">Đóng</button></div><div id="detail"></div></dialog>
+<script>
+const model=/*MODEL*/null;
+const el=id=>document.getElementById(id),cart=new Map(),money=n=>n.toLocaleString('vi-VN')+'đ';
+const safe=v=>String(v).replace(/[&<>"]/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[k]));
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d');
+const products=model.products.filter(p=>p.active!==false),groups=[...new Set(products.map(p=>p.menu).filter(Boolean))];
+let group='',table=false,offline=!navigator.onLine;
+try{table=localStorage.getItem('qv.pos.view')==='table'}catch{}
+el('branch').textContent=model.branch;
+el('service').add(new Option('Mang về','takeaway'));
+for(const t of model.tables)el('service').add(new Option(t.label,t.id));
+function historyView(){
+ const rows=model.orders.filter(o=>o.day===model.day&&o.branch===model.branchId);
+ el('mode').textContent=table?'Dạng thẻ':'Dạng bảng';
+ const info=o=>[o.code,o.service,o.items,money(o.amount),o.payment,o.delivery].map(safe);
+ el('list').innerHTML=!rows.length?'<article>Chưa có đơn hôm nay.</article>':table?
+ '<div class="scroll"><table><tr>'+['Mã','Phục vụ','Món','Tổng','Thanh toán','Giao món'].map(x=>'<th>'+x+'</th>').join('')+'</tr>'+rows.map(o=>'<tr>'+info(o).map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</table></div>':
+ rows.map(o=>{const [code,service,items,total,payment,delivery]=info(o);return '<article><div class="row"><b>'+code+'</b><strong>'+total+'</strong></div><p>'+service+'</p><small>'+items+'</small><div class="badges"><span class="'+(o.paid?'ok':'')+'">'+payment+'</span><span>'+delivery+'</span></div></article>'}).join('');
+}
+function go(sale){
+ el('today').hidden=sale;el('bar').hidden=el('sale').hidden=!sale;
+ el('sell').classList.toggle('active',sale);el('orders').classList.toggle('active',!sale);
+ if(sale)render();else historyView();window.scrollTo(0,0);
+}
+el('mode').onclick=()=>{table=!table;try{localStorage.setItem('qv.pos.view',table?'table':'card')}catch{}historyView()};
+el('orders').onclick=()=>go(false);el('sell').onclick=el('new').onclick=()=>go(true);
+el('close').onclick=()=>el('sheet').close();
+const qty=p=>Number(((cart.get(p.sku)||0)*p.step).toFixed(3));
+const stepper=p=>'<div class="step"><button data-i="'+products.indexOf(p)+'" data-d="-1" aria-label="Giảm '+safe(p.name)+'" '+(!qty(p)?'disabled':'')+'>−</button><b>'+qty(p)+'</b><button data-i="'+products.indexOf(p)+'" data-d="1" aria-label="Thêm '+safe(p.name)+'">+</button></div>';
+function render(){
+ const active=products.filter(p=>qty(p)>0);
+ const total=active.reduce((s,p)=>s+Math.round(p.price*qty(p)),0);
+ const count=active.reduce((s,p)=>s+cart.get(p.sku),0);
+ el('notice').textContent=offline?'Mất kết nối · Đã dừng tạo đơn':'';
+ el('new').disabled=el('sell').disabled=offline;
+ el('tabs').innerHTML=['',...groups].map((g,i)=>'<button class="'+(group===g?'active':'')+'" data-tab="'+i+'">'+safe(g?model.labels[g]||g:'Tất cả')+'</button>').join('');
+ el('items').innerHTML=products.filter(p=>(!group||p.menu===group)&&norm(p.name).includes(norm(el('search').value.trim()))).map(p=>'<article><b>'+safe(p.name)+'</b><strong>'+money(p.price)+' / '+safe(p.unit)+'</strong>'+stepper(p)+'</article>').join('')||'Không tìm thấy món.';
+ const summary=active.map(p=>'<div class="line"><div class="row"><b>'+safe(p.name)+'</b>'+money(Math.round(p.price*qty(p)))+'</div>'+stepper(p)+'</div>').join('')||'<p>Chưa chọn món</p>';
+ const next='<p class="row"><b>'+count+' suất</b><strong>'+money(total)+'</strong></p><button data-pay class="cta wide" '+(!count||offline?'disabled':'')+'>THANH TOÁN</button>';
+ el('side').innerHTML='<h2>Giỏ hàng</h2>'+summary+next;
+ el('basket').innerHTML='Giỏ · '+count+' suất<b>'+money(total)+'</b>';
+ el('pay').disabled=!count||offline;
+ if(el('sheet').open&&el('heading').textContent==='Giỏ hàng')el('detail').innerHTML=summary+next;
+ return total;
+}
+function openSheet(name){el('heading').textContent=name;if(!el('sheet').open)el('sheet').showModal()}
+el('basket').onclick=()=>{openSheet('Giỏ hàng');render()};
+function payment(){
+ const total=render();if(!total||offline)return;
+ openSheet('Thanh toán');
+ el('detail').innerHTML='<p>'+safe(el('service').selectedOptions[0].text)+'</p><h2>'+money(total)+'</h2><div class="tabs"><button class="active" data-method="qr">QR</button><button data-method="cash">Tiền mặt</button></div><p id="state">Chưa kết nối tài khoản điểm bán. Không tạo QR thật.</p>';
+}
+el('pay').onclick=payment;
+document.onclick=e=>{
+ const b=e.target.closest('button');if(!b||b.disabled)return;
+ const d=b.dataset;
+ if(d.i!=null){const p=products[+d.i];cart.set(p.sku,Math.max(0,(cart.get(p.sku)||0)+Number(d.d)));render()}
+ if(d.tab!=null){group=['',...groups][+d.tab];render()}
+ if('pay' in d)payment();
+ if(d.method){for(const x of document.querySelectorAll('[data-method]'))x.classList.toggle('active',x===b);el('state').textContent=d.method==='cash'?'Bản xem trước · Chưa ghi nhận tiền mặt.':'Chưa kết nối tài khoản điểm bán. Không tạo QR thật.'}
+};
+el('search').oninput=render;
+window.onoffline=()=>{offline=true;el('sheet').close();render()};
+window.ononline=()=>{offline=false;render()};
+render();go(false);
+</script></html>

@@ -391,3 +391,10 @@ Không để người dùng trở thành người phát hiện lỗi đầu tiê
 Ưu tiên hệ thống đơn giản, ổn định, tự động, dễ bảo trì và sử dụng được trong thực tế.
 
 KIỂM CHỨNG TRƯỚC – LẬP TRÌNH SAU – KIỂM THỬ ĐẦY ĐỦ – NGHIỆM THU THỰC TẾ.
+
+### 54. POS V1
+
+- 54.01 Đã đối chiếu tài liệu và hệ thống tại docs/pos-v1/01-audit.md. Chờ chốt phạm vi chuyển chế biến, mã CC, điểm bán và tài khoản nhận tiền.
+- 54.02 Mẫu điện thoại tách biệt server/pos/preview.html, tạo HTML mẫu bằng node scripts/test-pos-preview.mjs /tmp/pos.html. Chưa nối sổ. Dữ liệu thử chỉ dùng trong bài kiểm thử. Chưa duyệt bố cục cuối.
+- 54.03 Chờ phân quyền điểm bán, API đơn và thanh toán, đối chiếu ACB và MONA thực tế, kho và tài chính. Không dùng quyền admin thay cho nhân viên.
+- 54.04 Chờ thử thiết bị thật cho màn hình khách, loa và máy in, hồi quy, staging và nghiệm thu. Không phát hành Production trước nghiệm thu. Có thể bỏ bản mẫu bằng cách quay về 848fc6b, không có thay đổi dữ liệu.
